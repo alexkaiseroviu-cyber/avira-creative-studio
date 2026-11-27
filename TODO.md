@@ -33,7 +33,7 @@
 - [x] The user can add one text overlay and edit its text and transform properties.
 - [x] The user can add, move, and evaluate keyframes for at least text position and opacity.
 - [x] The timeline supports undo and redo for committed editing commands.
-- [ ] The A.V.I.R.A. branded timeline icon uses the Platinum Silver micro-mark as the playhead edit point.
+- [x] The A.V.I.R.A. branded timeline icon uses the Platinum Silver micro-mark as the playhead edit point.
 - [x] The editor has an export-preview state with progress and completion feedback.
 
 ## Quality and delivery

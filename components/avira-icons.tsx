@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
@@ -33,6 +34,16 @@ export function AviraMotionIcon({ kind, size = 48, color = AVIRA_COLORS.obsidian
   );
 }
 
+export function AviraTimelinePlayhead({ height = 120 }: { height?: number }) {
+  const pulse = useSharedValue(0);
+  const reducedMotion = useAviraReducedMotion();
+  useEffect(() => {
+    pulse.value = reducedMotion ? 0 : withSequence(withTiming(1, { duration: 900 }), withTiming(0, { duration: 900 }));
+  }, [pulse, reducedMotion]);
+  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pulse.value * 0.12 }] }));
+  return <Animated.View pointerEvents="none" accessibilityLabel="A.V.I.R.A. timeline playhead" style={[styles.playheadRoot, { height }, markStyle]}><AviraMicroMark size={18} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} /><View style={styles.playheadLine} /></Animated.View>;
+}
+
 function CropGlyph({ size, color }: { size: number; color: string }) {
   return <Svg width={size * 0.62} height={size * 0.62} viewBox="0 0 48 48" fill="none"><Path d="M14 8v26c0 2.2 1.8 4 4 4h22M8 14h26c2.2 0 4 1.8 4 4v22" stroke={color} strokeWidth="3.5" strokeLinecap="round" /><Path d="M8 8h10M8 8v10M40 40H30M40 40V30" stroke={color} strokeWidth="3.5" strokeLinecap="round" /></Svg>;
 }
@@ -48,4 +59,6 @@ function AiGlyph({ size, color }: { size: number; color: string }) {
 const styles = StyleSheet.create({
   icon: { backgroundColor: AVIRA_COLORS.paper, alignItems: "center", justifyContent: "center", position: "relative" },
   imprint: { position: "absolute" },
+  playheadRoot: { position: "absolute", top: -2, width: 22, alignItems: "center", zIndex: 5 },
+  playheadLine: { position: "absolute", top: 15, bottom: 0, width: 2, borderRadius: 1, backgroundColor: AVIRA_COLORS.platinum },
 });

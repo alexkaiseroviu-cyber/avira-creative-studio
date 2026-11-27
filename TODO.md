@@ -12,6 +12,7 @@
 - [x] The app provides Home, Projects, Create, Assets, and Profile destinations.
 - [x] Home provides Create, Continue Editing, and Recent project entry points.
 - [x] Create provides Photo Edit, Video Edit, Wallpaper, and Blank Canvas entry points.
+- [x] Projects lists locally persisted video projects with title, duration, saved date, and deep links back to the exact editor document.
 - [x] The A.V.I.R.A. wordmark and micro-mark appear in the Home header and Create entry point.
 
 ## Project foundation

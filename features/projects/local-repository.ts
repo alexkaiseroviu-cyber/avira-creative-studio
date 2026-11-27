@@ -82,6 +82,13 @@ export async function loadLocalProject(projectId: string): Promise<TimelineDocum
   return candidates[0]?.document ?? null;
 }
 
+export async function listLocalProjects(): Promise<StoredProject[]> {
+  const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(`${PREFIX}.`) && !key.endsWith(".recovery") && !key.endsWith(".pending") && key !== outboxKey);
+  if (!keys.length) return [];
+  const stored = await AsyncStorage.multiGet(keys);
+  return stored.map(([, value]) => parseStored(value)).filter(Boolean).sort((a, b) => b!.savedAt.localeCompare(a!.savedAt)) as StoredProject[];
+}
+
 export async function saveLocalProject(document: TimelineDocument): Promise<void> {
   const now = new Date().toISOString();
   const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document };

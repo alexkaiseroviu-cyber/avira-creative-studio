@@ -7,11 +7,12 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     getItem: async (key: string) => store.get(key) ?? null,
     setItem: async (key: string, value: string) => { store.set(key, value); },
     removeItem: async (key: string) => { store.delete(key); },
+    getAllKeys: async () => [...store.keys()],
     multiGet: async (keys: string[]) => keys.map((key) => [key, store.get(key) ?? null] as [string, string | null]),
   },
 }));
 
-import { drainSyncOutbox, migrateStoredProject, readSyncOutbox, saveLocalProject } from "../features/projects/local-repository";
+import { drainSyncOutbox, listLocalProjects, migrateStoredProject, readSyncOutbox, saveLocalProject } from "../features/projects/local-repository";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. local repository", () => {
@@ -46,5 +47,14 @@ describe("A.V.I.R.A. local repository", () => {
     expect(attempted).toEqual([1, 2]);
     expect(result).toEqual({ synced: 1, remaining: 1, failed: 1 });
     expect((await readSyncOutbox()).map((entry) => entry.revision)).toEqual([2]);
+  });
+
+  it("lists persisted projects by recency without exposing recovery or outbox keys", async () => {
+    await saveLocalProject({ ...SAMPLE_VIDEO_PROJECT, id: "older", title: "Older project", revision: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await saveLocalProject({ ...SAMPLE_VIDEO_PROJECT, id: "newer", title: "Newer project", revision: 1 });
+
+    expect((await listLocalProjects()).map((project) => project.document.title)).toEqual(["Newer project", "Older project"]);
+    expect((await listLocalProjects()).every((project) => !project.document.id.includes("recovery"))).toBe(true);
   });
 });

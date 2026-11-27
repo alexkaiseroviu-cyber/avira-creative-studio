@@ -2,6 +2,8 @@
 
 Parent company: **VECTRA TECHNOLOGIES**. A.V.I.R.A. remains the product name; VECTRA TECHNOLOGIES is the parent identity used across this app and future products.
 
+The reusable parent-brand system is documented in `/home/ubuntu/avira/vectra-signal-system.md`: a geometric vector-triad imprint, `A VECTRA TECHNOLOGIES PRODUCT` lockup, shared placement rules, and reduced-motion behavior.
+
 ## Product decision
 
 Build a portrait-first managed Expo mobile app in TypeScript with React Native, Expo Router, NativeWind, Reanimated, React Native Gesture Handler, and the fixed Expo starter's server/database foundation. The first vertical slice is the branded app shell plus a functional video-editing workspace backed by a shared non-destructive timeline document model.

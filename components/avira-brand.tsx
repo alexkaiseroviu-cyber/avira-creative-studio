@@ -12,7 +12,7 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
-import { PARENT_COMPANY_LOCKUP } from "@/constants/brand";
+import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
 export const AVIRA_COLORS = {
   obsidian: "#0B0F14",
@@ -96,7 +96,7 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
         </Animated.View>
         <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
       </View>
-      <Text style={styles.launchCaption}>{PARENT_COMPANY_LOCKUP} · VISUAL INTELLIGENCE / CREATIVE MOTION</Text>
+      <View style={styles.launchCaption}><VectraProductStamp light compact /><Text style={styles.launchCaptionDetail}>VISUAL INTELLIGENCE / CREATIVE MOTION</Text></View>
     </Animated.View>
   );
 }
@@ -105,7 +105,7 @@ export function BrandHeader({ onProfile }: { onProfile?: () => void }) {
   return (
     <View style={styles.header}>
       <View style={styles.headerBrand}><AviraMicroMark size={28} /><AviraMetallicWordmark size={16} /></View>
-      {onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}
+      <View style={styles.headerActions}><VectraSignalMark size={16} color={AVIRA_COLORS.muted} />{onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}</View>
     </View>
   );
 }
@@ -117,9 +117,11 @@ const styles = StyleSheet.create({
   wordmarkStage: { overflow: "hidden", height: 54, width: 238, alignItems: "center", justifyContent: "center" },
   wordmarkSweep: { position: "absolute", width: 22, height: 74, backgroundColor: AVIRA_COLORS.platinum, left: 108, top: -10 },
   tagline: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, fontWeight: "800", letterSpacing: 3.2 },
-  launchCaption: { ...AVIRA_TYPE.labelSM, position: "absolute", bottom: 36, color: AVIRA_COLORS.muted, letterSpacing: 1.4 },
+  launchCaption: { position: "absolute", bottom: 30, alignItems: "center", gap: 5 },
+  launchCaptionDetail: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, letterSpacing: 1.1 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   headerBrand: { flexDirection: "row", alignItems: "center", gap: 9 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   profileButton: { borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
   profileText: { color: AVIRA_COLORS.obsidian, fontSize: 12, fontWeight: "700" },
 });

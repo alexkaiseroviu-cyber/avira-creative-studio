@@ -27,7 +27,7 @@ Probability 0.03: Soft futurist studio — pale canvas, obsidian controls, cool 
 1. Canvas first: creative content stays visible while controls arrive as bottom sheets or compact toolbars.
 2. One-handed clarity: primary actions stay in the lower half and use 44–48 px targets.
 3. Functional motion: animations explain framing, timing, generation, progress, and completion.
-4. Premium restraint: Obsidian Black `#0B0F14`, Platinum Silver `#C8CDD4`, pale studio surfaces, and limited accent use.
+4. Premium restraint: three premium blacks—Obsidian Black `#0B0F14`, Carbon Fiber Black `#151A20`, and Graphite Black `#252B33`—balanced by Porcelain White `#F6F4EF`, Pearl White `#FCFCFA`, Arctic White `#F1F6FA`, and one Platinum Silver `#C8CDD4`.
 5. Modern minimalism: keep the default surface quiet, reduce chrome, and reveal advanced controls only when the user enters the relevant tool or expands a focused panel.
 6. Capability density without workspace loss: prioritize canvas pixels, use compact contextual rails and sheets, and avoid permanent tool palettes or decorative UI that competes with the work.
 7. Performance by default: prefer native-backed media operations, immutable timeline snapshots, memoized rendering, virtualized asset lists, lightweight previews, and deliberate animation budgets.

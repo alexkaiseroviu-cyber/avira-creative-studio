@@ -14,9 +14,14 @@ import { AVIRA_TYPE } from "@/constants/typography";
 
 export const AVIRA_COLORS = {
   obsidian: "#0B0F14",
+  carbonFiber: "#151A20",
+  graphite: "#252B33",
   platinum: "#C8CDD4",
-  paper: "#F4F6F8",
-  surface: "#FFFFFF",
+  porcelain: "#F6F4EF",
+  pearl: "#FCFCFA",
+  arctic: "#F1F6FA",
+  paper: "#F6F4EF",
+  surface: "#FCFCFA",
   muted: "#758091",
   border: "#DEE3E8",
   violet: "#7C3AED",

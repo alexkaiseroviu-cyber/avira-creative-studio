@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
+
+describe("A.V.I.R.A. media asset library", () => {
+  it("keeps imports local-first and transitions an asset to ready", () => {
+    const pending = createPendingAsset({ kind: "video", name: "Launch reel", mimeType: "video/mp4" });
+    const queued = mediaLibraryReducer(createMediaLibraryDocument(), { type: "IMPORT_QUEUED", asset: pending });
+    const ready = mediaLibraryReducer(queued, { type: "IMPORT_COMPLETED", assetId: pending.id, uri: "file:///media/launch-reel.mp4", metadata: { durationMs: 12000, width: 1080, height: 1920 } });
+    expect(ready.assets[0].status).toBe("ready");
+    expect(ready.assets[0].uri).toContain("file:///");
+    expect(ready.assets[0].durationMs).toBe(12000);
+  });
+
+  it("records proxy readiness and failed imports without losing the asset record", () => {
+    const pending = createPendingAsset({ kind: "photo", name: "Portrait" });
+    let document = mediaLibraryReducer(createMediaLibraryDocument(), { type: "IMPORT_QUEUED", asset: pending });
+    document = mediaLibraryReducer(document, { type: "PROXY_READY", assetId: pending.id, proxyUri: "file:///proxies/portrait.avif" });
+    expect(document.assets[0].proxyUri).toContain("proxies");
+    document = mediaLibraryReducer(document, { type: "IMPORT_FAILED", assetId: pending.id });
+    expect(document.assets[0].status).toBe("failed");
+  });
+});

@@ -5,6 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
 
 const items = [
+  ["Media Import", "Local photos, video, and audio with proxy-ready metadata", "timeline"],
   ["Templates", "Layout systems and ready-to-edit designs", "timeline"],
   ["Stickers", "Expressive marks and illustrations", "ai"],
   ["Audio", "Music, beats, and sound effects", "timeline"],

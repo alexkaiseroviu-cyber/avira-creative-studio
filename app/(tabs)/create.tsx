@@ -37,6 +37,7 @@ export default function CreateScreen() {
   const openOption = (title: string) => {
     feedback.trigger("tap");
     if (title === "Video Edit") setCreating(true);
+    if (title === "Photo Edit") router.push("/editor/photo");
   };
 
   const createProject = async () => {

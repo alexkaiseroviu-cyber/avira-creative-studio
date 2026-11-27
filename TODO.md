@@ -47,7 +47,7 @@
 
 ## Later phases
 
-- [ ] Photo editor workspace and non-destructive photo adjustments.
+- [x] Photo editor workspace and non-destructive photo adjustments.
 - [ ] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
 - [ ] Native media import, camera, playback, proxy generation, and production export.
 - [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.

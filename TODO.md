@@ -40,7 +40,7 @@
 - [x] Lint passes with `pnpm lint`.
 - [x] Focused timeline and keyframe reducer tests pass.
 - [x] The managed API and Metro processes run through platform runtime management.
-- [ ] A phase checkpoint is saved to the canonical Manus-managed repository.
+- [x] A phase checkpoint is saved to the canonical Manus-managed repository.
 
 ## Later phases
 

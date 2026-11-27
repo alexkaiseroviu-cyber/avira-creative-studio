@@ -1,20 +1,27 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { TimelineDocument } from "@/features/timeline/model";
 
-const SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
+const LEGACY_SCHEMA_VERSION = 1;
 const PREFIX = "avira.project";
 
-type StoredProject = {
+export type StoredProject = {
   schemaVersion: number;
   savedAt: string;
   document: TimelineDocument;
 };
 
-type OutboxEntry = {
+export type SyncOutboxEntry = {
   id: string;
   projectId: string;
   revision: number;
   queuedAt: string;
+};
+
+export type SyncOutboxResult = {
+  synced: number;
+  remaining: number;
+  failed: number;
 };
 
 const projectKey = (projectId: string) => `${PREFIX}.${projectId}`;
@@ -22,12 +29,47 @@ const recoveryKey = (projectId: string) => `${PREFIX}.${projectId}.recovery`;
 const tempKey = (projectId: string) => `${PREFIX}.${projectId}.pending`;
 const outboxKey = `${PREFIX}.sync-outbox`;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function migrateDocument(value: unknown): TimelineDocument | null {
+  if (!isRecord(value) || typeof value.id !== "string" || !Array.isArray(value.tracks)) return null;
+  const tracks = value.tracks.filter(isRecord).map((track) => ({
+    ...track,
+    clips: Array.isArray(track.clips) ? track.clips.filter(isRecord).map((clip) => ({
+      ...clip,
+      positionX: typeof clip.positionX === "number" ? clip.positionX : 0.5,
+      positionY: typeof clip.positionY === "number" ? clip.positionY : 0.5,
+      opacity: typeof clip.opacity === "number" ? clip.opacity : 1,
+      keyframes: Array.isArray(clip.keyframes) ? clip.keyframes : [],
+    })) : [],
+  }));
+  return {
+    ...value,
+    title: typeof value.title === "string" ? value.title : "Untitled project",
+    durationUs: typeof value.durationUs === "number" ? value.durationUs : 0,
+    playheadUs: typeof value.playheadUs === "number" ? value.playheadUs : 0,
+    revision: typeof value.revision === "number" ? value.revision : 0,
+    tracks,
+  } as TimelineDocument;
+}
+
+export function migrateStoredProject(value: unknown): StoredProject | null {
+  if (!isRecord(value) || (value.schemaVersion !== LEGACY_SCHEMA_VERSION && value.schemaVersion !== CURRENT_SCHEMA_VERSION)) return null;
+  const document = migrateDocument(value.document);
+  if (!document) return null;
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    savedAt: typeof value.savedAt === "string" ? value.savedAt : new Date(0).toISOString(),
+    document,
+  };
+}
+
 function parseStored(value: string | null): StoredProject | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(value) as StoredProject;
-    if (!parsed?.document || parsed.schemaVersion !== SCHEMA_VERSION) return null;
-    return parsed;
+    return migrateStoredProject(JSON.parse(value));
   } catch {
     return null;
   }
@@ -42,7 +84,7 @@ export async function loadLocalProject(projectId: string): Promise<TimelineDocum
 
 export async function saveLocalProject(document: TimelineDocument): Promise<void> {
   const now = new Date().toISOString();
-  const stored: StoredProject = { schemaVersion: SCHEMA_VERSION, savedAt: now, document };
+  const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document };
   const serialized = JSON.stringify(stored);
   await AsyncStorage.setItem(tempKey(document.id), serialized);
   await AsyncStorage.setItem(recoveryKey(document.id), serialized);
@@ -53,14 +95,39 @@ export async function saveLocalProject(document: TimelineDocument): Promise<void
 
 async function enqueueSync(document: TimelineDocument): Promise<void> {
   const current = await AsyncStorage.getItem(outboxKey);
-  let entries: OutboxEntry[] = [];
-  try { entries = current ? JSON.parse(current) as OutboxEntry[] : []; } catch { entries = []; }
-  const next: OutboxEntry = { id: `${document.id}:${document.revision}`, projectId: document.id, revision: document.revision, queuedAt: new Date().toISOString() };
+  let entries: SyncOutboxEntry[] = [];
+  try { entries = current ? JSON.parse(current) as SyncOutboxEntry[] : []; } catch { entries = []; }
+  const next: SyncOutboxEntry = { id: `${document.id}:${document.revision}`, projectId: document.id, revision: document.revision, queuedAt: new Date().toISOString() };
   const deduped = [...entries.filter((entry) => entry.id !== next.id), next].slice(-50);
   await AsyncStorage.setItem(outboxKey, JSON.stringify(deduped));
 }
 
-export async function readSyncOutbox(): Promise<OutboxEntry[]> {
+export async function readSyncOutbox(): Promise<SyncOutboxEntry[]> {
   const value = await AsyncStorage.getItem(outboxKey);
-  try { return value ? JSON.parse(value) as OutboxEntry[] : []; } catch { return []; }
+  try { return value ? JSON.parse(value) as SyncOutboxEntry[] : []; } catch { return []; }
+}
+
+export async function drainSyncOutbox(sync: (entry: SyncOutboxEntry, document: TimelineDocument) => Promise<void>): Promise<SyncOutboxResult> {
+  const entries = await readSyncOutbox();
+  const syncedIds = new Set<string>();
+  let failed = 0;
+
+  for (const entry of entries) {
+    const document = await loadLocalProject(entry.projectId);
+    if (!document || document.revision < entry.revision) {
+      failed += 1;
+      break;
+    }
+    try {
+      await sync(entry, document);
+      syncedIds.add(entry.id);
+    } catch {
+      failed += 1;
+      break;
+    }
+  }
+
+  const remaining = (await readSyncOutbox()).filter((entry) => !syncedIds.has(entry.id));
+  await AsyncStorage.setItem(outboxKey, JSON.stringify(remaining));
+  return { synced: syncedIds.size, remaining: remaining.length, failed };
 }

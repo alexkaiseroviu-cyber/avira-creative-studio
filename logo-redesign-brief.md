@@ -2,7 +2,7 @@
 
 ## Why the current mark is being retired
 
-The previous Direction B eye/aperture emblem is being removed from consideration because it reads too literally as an eye and does not feel sufficiently distinctive for a modern creative operating system.
+The previous Direction B eye/aperture emblem is explicitly rejected by the user and is being removed from consideration. It reads too literally as an eye and does not feel sufficiently distinctive for a modern creative operating system. It must not be refined or reused as the final symbol.
 
 ## New identity requirements
 
@@ -38,6 +38,15 @@ Four offset corner brackets converge around a small negative-space diamond. This
 ### Direction E — Continuous prism ribbon
 
 A single ribbon forms an abstract A/V prism with one deliberate break that communicates motion and transformation. This is the most expressive and fluid route.
+
+## Current replacement concept batch
+
+The first replacement batch is exploring two routes as visual concepts:
+
+- **Monolithic frame monogram:** two interlocking angular planes forming a strong, architectural frame silhouette.
+- **Split-plane A/V construction:** three offset planes forming an abstract A/V monogram that communicates layers and compositing.
+
+Generated concepts are references for silhouette and lockup proportion only. The final A.V.I.R.A. wordmark will be typeset with the app's actual display font in production rather than relying on generated lettering.
 
 ## Approval rule
 

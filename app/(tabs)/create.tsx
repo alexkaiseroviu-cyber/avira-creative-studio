@@ -38,6 +38,7 @@ export default function CreateScreen() {
     feedback.trigger("tap");
     if (title === "Video Edit") setCreating(true);
     if (title === "Photo Edit") router.push("/editor/photo");
+    if (title === "Wallpaper") router.push("/editor/wallpaper");
   };
 
   const createProject = async () => {

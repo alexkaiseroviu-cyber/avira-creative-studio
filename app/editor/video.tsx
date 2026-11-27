@@ -1,0 +1,129 @@
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { useAviraFeedback } from "@/components/avira-feedback";
+import { ScreenContainer } from "@/components/screen-container";
+import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
+import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
+import { getMediaEngine } from "@/features/media/engine";
+import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
+import { clampTime, evaluateKeyframes, timelineReducer, type TimelineState } from "@/features/timeline/model";
+
+const TRACK_WIDTH = 720;
+const PX_PER_SECOND = 48;
+const formatTime = (timeUs: number) => `${String(Math.floor(timeUs / 1_000_000 / 60)).padStart(2, "0")}:${String(Math.floor((timeUs / 1_000_000) % 60)).padStart(2, "0")}.${String(Math.floor((timeUs / 10_000) % 100)).padStart(2, "0")}`;
+
+export default function VideoEditorScreen() {
+  const [state, dispatch] = useReducer(timelineReducer, { document: SAMPLE_VIDEO_PROJECT, undo: [], redo: [] } satisfies TimelineState);
+  const [playing, setPlaying] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [exportSnapshot, setExportSnapshot] = useState<MediaJobSnapshot | null>(null);
+  const [previewSnapshot, setPreviewSnapshot] = useState<MediaJobSnapshot | null>(null);
+  const [previewFrameTimeUs, setPreviewFrameTimeUs] = useState<number | null>(null);
+  const [restored, setRestored] = useState(false);
+  const feedback = useAviraFeedback();
+  const mediaEngine = useMemo(() => getMediaEngine(), []);
+  const mediaJobs = useMemo(() => new MediaJobQueue(), []);
+  const exporting = exportSnapshot?.state === "queued" || exportSnapshot?.state === "running";
+  const [text, setText] = useState("CREATE BEYOND THE FRAME");
+  const selected = useMemo(() => state.document.tracks.flatMap((track) => track.clips).find((clip) => clip.id === state.document.selectedClipId), [state.document]);
+  const positionX = selected ? evaluateKeyframes(selected, "positionX", state.document.playheadUs - selected.startUs) : 0.5;
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      const next = state.document.playheadUs + 33_333;
+      if (next >= state.document.durationUs) setPlaying(false);
+      dispatch({ type: "PLAYHEAD_SET", timeUs: clampTime(next, state.document.durationUs) });
+    }, 33);
+    return () => clearInterval(timer);
+  }, [playing, state.document.durationUs, state.document.playheadUs]);
+
+  const selectAt = (timeUs: number) => dispatch({ type: "PLAYHEAD_SET", timeUs });
+  const selectedVideo = selected?.kind === "video" ? selected : state.document.tracks[1]?.clips[0];
+  const localSelectedTime = selectedVideo ? Math.max(0, state.document.playheadUs - selectedVideo.startUs) : 0;
+
+  useEffect(() => {
+    let active = true;
+    loadLocalProject(SAMPLE_VIDEO_PROJECT.id).then((document) => {
+      if (!active) return;
+      if (document) dispatch({ type: "DOCUMENT_RESTORED", document });
+      setRestored(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    saveLocalProject(state.document).catch(() => undefined);
+  }, [restored, state.document]);
+
+  useEffect(() => mediaJobs.subscribe((snapshot) => {
+    if (snapshot.kind === "export") setExportSnapshot(snapshot);
+    if (snapshot.kind === "preview" || snapshot.kind === "proxy") setPreviewSnapshot(snapshot);
+  }), [mediaJobs]);
+
+  useEffect(() => {
+    if (!restored || playing) return;
+    let active = true;
+    const job = mediaJobs.enqueue("preview", async (_signal, report) => {
+      report(0.2);
+      await new Promise((resolve) => setTimeout(resolve, 45));
+      if (mediaEngine.capabilities.proxyGeneration) {
+        const frame = await mediaEngine.renderPreview({
+          projectId: state.document.id,
+          timeUs: state.document.playheadUs,
+          width: 720,
+          height: 1280,
+          quality: "preview",
+        });
+        report(1);
+        return frame;
+      }
+      report(1);
+      return { frameUri: `local://avira/preview/${state.document.playheadUs}`, timeUs: state.document.playheadUs };
+    });
+    job.promise.then((frame) => {
+      if (active) setPreviewFrameTimeUs(frame.timeUs);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      job.cancel();
+    };
+  }, [mediaEngine, mediaJobs, playing, restored, state.document.id, state.document.playheadUs]);
+
+  const startExport = () => {
+    if (exporting) {
+      if (exportSnapshot) mediaJobs.cancel(exportSnapshot.id);
+      feedback.trigger("tap");
+      return;
+    }
+    feedback.trigger("commit");
+    setExported(false);
+    const job = mediaJobs.enqueue("export", async (signal, report) => {
+      for (let step = 1; step <= 8; step += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 90));
+        if (signal.aborted) throw new Error("Export cancelled");
+        report(step / 8);
+      }
+      return { outputUri: "local://avira/preview-export", durationUs: state.document.durationUs };
+    });
+    job.promise.then(() => { setExported(true); feedback.trigger("success"); }).catch(() => undefined);
+  };
+
+  return <ScreenContainer style={styles.screen}>
+      <View style={styles.header}><Pressable onPress={() => { feedback.trigger("tap"); router.back(); }} hitSlop={12}><Ionicons name="close" size={24} color={AVIRA_COLORS.obsidian} /></Pressable><View style={styles.headerTitle}><AviraMicroMark size={24} /><Text style={styles.headerText}>A.V.I.R.A. / VIDEO</Text></View><Pressable style={styles.exportButton} onPress={startExport}><Text style={styles.exportText}>{exported ? "Done" : exporting ? `Cancel · ${Math.round((exportSnapshot?.progress ?? 0) * 100)}%` : "Export"}</Text></Pressable></View>
+    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.preview}><View style={styles.previewGlow}><AviraMicroMark size={54} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={[styles.previewCaption, { left: 42 + positionX * 4 }]}>CREATE BEYOND THE FRAME</Text></View><View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
+      <View style={styles.transport}><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: 0 })}><Ionicons name="play-skip-back" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Pressable style={styles.playButton} onPress={() => setPlaying((value) => !value)}><Ionicons name={playing ? "pause" : "play"} size={20} color={AVIRA_COLORS.surface} /></Pressable><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: state.document.playheadUs + 1_000_000 })}><Ionicons name="play-skip-forward" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Text style={styles.transportHint}>{playing ? "Playing timeline" : "Press play to preview"}</Text></View>
+      <View style={styles.timelineHeader}><Text style={styles.sectionTitle}>Timeline</Text><Text style={styles.revision}>Revision {state.document.revision}</Text></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playhead, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]} /></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text></View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, state.document.selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
+      <View style={styles.selectionCard}><View style={styles.selectionTitleRow}><View><Text style={styles.selectionEyebrow}>SELECTED CLIP</Text><Text style={styles.selectionTitle}>{selected?.name ?? "Nothing selected"}</Text></View><Text style={styles.selectionTime}>{selected ? formatTime(selected.durationUs) : "—"}</Text></View>{selected?.kind === "text" ? <TextInput value={text} onChangeText={(value) => { setText(value); dispatch({ type: "TEXT_UPDATED", clipId: selected.id, text: value }); }} style={styles.textInput} placeholder="Edit title" placeholderTextColor={AVIRA_COLORS.muted} /> : null}<View style={styles.toolRow}><Tool label="Trim -0.5s" icon="cut-outline" onPress={() => selected && dispatch({ type: "CLIP_TRIMMED", clipId: selected.id, edge: "end", deltaUs: -500_000 })} /><Tool label="Split" icon="git-commit-outline" onPress={() => selected && dispatch({ type: "CLIP_SPLIT", clipId: selected.id, atUs: state.document.playheadUs })} /><Tool label="Keyframe" icon="diamond-outline" onPress={() => selected && dispatch({ type: "KEYFRAME_ADDED", clipId: selected.id, keyframe: { id: `kf-${Date.now()}`, parameter: "opacity", timeUs: localSelectedTime, value: 1 } })} /><Tool label="Undo" icon="arrow-undo-outline" onPress={() => dispatch({ type: "UNDO" })} /><Tool label="Redo" icon="arrow-redo-outline" onPress={() => dispatch({ type: "REDO" })} /></View></View>
+      <Text style={styles.footerNote}>Non-destructive timeline · {restored ? "Autosaved locally" : "Restoring local project"} · A.V.I.R.A. Platinum Silver micro-mark</Text>
+    </ScrollView>
+  </ScreenContainer>;
+}
+function Tool({ label, icon, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) { const feedback = useAviraFeedback(); return <Pressable style={styles.tool} onPress={() => { feedback.trigger("commit"); onPress(); }}><Ionicons name={icon} size={20} color={AVIRA_COLORS.obsidian} /><Text style={styles.toolLabel}>{label}</Text></Pressable>; }
+const styles = StyleSheet.create({ screen: { backgroundColor: AVIRA_COLORS.paper }, header: { height: 62, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: AVIRA_COLORS.border }, headerTitle: { flexDirection: "row", alignItems: "center", gap: 8 }, headerText: { color: AVIRA_COLORS.obsidian, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 }, exportButton: { backgroundColor: AVIRA_COLORS.obsidian, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 }, exportText: { color: AVIRA_COLORS.surface, fontSize: 12, fontWeight: "800" }, content: { padding: 18, paddingBottom: 80, gap: 16 }, preview: { borderRadius: 24, backgroundColor: AVIRA_COLORS.obsidian, padding: 16, minHeight: 280 }, previewGlow: { flex: 1, borderRadius: 16, borderWidth: 1, borderColor: "#2C3640", alignItems: "center", justifyContent: "center", overflow: "hidden" }, previewTitle: { color: AVIRA_COLORS.surface, fontSize: 25, fontWeight: "800", letterSpacing: 4, marginTop: 10 }, previewCaption: { position: "absolute", bottom: 28, color: AVIRA_COLORS.platinum, fontSize: 9, fontWeight: "700", letterSpacing: 1.6 }, previewMeta: { flexDirection: "row", justifyContent: "space-between", marginTop: 12 }, time: { color: AVIRA_COLORS.surface, fontSize: 12, fontWeight: "800" }, previewState: { color: AVIRA_COLORS.platinum, fontSize: 10, fontWeight: "700" }, transport: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22, paddingVertical: 4 }, playButton: { backgroundColor: AVIRA_COLORS.obsidian, width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" }, transportHint: { color: AVIRA_COLORS.muted, fontSize: 12, marginLeft: 2 }, timelineHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, sectionTitle: { color: AVIRA_COLORS.obsidian, fontSize: 19, fontWeight: "800" }, revision: { color: AVIRA_COLORS.muted, fontSize: 11, fontWeight: "700" }, timelineScroll: { paddingBottom: 4 }, timeline: { borderRadius: 18, backgroundColor: AVIRA_COLORS.surface, borderWidth: 1, borderColor: AVIRA_COLORS.border, paddingTop: 32, paddingBottom: 10, overflow: "hidden" }, ruler: { height: 22, borderBottomWidth: 1, borderBottomColor: AVIRA_COLORS.border, position: "relative" }, rulerLabel: { position: "absolute", top: 1, color: AVIRA_COLORS.muted, fontSize: 9, fontWeight: "700" }, playhead: { position: "absolute", top: -1, bottom: -120, width: 2, backgroundColor: AVIRA_COLORS.platinum, zIndex: 5 }, trackRow: { height: 62, flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#EEF1F5" }, trackLabel: { width: 90, padding: 8, backgroundColor: "#FAFBFC", borderRightWidth: 1, borderRightColor: AVIRA_COLORS.border }, trackName: { color: AVIRA_COLORS.obsidian, fontSize: 10, fontWeight: "800" }, trackKind: { color: AVIRA_COLORS.muted, fontSize: 9, marginTop: 4 }, trackLane: { flex: 1, position: "relative" }, clip: { position: "absolute", top: 10, bottom: 10, borderRadius: 9, paddingHorizontal: 10, justifyContent: "center", overflow: "hidden" }, clipSelected: { borderWidth: 2, borderColor: AVIRA_COLORS.platinum }, clipText: { color: AVIRA_COLORS.surface, fontSize: 10, fontWeight: "800" }, keyframeRow: { position: "absolute", left: 0, right: 0, bottom: 4, height: 8 }, keyframe: { position: "absolute", width: 6, height: 6, backgroundColor: AVIRA_COLORS.platinum, transform: [{ rotate: "45deg" }] }, selectionCard: { backgroundColor: AVIRA_COLORS.surface, borderRadius: 20, borderWidth: 1, borderColor: AVIRA_COLORS.border, padding: 16 }, selectionTitleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, selectionEyebrow: { color: AVIRA_COLORS.muted, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 }, selectionTitle: { color: AVIRA_COLORS.obsidian, fontSize: 17, fontWeight: "800", marginTop: 4 }, selectionTime: { color: AVIRA_COLORS.obsidian, fontSize: 12, fontWeight: "800" }, textInput: { marginTop: 14, borderRadius: 12, backgroundColor: AVIRA_COLORS.paper, padding: 12, color: AVIRA_COLORS.obsidian, fontSize: 14 }, toolRow: { flexDirection: "row", justifyContent: "space-between", gap: 6, marginTop: 15 }, tool: { flex: 1, alignItems: "center", gap: 5 }, toolLabel: { color: AVIRA_COLORS.muted, fontSize: 9, textAlign: "center" }, footerNote: { color: AVIRA_COLORS.muted, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12 } });

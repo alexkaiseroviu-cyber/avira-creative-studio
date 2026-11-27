@@ -1,0 +1,140 @@
+export type ClipKind = "video" | "audio" | "text";
+export type TimeUs = number;
+export type Id = string;
+
+export type Keyframe = {
+  id: Id;
+  parameter: "positionX" | "positionY" | "opacity";
+  timeUs: TimeUs;
+  value: number;
+};
+
+export type TimelineClip = {
+  id: Id;
+  kind: ClipKind;
+  name: string;
+  startUs: TimeUs;
+  durationUs: TimeUs;
+  color: string;
+  text?: string;
+  positionX: number;
+  positionY: number;
+  opacity: number;
+  keyframes: Keyframe[];
+};
+
+export type TimelineTrack = {
+  id: Id;
+  name: string;
+  kind: ClipKind;
+  clips: TimelineClip[];
+};
+
+export type TimelineDocument = {
+  id: Id;
+  title: string;
+  durationUs: TimeUs;
+  playheadUs: TimeUs;
+  tracks: TimelineTrack[];
+  selectedClipId?: Id;
+  revision: number;
+};
+
+export type TimelineAction =
+  | { type: "DOCUMENT_RESTORED"; document: TimelineDocument }
+  | { type: "PLAYHEAD_SET"; timeUs: TimeUs }
+  | { type: "CLIP_SELECTED"; clipId?: Id }
+  | { type: "CLIP_MOVED"; clipId: Id; deltaUs: TimeUs }
+  | { type: "CLIP_SPLIT"; clipId: Id; atUs: TimeUs }
+  | { type: "CLIP_TRIMMED"; clipId: Id; edge: "start" | "end"; deltaUs: TimeUs }
+  | { type: "TEXT_UPDATED"; clipId: Id; text: string }
+  | { type: "KEYFRAME_ADDED"; clipId: Id; keyframe: Keyframe }
+  | { type: "KEYFRAME_MOVED"; clipId: Id; keyframeId: Id; timeUs: TimeUs }
+  | { type: "UNDO" }
+  | { type: "REDO" };
+
+export type TimelineState = {
+  document: TimelineDocument;
+  undo: TimelineDocument[];
+  redo: TimelineDocument[];
+};
+
+export const FRAME_US = Math.round(1_000_000 / 30);
+export const clampTime = (value: number, durationUs: number) => Math.max(0, Math.min(durationUs, Math.round(value)));
+
+export function evaluateKeyframes(clip: TimelineClip, parameter: Keyframe["parameter"], localTimeUs: number): number {
+  const frames = clip.keyframes.filter((frame) => frame.parameter === parameter).sort((a, b) => a.timeUs - b.timeUs);
+  if (!frames.length) return clip[parameter];
+  if (localTimeUs <= frames[0].timeUs) return frames[0].value;
+  if (localTimeUs >= frames[frames.length - 1].timeUs) return frames[frames.length - 1].value;
+  const rightIndex = frames.findIndex((frame) => frame.timeUs >= localTimeUs);
+  const left = frames[rightIndex - 1];
+  const right = frames[rightIndex];
+  const t = (localTimeUs - left.timeUs) / (right.timeUs - left.timeUs);
+  return left.value + (right.value - left.value) * t;
+}
+
+export function cloneDocument(document: TimelineDocument): TimelineDocument {
+  return JSON.parse(JSON.stringify(document)) as TimelineDocument;
+}
+
+function withRevision(state: TimelineState, document: TimelineDocument): TimelineState {
+  return { document: { ...document, revision: document.revision + 1 }, undo: [...state.undo, state.document], redo: [] };
+}
+
+function updateClip(document: TimelineDocument, clipId: Id, updater: (clip: TimelineClip) => TimelineClip): TimelineDocument {
+  return { ...document, tracks: document.tracks.map((track) => ({ ...track, clips: track.clips.map((clip) => clip.id === clipId ? updater(clip) : clip) })) };
+}
+
+export function timelineReducer(state: TimelineState, action: TimelineAction): TimelineState {
+  const document = state.document;
+  switch (action.type) {
+    case "DOCUMENT_RESTORED":
+      return { document: action.document, undo: [], redo: [] };
+    case "PLAYHEAD_SET":
+      return { ...state, document: { ...document, playheadUs: clampTime(action.timeUs, document.durationUs) } };
+    case "CLIP_SELECTED":
+      return { ...state, document: { ...document, selectedClipId: action.clipId } };
+    case "CLIP_MOVED": {
+      const next = updateClip(document, action.clipId, (clip) => ({ ...clip, startUs: clampTime(clip.startUs + action.deltaUs, document.durationUs - clip.durationUs) }));
+      return withRevision(state, next);
+    }
+    case "CLIP_TRIMMED": {
+      const next = updateClip(document, action.clipId, (clip) => {
+        if (action.edge === "start") {
+          const delta = Math.max(-clip.startUs, Math.min(action.deltaUs, clip.durationUs - FRAME_US));
+          return { ...clip, startUs: clip.startUs + delta, durationUs: clip.durationUs - delta, keyframes: clip.keyframes.filter((frame) => frame.timeUs >= delta).map((frame) => ({ ...frame, timeUs: frame.timeUs - delta })) };
+        }
+        const delta = Math.max(FRAME_US - clip.durationUs, Math.min(action.deltaUs, document.durationUs - (clip.startUs + clip.durationUs)));
+        return { ...clip, durationUs: clip.durationUs + delta, keyframes: clip.keyframes.filter((frame) => frame.timeUs <= clip.durationUs + delta) };
+      });
+      return withRevision(state, next);
+    }
+    case "CLIP_SPLIT": {
+      let splitClip: TimelineClip | undefined;
+      let splitTrack: TimelineTrack | undefined;
+      for (const track of document.tracks) for (const clip of track.clips) if (clip.id === action.clipId) { splitClip = clip; splitTrack = track; }
+      if (!splitClip || !splitTrack) return state;
+      const local = action.atUs - splitClip.startUs;
+      if (local <= FRAME_US || local >= splitClip.durationUs - FRAME_US) return state;
+      const left: TimelineClip = { ...splitClip, id: `${splitClip.id}-a`, durationUs: local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs <= local) };
+      const right: TimelineClip = { ...splitClip, id: `${splitClip.id}-b`, startUs: action.atUs, durationUs: splitClip.durationUs - local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs >= local).map((frame) => ({ ...frame, id: `${frame.id}-b`, timeUs: frame.timeUs - local })) };
+      const next = { ...document, tracks: document.tracks.map((track) => track.id === splitTrack?.id ? { ...track, clips: track.clips.flatMap((clip) => clip.id === action.clipId ? [left, right] : [clip]) } : track), selectedClipId: right.id };
+      return withRevision(state, next);
+    }
+    case "TEXT_UPDATED":
+      return withRevision(state, updateClip(document, action.clipId, (clip) => ({ ...clip, text: action.text })));
+    case "KEYFRAME_ADDED":
+      return withRevision(state, updateClip(document, action.clipId, (clip) => ({ ...clip, keyframes: [...clip.keyframes.filter((frame) => !(frame.parameter === action.keyframe.parameter && frame.timeUs === action.keyframe.timeUs)), action.keyframe].sort((a, b) => a.timeUs - b.timeUs) })));
+    case "KEYFRAME_MOVED":
+      return withRevision(state, updateClip(document, action.clipId, (clip) => ({ ...clip, keyframes: clip.keyframes.map((frame) => frame.id === action.keyframeId ? { ...frame, timeUs: Math.max(0, Math.min(action.timeUs, clip.durationUs)) } : frame) })));
+    case "UNDO": {
+      const previous = state.undo[state.undo.length - 1];
+      return previous ? { document: previous, undo: state.undo.slice(0, -1), redo: [document, ...state.redo] } : state;
+    }
+    case "REDO": {
+      const next = state.redo[0];
+      return next ? { document: next, undo: [...state.undo, document], redo: state.redo.slice(1) } : state;
+    }
+  }
+}

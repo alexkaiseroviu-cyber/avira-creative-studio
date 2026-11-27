@@ -1,16 +1,14 @@
 import type { BottomTabBarButtonProps } from "expo-router/js-tabs";
 import { PlatformPressable } from "expo-router/react-navigation";
-import * as Haptics from "expo-haptics";
+import { useAviraFeedback } from "@/components/avira-feedback";
 
 export function HapticTab(props: BottomTabBarButtonProps) {
+  const feedback = useAviraFeedback();
   return (
     <PlatformPressable
       {...props}
       onPressIn={(ev) => {
-        if (process.env.EXPO_OS === "ios") {
-          // Add a soft haptic feedback when pressing down on the tabs.
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
+        feedback.trigger("select");
         props.onPressIn?.(ev);
       }}
     />

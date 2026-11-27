@@ -1,0 +1,43 @@
+export type NativeMediaCapabilities = {
+  decoding: boolean;
+  proxyGeneration: boolean;
+  compositing: boolean;
+  audioMixing: boolean;
+  productionExport: boolean;
+};
+
+export type PreviewRequest = {
+  projectId: string;
+  timeUs: number;
+  width: number;
+  height: number;
+  quality: "draft" | "preview" | "final";
+};
+
+export type ExportRequest = {
+  projectId: string;
+  outputUri: string;
+  width: number;
+  height: number;
+  frameRate: number;
+};
+
+export type NativeMediaEngine = {
+  capabilities: NativeMediaCapabilities;
+  renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
+  exportProject: (request: ExportRequest) => Promise<{ outputUri: string; durationUs: number }>;
+};
+
+/**
+ * Phase 1 fallback. The TypeScript editor remains fully usable while the
+ * Swift/Kotlin adapters and C++ media core are added in the native phases.
+ */
+export const unavailableNativeMediaEngine: NativeMediaEngine = {
+  capabilities: { decoding: false, proxyGeneration: false, compositing: false, audioMixing: false, productionExport: false },
+  async renderPreview(request) {
+    throw new Error(`Native preview engine unavailable for ${request.projectId}`);
+  },
+  async exportProject(request) {
+    throw new Error(`Native export engine unavailable for ${request.projectId}`);
+  },
+};

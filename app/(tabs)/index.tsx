@@ -1,5 +1,7 @@
-import { ScrollView, Text, View, TouchableOpacity } from "react-native";
-
+import { router } from "expo-router";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BrandHeader, LaunchIntro, AVIRA_COLORS } from "@/components/avira-brand";
 import { ScreenContainer } from "@/components/screen-container";
 
 /**
@@ -15,34 +17,17 @@ import { ScreenContainer } from "@/components/screen-container";
  * - Custom colors defined in tailwind.config.js
  */
 export default function HomeScreen() {
-  return (
-    <ScreenContainer className="p-6">
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 gap-8">
-          {/* Hero Section */}
-          <View className="items-center gap-2">
-            <Text className="text-4xl font-bold text-foreground">Welcome</Text>
-            <Text className="text-base text-muted text-center">
-              Edit app/(tabs)/index.tsx to get started
-            </Text>
-          </View>
-
-          {/* Example Card */}
-          <View className="w-full max-w-sm self-center bg-surface rounded-2xl p-6 shadow-sm border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-2">NativeWind Ready</Text>
-            <Text className="text-sm text-muted leading-relaxed">
-              Use Tailwind CSS classes directly in your React Native components.
-            </Text>
-          </View>
-
-          {/* Example Button */}
-          <View className="items-center">
-            <TouchableOpacity className="bg-primary px-6 py-3 rounded-full active:opacity-80">
-              <Text className="text-background font-semibold">Get Started</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-    </ScreenContainer>
-  );
+  const [showLaunch, setShowLaunch] = useState(true);
+  return <ScreenContainer style={styles.screen}>
+    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <BrandHeader onProfile={() => router.push("/(tabs)/profile")} />
+      <View style={styles.hero}><Text style={styles.eyebrow}>CREATIVE STUDIO</Text><Text style={styles.title}>Make your next frame unforgettable.</Text><Text style={styles.subtitle}>Photo, video, wallpaper, and AI creation in one focused workspace.</Text></View>
+      <Pressable style={styles.createCard} onPress={() => router.push("/(tabs)/create")}><Text style={styles.createTitle}>+ Create something new</Text><Text style={styles.createBody}>Start with a photo, video, wallpaper, or blank canvas.</Text></Pressable>
+      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Continue editing</Text><Pressable onPress={() => router.push("/(tabs)/projects")}><Text style={styles.link}>See all</Text></Pressable></View>
+      <View style={styles.projectRow}><Pressable style={styles.projectCard} onPress={() => router.push("/editor/video")}><View style={[styles.thumb, { backgroundColor: AVIRA_COLORS.obsidian }]}><Text style={styles.thumbMark}>A.V.I.R.A.</Text></View><Text style={styles.cardLabel}>Summer campaign</Text><Text style={styles.cardMeta}>Video · 38 sec</Text></Pressable><Pressable style={styles.projectCard}><View style={[styles.thumb, { backgroundColor: "#D9DEE5" }]}><Text style={[styles.thumbMark, { color: AVIRA_COLORS.obsidian }]}>WALLPAPER</Text></View><Text style={styles.cardLabel}>Midnight wallpaper</Text><Text style={styles.cardMeta}>Wallpaper · Draft</Text></Pressable></View>
+    </ScrollView>
+    {showLaunch ? <LaunchIntro onFinished={() => setShowLaunch(false)} /> : null}
+  </ScreenContainer>;
 }
+
+const styles = StyleSheet.create({ screen: { backgroundColor: AVIRA_COLORS.paper }, content: { padding: 22, paddingBottom: 110, gap: 25 }, hero: { paddingTop: 62 }, eyebrow: { color: AVIRA_COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 2.2 }, title: { color: AVIRA_COLORS.obsidian, fontSize: 42, lineHeight: 43, fontWeight: "800", letterSpacing: -2.2, marginTop: 10, maxWidth: 310 }, subtitle: { color: AVIRA_COLORS.muted, fontSize: 15, lineHeight: 22, marginTop: 15, maxWidth: 340 }, createCard: { backgroundColor: AVIRA_COLORS.obsidian, borderRadius: 22, padding: 20 }, createTitle: { color: AVIRA_COLORS.surface, fontSize: 19, fontWeight: "800" }, createBody: { color: AVIRA_COLORS.platinum, fontSize: 13, lineHeight: 19, marginTop: 6, maxWidth: 285 }, sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, sectionTitle: { color: AVIRA_COLORS.obsidian, fontSize: 19, fontWeight: "800" }, link: { color: AVIRA_COLORS.muted, fontSize: 12, fontWeight: "700" }, projectRow: { flexDirection: "row", gap: 12 }, projectCard: { flex: 1, minWidth: 0 }, thumb: { height: 120, borderRadius: 18, alignItems: "center", justifyContent: "center" }, thumbMark: { color: AVIRA_COLORS.platinum, fontSize: 11, fontWeight: "800", letterSpacing: 2 }, cardLabel: { color: AVIRA_COLORS.obsidian, fontSize: 14, fontWeight: "800", marginTop: 10 }, cardMeta: { color: AVIRA_COLORS.muted, fontSize: 12, marginTop: 4 } });

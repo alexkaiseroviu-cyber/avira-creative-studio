@@ -1,0 +1,110 @@
+import { useEffect } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
+import { AVIRA_TYPE } from "@/constants/typography";
+
+export const AVIRA_COLORS = {
+  obsidian: "#0B0F14",
+  platinum: "#C8CDD4",
+  paper: "#F4F6F8",
+  surface: "#FFFFFF",
+  muted: "#758091",
+  border: "#DEE3E8",
+  violet: "#7C3AED",
+  success: "#16A34A",
+} as const;
+
+export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none" accessibilityLabel="A.V.I.R.A. mark">
+      <Path d="M8 48 21 16c2-5 8-5 10 0l13 32M14 37 24 24l10 13M10 39c13-16 31-16 44 0-13 16-31 16-44 0Z" stroke={color} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx="32" cy="39" r="3.5" fill={pupil} />
+      <Path d="M32 12V6M29 9h6" stroke={color} strokeWidth="3" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export function AviraWordmark({ size = 20, light = false }: { size?: number; light?: boolean }) {
+  return <Text style={[styles.wordmark, { fontSize: size, color: light ? AVIRA_COLORS.surface : AVIRA_COLORS.obsidian }]} accessibilityRole="header">A.V.I.R.A.</Text>;
+}
+
+export function AviraMetallicWordmark({ size = 38 }: { size?: number }) {
+  const width = Math.round(size * 5.8);
+  const height = Math.round(size * 1.35);
+  return (
+    <Svg width={width} height={height} viewBox="0 0 232 52" accessibilityLabel="A.V.I.R.A. metallic wordmark">
+      <Defs>
+        <LinearGradient id="avira-metal" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#39424D" />
+          <Stop offset="0.28" stopColor="#0B0F14" />
+          <Stop offset="0.58" stopColor="#111820" />
+          <Stop offset="0.82" stopColor="#000000" />
+          <Stop offset="1" stopColor="#2A323B" />
+        </LinearGradient>
+      </Defs>
+      <SvgText x="116" y="38" textAnchor="middle" fill="url(#avira-metal)" fontFamily="AVIRADisplayPrototype" fontSize="34" letterSpacing="4">A.V.I.R.A.</SvgText>
+    </Svg>
+  );
+}
+
+export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
+  const progress = useSharedValue(0);
+  const opacity = useSharedValue(1);
+  const shimmer = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withDelay(180, withTiming(1, { duration: 1250, easing: Easing.out(Easing.cubic) }));
+    shimmer.value = withDelay(900, withRepeat(withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.cubic) }), -1, false));
+    opacity.value = withDelay(3100, withTiming(0, { duration: 650, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(onFinished)();
+    }));
+  }, [opacity, progress, shimmer, onFinished]);
+  const markStyle = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ scale: 0.72 + progress.value * 0.28 }, { rotate: `${-18 + progress.value * 18}deg` }] }));
+  const wordStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, progress.value - 0.35), transform: [{ translateY: 16 - progress.value * 16 }, { scale: 0.96 + progress.value * 0.04 }] }));
+  const shimmerStyle = useAnimatedStyle(() => ({ opacity: 0.34 * Math.max(0, progress.value - 0.4), transform: [{ translateX: -150 + shimmer.value * 300 }, { rotate: "18deg" }] }));
+  const screenStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View style={[styles.launch, screenStyle]} accessibilityLabel="A.V.I.R.A. launch animation">
+      <View style={styles.launchInner}>
+        <Animated.View style={markStyle}><AviraMicroMark size={94} /></Animated.View>
+        <Animated.View style={[styles.wordmarkStage, wordStyle]}>
+          <AviraMetallicWordmark size={38} />
+          <Animated.View pointerEvents="none" style={[styles.wordmarkSweep, shimmerStyle]} />
+        </Animated.View>
+        <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
+      </View>
+      <Text style={styles.launchCaption}>VISUAL INTELLIGENCE / CREATIVE MOTION</Text>
+    </Animated.View>
+  );
+}
+
+export function BrandHeader({ onProfile }: { onProfile?: () => void }) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.headerBrand}><AviraMicroMark size={28} /><AviraMetallicWordmark size={16} /></View>
+      {onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wordmark: { ...AVIRA_TYPE.labelMD, fontWeight: "800", letterSpacing: 2.2 },
+  launch: { ...StyleSheet.absoluteFill, zIndex: 20, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.paper },
+  launchInner: { alignItems: "center", gap: 20, marginTop: -16 },
+  wordmarkStage: { overflow: "hidden", height: 54, width: 238, alignItems: "center", justifyContent: "center" },
+  wordmarkSweep: { position: "absolute", width: 22, height: 74, backgroundColor: AVIRA_COLORS.platinum, left: 108, top: -10 },
+  tagline: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, fontWeight: "800", letterSpacing: 3.2 },
+  launchCaption: { ...AVIRA_TYPE.labelSM, position: "absolute", bottom: 36, color: AVIRA_COLORS.muted, letterSpacing: 1.4 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  headerBrand: { flexDirection: "row", alignItems: "center", gap: 9 },
+  profileButton: { borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  profileText: { color: AVIRA_COLORS.obsidian, fontSize: 12, fontWeight: "700" },
+});

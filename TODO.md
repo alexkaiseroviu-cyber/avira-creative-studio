@@ -1,0 +1,52 @@
+# A.V.I.R.A. Phase 1 Outcomes
+
+## Mobile shell and brand
+
+- [x] The app opens with the cinematic A.V.I.R.A. launch animation: emblem reveal, metallic Obsidian Black wordmark, Platinum Silver sweep, tagline, and transition to Home.
+- [x] The app uses portrait-first safe-area layout with one-handed touch targets of at least 44 px and a persistent navigation shell.
+- [x] The visual system uses Obsidian Black `#0B0F14` for primary icons and controls, Platinum Silver `#C8CDD4` for the micro-imprint, pale studio surfaces, and the Direction B A.V.I.R.A. emblem.
+- [ ] The launch and icon animations provide reduced-motion fallbacks.
+
+## Navigation and Home
+
+- [x] The app provides Home, Projects, Create, Assets, and Profile destinations.
+- [x] Home provides Create, Continue Editing, and Recent project entry points.
+- [x] Create provides Photo Edit, Video Edit, Wallpaper, and Blank Canvas entry points.
+- [x] The A.V.I.R.A. wordmark and micro-mark appear in the Home header and Create entry point.
+
+## Project foundation
+
+- [ ] A project can be created with a title, canvas settings, frame rate, and duration.
+- [ ] The project document follows the normalized timeline schema with tracks, clips, assets, markers, selections, and revisions.
+- [x] Local autosave persists the latest document and restores it after navigation or reload.
+- [x] Document writes go through a reducer and committed commands increment the revision exactly once.
+
+## Video editor vertical slice
+
+- [x] The video editor shows a preview canvas and a multi-track timeline in portrait mode.
+- [x] A seeded sample video project is available so the editor can be evaluated without an upload dependency.
+- [x] The user can select a clip, select a track, move the playhead, play, pause, and scrub.
+- [ ] The user can add, move, and remove a clip using timeline commands.
+- [x] The user can trim and split a clip while preserving source ranges and local keyframe timing.
+- [x] The user can add one text overlay and edit its text and transform properties.
+- [x] The user can add, move, and evaluate keyframes for at least text position and opacity.
+- [x] The timeline supports undo and redo for committed editing commands.
+- [ ] The A.V.I.R.A. branded timeline icon uses the Platinum Silver micro-mark as the playhead edit point.
+- [x] The editor has an export-preview state with progress and completion feedback.
+
+## Quality and delivery
+
+- [x] TypeScript diagnostics pass with `pnpm check`.
+- [x] Lint passes with `pnpm lint`.
+- [x] Focused timeline and keyframe reducer tests pass.
+- [x] The managed API and Metro processes run through platform runtime management.
+- [ ] A phase checkpoint is saved to the canonical Manus-managed repository.
+
+## Later phases
+
+- [ ] Photo editor workspace and non-destructive photo adjustments.
+- [ ] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
+- [ ] Native media import, camera, playback, proxy generation, and production export.
+- [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.
+- [ ] AI generation, object removal, generative fill, auto captions, and smart layouts.
+- [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces.

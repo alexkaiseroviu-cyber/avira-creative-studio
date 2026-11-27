@@ -26,7 +26,7 @@
 - [x] The video editor shows a preview canvas and a multi-track timeline in portrait mode.
 - [x] A seeded sample video project is available so the editor can be evaluated without an upload dependency.
 - [x] The user can select a clip, select a track, move the playhead, play, pause, and scrub.
-- [ ] The user can add, move, and remove a clip using timeline commands.
+- [x] The user can add, move, and remove a clip using timeline commands.
 - [x] The user can trim and split a clip while preserving source ranges and local keyframe timing.
 - [x] The user can add one text overlay and edit its text and transform properties.
 - [x] The user can add, move, and evaluate keyframes for at least text position and opacity.

@@ -44,7 +44,9 @@ export type TimelineAction =
   | { type: "DOCUMENT_RESTORED"; document: TimelineDocument }
   | { type: "PLAYHEAD_SET"; timeUs: TimeUs }
   | { type: "CLIP_SELECTED"; clipId?: Id }
+  | { type: "CLIP_ADDED"; trackId: Id; clip: TimelineClip }
   | { type: "CLIP_MOVED"; clipId: Id; deltaUs: TimeUs }
+  | { type: "CLIP_REMOVED"; clipId: Id }
   | { type: "CLIP_SPLIT"; clipId: Id; atUs: TimeUs }
   | { type: "CLIP_TRIMMED"; clipId: Id; edge: "start" | "end"; deltaUs: TimeUs }
   | { type: "TEXT_UPDATED"; clipId: Id; text: string }
@@ -95,8 +97,23 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
       return { ...state, document: { ...document, playheadUs: clampTime(action.timeUs, document.durationUs) } };
     case "CLIP_SELECTED":
       return { ...state, document: { ...document, selectedClipId: action.clipId } };
+    case "CLIP_ADDED": {
+      const track = document.tracks.find((candidate) => candidate.id === action.trackId);
+      if (!track || document.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === action.clip.id))) return state;
+      const clip = { ...action.clip, startUs: clampTime(action.clip.startUs, document.durationUs - action.clip.durationUs) };
+      const next = { ...document, tracks: document.tracks.map((candidate) => candidate.id === action.trackId ? { ...candidate, clips: [...candidate.clips, clip] } : candidate), selectedClipId: clip.id };
+      return withRevision(state, next);
+    }
     case "CLIP_MOVED": {
+      const exists = document.tracks.some((track) => track.clips.some((clip) => clip.id === action.clipId));
+      if (!exists) return state;
       const next = updateClip(document, action.clipId, (clip) => ({ ...clip, startUs: clampTime(clip.startUs + action.deltaUs, document.durationUs - clip.durationUs) }));
+      return withRevision(state, next);
+    }
+    case "CLIP_REMOVED": {
+      const exists = document.tracks.some((track) => track.clips.some((clip) => clip.id === action.clipId));
+      if (!exists) return state;
+      const next = { ...document, tracks: document.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== action.clipId) })), selectedClipId: document.selectedClipId === action.clipId ? undefined : document.selectedClipId };
       return withRevision(state, next);
     }
     case "CLIP_TRIMMED": {

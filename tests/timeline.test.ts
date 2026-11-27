@@ -27,4 +27,17 @@ describe("A.V.I.R.A. timeline reducer", () => {
     expect(undone.document.revision).toBe(0);
     expect(undone.redo).toHaveLength(1);
   });
+
+  it("adds, moves, removes, and undoes a clip through timeline commands", () => {
+    const added = timelineReducer(initial, { type: "CLIP_ADDED", trackId: "track-video", clip: { id: "clip-new", kind: "video", name: "New clip", startUs: 4_000_000, durationUs: 2_000_000, color: "#151A20", positionX: 0.5, positionY: 0.5, opacity: 1, keyframes: [] } });
+    expect(added.document.tracks[1].clips.some((clip) => clip.id === "clip-new")).toBe(true);
+    expect(added.document.selectedClipId).toBe("clip-new");
+
+    const moved = timelineReducer(added, { type: "CLIP_MOVED", clipId: "clip-new", deltaUs: 1_000_000 });
+    expect(moved.document.tracks[1].clips.find((clip) => clip.id === "clip-new")?.startUs).toBe(5_000_000);
+
+    const removed = timelineReducer(moved, { type: "CLIP_REMOVED", clipId: "clip-new" });
+    expect(removed.document.tracks[1].clips.some((clip) => clip.id === "clip-new")).toBe(false);
+    expect(timelineReducer(removed, { type: "UNDO" }).document.tracks[1].clips.some((clip) => clip.id === "clip-new")).toBe(true);
+  });
 });

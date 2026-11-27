@@ -3,6 +3,7 @@
 ## Mobile shell and brand
 
 - [x] The app opens with the cinematic A.V.I.R.A. launch animation: emblem reveal, metallic Obsidian Black wordmark, Platinum Silver sweep, tagline, and transition to Home.
+- [x] A.V.I.R.A. is identified as a product of VECTRA TECHNOLOGIES across the launch identity, Profile brand lockup, and public runtime metadata.
 - [x] The app uses portrait-first safe-area layout with one-handed touch targets of at least 44 px and a persistent navigation shell.
 - [x] The visual system uses Obsidian Black `#0B0F14` for primary icons and controls, Platinum Silver `#C8CDD4` for the micro-imprint, pale studio surfaces, and the Direction B A.V.I.R.A. emblem.
 - [x] The launch and icon animations provide reduced-motion fallbacks.

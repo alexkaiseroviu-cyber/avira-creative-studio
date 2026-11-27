@@ -12,6 +12,7 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
+import { PARENT_COMPANY_LOCKUP } from "@/constants/brand";
 
 export const AVIRA_COLORS = {
   obsidian: "#0B0F14",
@@ -95,7 +96,7 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
         </Animated.View>
         <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
       </View>
-      <Text style={styles.launchCaption}>VISUAL INTELLIGENCE / CREATIVE MOTION</Text>
+      <Text style={styles.launchCaption}>{PARENT_COMPANY_LOCKUP} · VISUAL INTELLIGENCE / CREATIVE MOTION</Text>
     </Animated.View>
   );
 }

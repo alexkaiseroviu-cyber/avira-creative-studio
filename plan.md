@@ -1,5 +1,7 @@
 # A.V.I.R.A. Creative Studio — Phase 1 Plan
 
+Parent company: **VECTRA TECHNOLOGIES**. A.V.I.R.A. remains the product name; VECTRA TECHNOLOGIES is the parent identity used across this app and future products.
+
 ## Product decision
 
 Build a portrait-first managed Expo mobile app in TypeScript with React Native, Expo Router, NativeWind, Reanimated, React Native Gesture Handler, and the fixed Expo starter's server/database foundation. The first vertical slice is the branded app shell plus a functional video-editing workspace backed by a shared non-destructive timeline document model.
@@ -40,7 +42,7 @@ Use a canvas-first mobile shell with a compact safe-area header, generous visual
 
 ### Signature elements
 
-- Direction B A.V.I.R.A. eye-aperture emblem.
+- A replacement A.V.I.R.A. symbol direction that is abstract and explicitly avoids eye/aperture imagery.
 - Metallic-black cinematic wordmark reveal with silver light sweep.
 - Platinum Silver micro-mark integrated into crop focus, timeline playhead, AI image frame, and future tool-specific focal points.
 

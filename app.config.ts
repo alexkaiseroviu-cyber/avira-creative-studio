@@ -1,6 +1,7 @@
 // Load environment variables with proper priority (system > .env)
 import "./scripts/load-env.js";
 import type { ExpoConfig } from "expo/config";
+import { PARENT_COMPANY_NAME } from "./constants/brand";
 
 // Bundle ID format: space.manus.<project_name_dots>.<timestamp>
 // e.g., "my-app" created at 2024-01-15 10:30:45 -> "space.manus.my.app.t20240115103045"
@@ -41,6 +42,7 @@ const env = {
 // Expo serializes this browser-safe subset into native and web bundles. The server-only
 // MANUS_API_KEY and MANUS_JWT_SECRET must never enter this object.
 const publicRuntime = {
+  parentCompany: PARENT_COMPANY_NAME,
   oauthPortalUrl:
     process.env.MANUS_OAUTH_PORTAL_URL ??
     process.env.VITE_OAUTH_PORTAL_URL ??

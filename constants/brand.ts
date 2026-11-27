@@ -1,0 +1,4 @@
+export const PRODUCT_NAME = "A.V.I.R.A.";
+export const PRODUCT_DESCRIPTOR = "Creative Studio";
+export const PARENT_COMPANY_NAME = "VECTRA TECHNOLOGIES";
+export const PARENT_COMPANY_LOCKUP = `A ${PARENT_COMPANY_NAME} COMPANY`;

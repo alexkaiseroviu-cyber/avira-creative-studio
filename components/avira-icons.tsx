@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 
 type MotionIconProps = {
   size?: number;
@@ -12,9 +13,12 @@ type MotionIconProps = {
 
 export function AviraMotionIcon({ kind, size = 48, color = AVIRA_COLORS.obsidian, onPress, accessibilityLabel }: MotionIconProps & { kind: "crop" | "timeline" | "ai" }) {
   const pressed = useSharedValue(0);
+  const reducedMotion = useAviraReducedMotion();
   const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 - pressed.value * 0.08 }] }));
   const trigger = () => {
-    pressed.value = withSequence(withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }));
+    if (!reducedMotion) {
+      pressed.value = withSequence(withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }));
+    }
     onPress?.();
   };
   return (

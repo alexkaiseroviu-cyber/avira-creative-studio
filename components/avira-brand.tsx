@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
+import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 
 export const AVIRA_COLORS = {
   obsidian: "#0B0F14",
@@ -65,13 +66,21 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
   const progress = useSharedValue(0);
   const opacity = useSharedValue(1);
   const shimmer = useSharedValue(0);
+  const reducedMotion = useAviraReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      progress.value = 1;
+      shimmer.value = 0;
+      opacity.value = 1;
+      const timer = setTimeout(onFinished, 420);
+      return () => clearTimeout(timer);
+    }
     progress.value = withDelay(180, withTiming(1, { duration: 1250, easing: Easing.out(Easing.cubic) }));
     shimmer.value = withDelay(900, withRepeat(withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.cubic) }), -1, false));
     opacity.value = withDelay(3100, withTiming(0, { duration: 650, easing: Easing.inOut(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(onFinished)();
     }));
-  }, [opacity, progress, shimmer, onFinished]);
+  }, [opacity, progress, shimmer, onFinished, reducedMotion]);
   const markStyle = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ scale: 0.72 + progress.value * 0.28 }, { rotate: `${-18 + progress.value * 18}deg` }] }));
   const wordStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, progress.value - 0.35), transform: [{ translateY: 16 - progress.value * 16 }, { scale: 0.96 + progress.value * 0.04 }] }));
   const shimmerStyle = useAnimatedStyle(() => ({ opacity: 0.34 * Math.max(0, progress.value - 0.4), transform: [{ translateX: -150 + shimmer.value * 300 }, { rotate: "18deg" }] }));
@@ -82,7 +91,7 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
         <Animated.View style={markStyle}><AviraMicroMark size={94} /></Animated.View>
         <Animated.View style={[styles.wordmarkStage, wordStyle]}>
           <AviraMetallicWordmark size={38} />
-          <Animated.View pointerEvents="none" style={[styles.wordmarkSweep, shimmerStyle]} />
+          {!reducedMotion ? <Animated.View pointerEvents="none" style={[styles.wordmarkSweep, shimmerStyle]} /> : null}
         </Animated.View>
         <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
       </View>

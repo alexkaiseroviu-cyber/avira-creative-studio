@@ -30,6 +30,28 @@ export type TimelineTrack = {
   clips: TimelineClip[];
 };
 
+export type TimelineAsset = {
+  id: Id;
+  kind: "video" | "audio" | "image" | "font";
+  uri: string;
+  name: string;
+  durationUs?: TimeUs;
+  metadata?: Record<string, string | number | boolean>;
+};
+
+export type TimelineMarker = {
+  id: Id;
+  timeUs: TimeUs;
+  label: string;
+  color: string;
+};
+
+export type TimelineSelection = {
+  clipIds: Id[];
+  trackIds: Id[];
+  range?: { startUs: TimeUs; endUs: TimeUs };
+};
+
 export type ProjectSettings = {
   canvas: { width: number; height: number };
   frameRate: 24 | 30 | 60;
@@ -41,7 +63,9 @@ export type TimelineDocument = {
   durationUs: TimeUs;
   playheadUs: TimeUs;
   tracks: TimelineTrack[];
-  selectedClipId?: Id;
+  assets: TimelineAsset[];
+  markers: TimelineMarker[];
+  selection: TimelineSelection;
   revision: number;
   settings?: ProjectSettings;
 };
@@ -102,12 +126,12 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
     case "PLAYHEAD_SET":
       return { ...state, document: { ...document, playheadUs: clampTime(action.timeUs, document.durationUs) } };
     case "CLIP_SELECTED":
-      return { ...state, document: { ...document, selectedClipId: action.clipId } };
+      return { ...state, document: { ...document, selection: { ...document.selection, clipIds: action.clipId ? [action.clipId] : [] } } };
     case "CLIP_ADDED": {
       const track = document.tracks.find((candidate) => candidate.id === action.trackId);
       if (!track || document.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === action.clip.id))) return state;
       const clip = { ...action.clip, startUs: clampTime(action.clip.startUs, document.durationUs - action.clip.durationUs) };
-      const next = { ...document, tracks: document.tracks.map((candidate) => candidate.id === action.trackId ? { ...candidate, clips: [...candidate.clips, clip] } : candidate), selectedClipId: clip.id };
+      const next = { ...document, tracks: document.tracks.map((candidate) => candidate.id === action.trackId ? { ...candidate, clips: [...candidate.clips, clip] } : candidate), selection: { ...document.selection, clipIds: [clip.id], trackIds: [action.trackId] } };
       return withRevision(state, next);
     }
     case "CLIP_MOVED": {
@@ -119,7 +143,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
     case "CLIP_REMOVED": {
       const exists = document.tracks.some((track) => track.clips.some((clip) => clip.id === action.clipId));
       if (!exists) return state;
-      const next = { ...document, tracks: document.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== action.clipId) })), selectedClipId: document.selectedClipId === action.clipId ? undefined : document.selectedClipId };
+      const next = { ...document, tracks: document.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== action.clipId) })), selection: { ...document.selection, clipIds: document.selection.clipIds.filter((clipId) => clipId !== action.clipId) } };
       return withRevision(state, next);
     }
     case "CLIP_TRIMMED": {
@@ -142,7 +166,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
       if (local <= FRAME_US || local >= splitClip.durationUs - FRAME_US) return state;
       const left: TimelineClip = { ...splitClip, id: `${splitClip.id}-a`, durationUs: local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs <= local) };
       const right: TimelineClip = { ...splitClip, id: `${splitClip.id}-b`, startUs: action.atUs, durationUs: splitClip.durationUs - local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs >= local).map((frame) => ({ ...frame, id: `${frame.id}-b`, timeUs: frame.timeUs - local })) };
-      const next = { ...document, tracks: document.tracks.map((track) => track.id === splitTrack?.id ? { ...track, clips: track.clips.flatMap((clip) => clip.id === action.clipId ? [left, right] : [clip]) } : track), selectedClipId: right.id };
+      const next = { ...document, tracks: document.tracks.map((track) => track.id === splitTrack?.id ? { ...track, clips: track.clips.flatMap((clip) => clip.id === action.clipId ? [left, right] : [clip]) } : track), selection: { ...document.selection, clipIds: [right.id], trackIds: [splitTrack.id] } };
       return withRevision(state, next);
     }
     case "TEXT_UPDATED":

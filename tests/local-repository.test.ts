@@ -28,9 +28,11 @@ describe("A.V.I.R.A. local repository", () => {
 
     const migrated = migrateStoredProject(legacy);
 
-    expect(migrated?.schemaVersion).toBe(2);
+    expect(migrated?.schemaVersion).toBe(3);
     expect(migrated?.document.id).toBe(SAMPLE_VIDEO_PROJECT.id);
     expect(migrated?.document.tracks[0].clips[0]).toMatchObject({ positionX: 0.5, positionY: 0.5, opacity: 1, keyframes: [] });
+    expect(migrated?.document.assets).toEqual([]);
+    expect(migrated?.document.markers).toEqual([]);
     expect(migrateStoredProject({ schemaVersion: 99, document: SAMPLE_VIDEO_PROJECT })).toBeNull();
   });
 

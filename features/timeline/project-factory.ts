@@ -17,6 +17,9 @@ export function createVideoProject(input: NewVideoProjectInput): TimelineDocumen
     durationUs,
     playheadUs: 0,
     revision: 0,
+    assets: [],
+    markers: [],
+    selection: { clipIds: [], trackIds: [] },
     settings: { canvas: input.canvas, frameRate: input.frameRate },
     tracks: [
       { id: "track-text", name: "Text & Titles", kind: "text", clips: [] },

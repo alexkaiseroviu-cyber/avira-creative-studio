@@ -1,8 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { TimelineDocument } from "@/features/timeline/model";
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 const LEGACY_SCHEMA_VERSION = 1;
+const PREVIOUS_SCHEMA_VERSION = 2;
 const PREFIX = "avira.project";
 
 export type StoredProject = {
@@ -45,18 +46,27 @@ function migrateDocument(value: unknown): TimelineDocument | null {
       keyframes: Array.isArray(clip.keyframes) ? clip.keyframes : [],
     })) : [],
   }));
+  const legacySelectedClipId = typeof value.selectedClipId === "string" ? value.selectedClipId : undefined;
+  const selection = isRecord(value.selection) ? {
+    clipIds: Array.isArray(value.selection.clipIds) ? value.selection.clipIds.filter((id): id is string => typeof id === "string") : legacySelectedClipId ? [legacySelectedClipId] : [],
+    trackIds: Array.isArray(value.selection.trackIds) ? value.selection.trackIds.filter((id): id is string => typeof id === "string") : [],
+    ...(isRecord(value.selection.range) && typeof value.selection.range.startUs === "number" && typeof value.selection.range.endUs === "number" ? { range: { startUs: value.selection.range.startUs, endUs: value.selection.range.endUs } } : {}),
+  } : { clipIds: legacySelectedClipId ? [legacySelectedClipId] : [], trackIds: [] };
   return {
     ...value,
     title: typeof value.title === "string" ? value.title : "Untitled project",
     durationUs: typeof value.durationUs === "number" ? value.durationUs : 0,
     playheadUs: typeof value.playheadUs === "number" ? value.playheadUs : 0,
     revision: typeof value.revision === "number" ? value.revision : 0,
+    assets: Array.isArray(value.assets) ? value.assets.filter(isRecord) : [],
+    markers: Array.isArray(value.markers) ? value.markers.filter(isRecord) : [],
+    selection,
     tracks,
   } as TimelineDocument;
 }
 
 export function migrateStoredProject(value: unknown): StoredProject | null {
-  if (!isRecord(value) || (value.schemaVersion !== LEGACY_SCHEMA_VERSION && value.schemaVersion !== CURRENT_SCHEMA_VERSION)) return null;
+  if (!isRecord(value) || (value.schemaVersion !== LEGACY_SCHEMA_VERSION && value.schemaVersion !== PREVIOUS_SCHEMA_VERSION && value.schemaVersion !== CURRENT_SCHEMA_VERSION)) return null;
   const document = migrateDocument(value.document);
   if (!document) return null;
   return {

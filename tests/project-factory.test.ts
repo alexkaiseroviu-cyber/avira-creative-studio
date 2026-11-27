@@ -9,6 +9,9 @@ describe("A.V.I.R.A. project factory", () => {
     expect(project.durationUs).toBe(18_000_000);
     expect(project.settings).toEqual({ canvas: { width: 1920, height: 1080 }, frameRate: 60 });
     expect(project.tracks.map((track) => track.kind)).toEqual(["text", "video", "audio"]);
+    expect(project.assets).toEqual([]);
+    expect(project.markers).toEqual([]);
+    expect(project.selection).toEqual({ clipIds: [], trackIds: [] });
   });
 
   it("normalizes empty titles and bounds duration", () => {

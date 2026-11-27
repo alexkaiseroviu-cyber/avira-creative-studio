@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
@@ -16,6 +16,8 @@ const PX_PER_SECOND = 48;
 const formatTime = (timeUs: number) => `${String(Math.floor(timeUs / 1_000_000 / 60)).padStart(2, "0")}:${String(Math.floor((timeUs / 1_000_000) % 60)).padStart(2, "0")}.${String(Math.floor((timeUs / 10_000) % 100)).padStart(2, "0")}`;
 
 export default function VideoEditorScreen() {
+  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const requestedProjectId = typeof projectId === "string" ? projectId : undefined;
   const [state, dispatch] = useReducer(timelineReducer, { document: SAMPLE_VIDEO_PROJECT, undo: [], redo: [] } satisfies TimelineState);
   const [playing, setPlaying] = useState(false);
   const [exported, setExported] = useState(false);
@@ -47,13 +49,13 @@ export default function VideoEditorScreen() {
 
   useEffect(() => {
     let active = true;
-    loadLocalProject(SAMPLE_VIDEO_PROJECT.id).then((document) => {
+    loadLocalProject(requestedProjectId ?? SAMPLE_VIDEO_PROJECT.id).then((document) => {
       if (!active) return;
       if (document) dispatch({ type: "DOCUMENT_RESTORED", document });
       setRestored(true);
     });
     return () => { active = false; };
-  }, []);
+  }, [requestedProjectId]);
 
   useEffect(() => {
     if (!restored) return;

@@ -30,6 +30,11 @@ export type TimelineTrack = {
   clips: TimelineClip[];
 };
 
+export type ProjectSettings = {
+  canvas: { width: number; height: number };
+  frameRate: 24 | 30 | 60;
+};
+
 export type TimelineDocument = {
   id: Id;
   title: string;
@@ -38,6 +43,7 @@ export type TimelineDocument = {
   tracks: TimelineTrack[];
   selectedClipId?: Id;
   revision: number;
+  settings?: ProjectSettings;
 };
 
 export type TimelineAction =

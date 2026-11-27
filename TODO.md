@@ -16,7 +16,7 @@
 
 ## Project foundation
 
-- [ ] A project can be created with a title, canvas settings, frame rate, and duration.
+- [x] A project can be created with a title, canvas settings, frame rate, and duration.
 - [ ] The project document follows the normalized timeline schema with tracks, clips, assets, markers, selections, and revisions.
 - [x] Local autosave persists the latest document and restores it after navigation or reload.
 - [x] Document writes go through a reducer and committed commands increment the revision exactly once.

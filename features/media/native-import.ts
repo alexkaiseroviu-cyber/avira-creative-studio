@@ -30,6 +30,22 @@ export const expoNativeMediaImportAdapter: NativeMediaImportAdapter = {
   },
 };
 
+export async function captureMedia(): Promise<PickedMedia[]> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) return [];
+  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images", "videos"], quality: 1 });
+  if (result.canceled) return [];
+  return result.assets.map((asset): PickedMedia => ({
+    kind: asset.type === "video" ? "video" : "photo",
+    name: asset.fileName ?? (asset.type === "video" ? "Camera video" : "Camera photo"),
+    uri: asset.uri,
+    mimeType: asset.mimeType,
+    durationMs: asset.duration ?? undefined,
+    width: asset.width || undefined,
+    height: asset.height || undefined,
+  }));
+}
+
 export async function pickAudioDocuments(): Promise<PickedMedia[]> {
   const result = await DocumentPicker.getDocumentAsync({ type: "audio/*", multiple: true, copyToCacheDirectory: true });
   if (result.canceled) return [];

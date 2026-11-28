@@ -20,6 +20,11 @@ export function AviraFeedbackProvider({ children }: { children: React.ReactNode 
 }
 
 function NativeFeedbackBridge({ onReady }: { onReady: (play: (() => void) | null) => void }) {
+  if (Platform.OS === "web") return null;
+  return <NativeFeedbackBridgeInner onReady={onReady} />;
+}
+
+function NativeFeedbackBridgeInner({ onReady }: { onReady: (play: (() => void) | null) => void }) {
   const player = useAudioPlayer(tapSound, { updateInterval: 0 });
   useEffect(() => {
     onReady(() => {

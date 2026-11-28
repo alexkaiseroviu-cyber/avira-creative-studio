@@ -9,6 +9,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
 import { getMediaEngine } from "@/features/media/engine";
+import { createExportSettings, getExportLabel } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
 import { clampTime, evaluateKeyframes, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
@@ -29,6 +30,7 @@ export default function VideoEditorScreen() {
   const feedback = useAviraFeedback();
   const mediaEngine = useMemo(() => getMediaEngine(), []);
   const mediaJobs = useMemo(() => new MediaJobQueue(), []);
+  const exportSettings = useMemo(() => createExportSettings("social1080"), []);
   const exporting = exportSnapshot?.state === "queued" || exportSnapshot?.state === "running";
   const [text, setText] = useState("CREATE BEYOND THE FRAME");
   const selectedClipId = state.document.selection.clipIds[0];
@@ -112,7 +114,7 @@ export default function VideoEditorScreen() {
         if (signal.aborted) throw new Error("Export cancelled");
         report(step / 8);
       }
-      return { outputUri: "local://avira/preview-export", durationUs: state.document.durationUs };
+      return { outputUri: `local://avira/export/${state.document.id}.${exportSettings.format}`, durationUs: state.document.durationUs, settings: exportSettings };
     });
     job.promise.then(() => { setExported(true); feedback.trigger("success"); }).catch(() => undefined);
   };
@@ -131,7 +133,7 @@ export default function VideoEditorScreen() {
       <View style={styles.timelineHeader}><Text style={styles.sectionTitle}>Timeline</Text><Text style={styles.revision}>Revision {state.document.revision}</Text></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playheadPosition, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]}><AviraTimelinePlayhead height={120} /></View></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text></View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
       <View style={styles.selectionCard}><View style={styles.selectionTitleRow}><View><Text style={styles.selectionEyebrow}>SELECTED CLIP</Text><Text style={styles.selectionTitle}>{selected?.name ?? "Nothing selected"}</Text></View><Text style={styles.selectionTime}>{selected ? formatTime(selected.durationUs) : "—"}</Text></View>{selected?.kind === "text" ? <TextInput value={text} onChangeText={(value) => { setText(value); dispatch({ type: "TEXT_UPDATED", clipId: selected.id, text: value }); }} style={styles.textInput} placeholder="Edit title" placeholderTextColor={AVIRA_COLORS.muted} /> : null}<View style={styles.toolRow}><Tool label="Add Text" icon="add-circle-outline" onPress={addTextClip} /><Tool label="Move +1s" icon="arrow-forward-outline" onPress={() => selected && dispatch({ type: "CLIP_MOVED", clipId: selected.id, deltaUs: 1_000_000 })} /><Tool label="Remove" icon="trash-outline" onPress={() => selected && dispatch({ type: "CLIP_REMOVED", clipId: selected.id })} /></View><View style={styles.toolRow}><Tool label="Trim -0.5s" icon="cut-outline" onPress={() => selected && dispatch({ type: "CLIP_TRIMMED", clipId: selected.id, edge: "end", deltaUs: -500_000 })} /><Tool label="Split" icon="git-commit-outline" onPress={() => selected && dispatch({ type: "CLIP_SPLIT", clipId: selected.id, atUs: state.document.playheadUs })} /><Tool label="Keyframe" icon="diamond-outline" onPress={() => selected && dispatch({ type: "KEYFRAME_ADDED", clipId: selected.id, keyframe: { id: `kf-${Date.now()}`, parameter: "opacity", timeUs: localSelectedTime, value: 1 } })} /><Tool label="Undo" icon="arrow-undo-outline" onPress={() => dispatch({ type: "UNDO" })} /><Tool label="Redo" icon="arrow-redo-outline" onPress={() => dispatch({ type: "REDO" })} /></View></View>
-      <Text style={styles.footerNote}>Non-destructive timeline · {restored ? "Autosaved locally" : "Restoring local project"} · A.V.I.R.A. Platinum Silver micro-mark</Text>
+      <Text style={styles.footerNote}>Non-destructive timeline · {restored ? "Autosaved locally" : "Restoring local project"} · Export {getExportLabel(exportSettings)} · A.V.I.R.A. Platinum Silver micro-mark</Text>
     </ScrollView>
   </ScreenContainer>;
 }

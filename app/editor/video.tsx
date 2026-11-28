@@ -109,12 +109,19 @@ export default function VideoEditorScreen() {
     feedback.trigger("commit");
     setExported(false);
     const job = mediaJobs.enqueue("export", async (signal, report) => {
+      const outputUri = `local://avira/export/${state.document.id}.${exportSettings.format}`;
+      if (mediaEngine.capabilities.productionExport) {
+        report(0.1);
+        const result = await mediaEngine.exportProject({ projectId: state.document.id, outputUri, width: exportSettings.width, height: exportSettings.height, frameRate: exportSettings.frameRate, format: exportSettings.format, quality: exportSettings.quality, includeAudio: exportSettings.includeAudio });
+        report(1);
+        return { ...result, settings: exportSettings };
+      }
       for (let step = 1; step <= 8; step += 1) {
         await new Promise((resolve) => setTimeout(resolve, 90));
         if (signal.aborted) throw new Error("Export cancelled");
         report(step / 8);
       }
-      return { outputUri: `local://avira/export/${state.document.id}.${exportSettings.format}`, durationUs: state.document.durationUs, settings: exportSettings };
+      return { outputUri, durationUs: state.document.durationUs, settings: exportSettings };
     });
     job.promise.then(() => { setExported(true); feedback.trigger("success"); }).catch(() => undefined);
   };

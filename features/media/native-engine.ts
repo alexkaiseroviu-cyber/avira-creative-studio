@@ -20,6 +20,9 @@ export type ExportRequest = {
   width: number;
   height: number;
   frameRate: number;
+  format?: "mp4" | "mov";
+  quality?: "balanced" | "high" | "maximum";
+  includeAudio?: boolean;
 };
 
 export type NativeMediaEngine = {

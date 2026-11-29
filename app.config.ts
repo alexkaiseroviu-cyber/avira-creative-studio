@@ -2,6 +2,7 @@
 import "./scripts/load-env.js";
 import type { ExpoConfig } from "expo/config";
 const PARENT_COMPANY_NAME = "VECTRA TECHNOLOGIES";
+const PRODUCT_EXPANSION = "Adaptive Visual Intelligence for Refined Artistry";
 
 // Bundle ID format: space.manus.<project_name_dots>.<timestamp>
 // e.g., "my-app" created at 2024-01-15 10:30:45 -> "space.manus.my.app.t20240115103045"
@@ -43,6 +44,9 @@ const env = {
 // MANUS_API_KEY and MANUS_JWT_SECRET must never enter this object.
 const publicRuntime = {
   parentCompany: PARENT_COMPANY_NAME,
+  parentCompanyRole: "The home and launcher for the VECTRA application ecosystem",
+  productName: "A.V.I.R.A.",
+  productExpansion: PRODUCT_EXPANSION,
   oauthPortalUrl:
     process.env.MANUS_OAUTH_PORTAL_URL ??
     process.env.VITE_OAUTH_PORTAL_URL ??

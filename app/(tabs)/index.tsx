@@ -25,7 +25,7 @@ export default function HomeScreen() {
   const visibleProjects = projects.slice(0, 2);
   return <ScreenContainer style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <BrandHeader onProfile={() => router.push("/(tabs)/profile")} />
+      <BrandHeader onProfile={() => router.push("/(tabs)/profile")} onVectra={() => router.push("/vectra")} />
       <View style={styles.hero}><Text style={styles.eyebrow}>CREATIVE STUDIO</Text><Text style={styles.title}>Make your next frame unforgettable.</Text><Text style={styles.subtitle}>Photo, video, wallpaper, and AI creation in one focused workspace.</Text></View>
       <Pressable style={styles.createCard} onPress={() => router.push("/(tabs)/create")}><Text style={styles.createTitle}>+ Create something new</Text><Text style={styles.createBody}>Start with a photo, video, wallpaper, or blank canvas.</Text></Pressable>
       <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Continue editing</Text><Pressable onPress={() => router.push("/(tabs)/projects")}><Text style={styles.link}>See all</Text></Pressable></View>

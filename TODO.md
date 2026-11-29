@@ -4,7 +4,9 @@
 
 - [x] The app opens with the cinematic A.V.I.R.A. launch animation: emblem reveal, metallic Obsidian Black wordmark, Platinum Silver sweep, tagline, and transition to Home.
 - [x] A.V.I.R.A. is identified as a product of VECTRA TECHNOLOGIES across the launch identity, Profile brand lockup, and public runtime metadata.
+- [x] The official product name is `A.V.I.R.A.` — `Adaptive Visual Intelligence for Refined Artistry`, with the expansion centralized in brand constants and public runtime metadata.
 - [x] The app uses the reusable VECTRA SIGNAL parent imprint: geometric vector-triad mark, `A VECTRA TECHNOLOGIES PRODUCT` lockup, compact chrome mark, and reduced-motion rules documented for future apps.
+- [x] VECTRA TECHNOLOGIES functions as the parent application home and launcher through the VECTRA route, with A.V.I.R.A. as the active product and an extensible future-app shelf.
 - [x] The app uses portrait-first safe-area layout with one-handed touch targets of at least 44 px and a persistent navigation shell.
 - [x] The visual system uses Obsidian Black `#0B0F14` for primary icons and controls, Platinum Silver `#C8CDD4` for the micro-imprint, pale studio surfaces, and the Direction B A.V.I.R.A. emblem.
 - [x] The launch and icon animations provide reduced-motion fallbacks.
@@ -16,6 +18,7 @@
 - [x] Create provides Photo Edit, Video Edit, Wallpaper, and Blank Canvas entry points.
 - [x] Projects lists locally persisted video projects with title, duration, saved date, and deep links back to the exact editor document.
 - [x] The A.V.I.R.A. wordmark and micro-mark appear in the Home header and Create entry point.
+- [x] Home and Profile expose the VECTRA SIGNAL as an entry point to the parent application launcher.
 
 ## Project foundation
 

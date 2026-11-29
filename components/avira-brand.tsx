@@ -101,11 +101,11 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
   );
 }
 
-export function BrandHeader({ onProfile }: { onProfile?: () => void }) {
+export function BrandHeader({ onProfile, onVectra }: { onProfile?: () => void; onVectra?: () => void }) {
   return (
     <View style={styles.header}>
       <View style={styles.headerBrand}><AviraMicroMark size={28} /><AviraMetallicWordmark size={16} /></View>
-      <View style={styles.headerActions}><VectraSignalMark size={16} color={AVIRA_COLORS.muted} />{onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}</View>
+      <View style={styles.headerActions}>{onVectra ? <Pressable onPress={onVectra} accessibilityLabel="Open VECTRA application home"><VectraSignalMark size={16} color={AVIRA_COLORS.muted} /></Pressable> : <VectraSignalMark size={16} color={AVIRA_COLORS.muted} />}{onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}</View>
     </View>
   );
 }

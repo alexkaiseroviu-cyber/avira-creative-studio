@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useAudioPlayer } from "expo-audio";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
@@ -14,7 +14,7 @@ import { loadLocalProject, saveLocalProject } from "@/features/projects/local-re
 import { getMediaEngine } from "@/features/media/engine";
 import { createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
-import { clampTime, getActiveClip, timelineReducer, type TimelineState } from "@/features/timeline/model";
+import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const TRACK_WIDTH = 720;
 const PX_PER_SECOND = 48;
@@ -55,6 +55,7 @@ export default function VideoEditorScreen() {
   const videoTrack = state.document.tracks.find((track) => track.kind === "video");
   const activeVideo = getActiveClip(videoTrack, state.document.playheadUs);
   const selectedVideo = activeVideo ?? (selected?.kind === "video" ? selected : videoTrack?.clips[0]);
+  const activeVideoSourceTimeUs = selectedVideo ? getClipSourceTimeUs(selectedVideo, state.document.playheadUs) : 0;
   const localSelectedTime = selectedVideo ? Math.max(0, state.document.playheadUs - selectedVideo.startUs) : 0;
 
   useEffect(() => {
@@ -151,7 +152,7 @@ export default function VideoEditorScreen() {
       <View style={styles.header}><Pressable onPress={() => { feedback.trigger("tap"); router.back(); }} hitSlop={12}><Ionicons name="close" size={24} color={AVIRA_COLORS.obsidian} /></Pressable><View style={styles.headerTitle}><AviraMicroMark size={24} /><Text style={styles.headerText}>A.V.I.R.A. / VIDEO</Text></View><Pressable style={styles.exportButton} onPress={startExport}><Text style={styles.exportText}>{exported ? "Done" : exporting ? `Cancel · ${Math.round((exportSnapshot?.progress ?? 0) * 100)}%` : "Export"}</Text></Pressable></View>
       <View style={styles.exportSettings}><Text style={styles.exportSettingsLabel}>DELIVERY PROFILE</Text><View style={styles.exportPresetRow}>{(["draft", "social1080", "master4k"] as ExportPreset[]).map((preset) => <Pressable key={preset} onPress={() => dispatchExport({ type: "PRESET_SET", preset })} style={[styles.exportPreset, exportSettings.preset === preset && styles.exportPresetActive]}><Text style={[styles.exportPresetText, exportSettings.preset === preset && styles.exportPresetTextActive]}>{preset === "social1080" ? "Social 1080" : preset === "master4k" ? "Master 4K" : "Draft"}</Text></Pressable>)}</View><Text style={styles.exportSettingsMeta}>{getExportLabel(exportSettings)} · {exportSettings.quality} quality · {exportSettings.includeAudio ? "audio on" : "audio off"}</Text></View>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={styles.preview}><PreviewSurface clip={selectedVideo} playing={playing} /><AudioTransport uri={state.document.tracks.find((track) => track.kind === "audio")?.clips.find((clip) => clip.sourceKind === "audio")?.sourceUri} playing={playing} /><View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
+      <View style={styles.preview}><PreviewSurface clip={selectedVideo} playing={playing} sourceTimeUs={activeVideoSourceTimeUs} /><AudioTransport uri={state.document.tracks.find((track) => track.kind === "audio")?.clips.find((clip) => clip.sourceKind === "audio")?.sourceUri} playing={playing} /><View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
       <View style={styles.transport}><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: 0 })}><Ionicons name="play-skip-back" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Pressable style={styles.playButton} onPress={() => setPlaying((value) => !value)}><Ionicons name={playing ? "pause" : "play"} size={20} color={AVIRA_COLORS.surface} /></Pressable><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: state.document.playheadUs + 1_000_000 })}><Ionicons name="play-skip-forward" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Text style={styles.transportHint}>{playing ? "Playing timeline" : "Press play to preview"}</Text></View>
       <View style={styles.timelineHeader}><Text style={styles.sectionTitle}>Timeline</Text><Text style={styles.revision}>Revision {state.document.revision}</Text></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playheadPosition, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]}><AviraTimelinePlayhead height={120} /></View></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text></View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
@@ -160,8 +161,8 @@ export default function VideoEditorScreen() {
     </ScrollView>
   </ScreenContainer>;
 }
-function PreviewSurface({ clip, playing }: { clip?: { sourceUri?: string; sourceKind?: "photo" | "video" | "audio"; kind: string; name: string }; playing: boolean }) {
-  if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo uri={clip.sourceUri} playing={playing} />;
+function PreviewSurface({ clip, playing, sourceTimeUs }: { clip?: { id?: string; sourceUri?: string; sourceKind?: "photo" | "video" | "audio"; kind: string; name: string; sourceStartUs?: number }; playing: boolean; sourceTimeUs: number }) {
+  if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo clipId={clip.id} uri={clip.sourceUri} playing={playing} sourceTimeUs={sourceTimeUs} />;
   if (clip?.sourceUri) return <Image source={{ uri: clip.sourceUri }} contentFit="contain" style={styles.mediaPreview} />;
   return <View style={styles.previewGlow}><AviraMicroMark size={54} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={styles.previewCaption}>CREATE BEYOND THE FRAME</Text></View>;
 }
@@ -173,11 +174,18 @@ function AudioTransport({ uri, playing }: { uri?: string; playing: boolean }) {
   }, [player, playing, uri]);
   return null;
 }
-function PlayableVideo({ uri, playing }: { uri: string; playing: boolean }) {
+function PlayableVideo({ clipId, uri, playing, sourceTimeUs }: { clipId?: string; uri: string; playing: boolean; sourceTimeUs: number }) {
   const player = useVideoPlayer(uri, (instance) => { instance.loop = true; });
+  const lastClipId = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (playing) player.play(); else player.pause();
   }, [player, playing]);
+  useEffect(() => {
+    if (lastClipId.current === clipId && playing) return;
+    const deltaSeconds = sourceTimeUs / 1_000_000 - player.currentTime;
+    if (Math.abs(deltaSeconds) > 0.05) player.seekBy(deltaSeconds);
+    lastClipId.current = clipId;
+  }, [clipId, player, playing, sourceTimeUs]);
   return <VideoView player={player} contentFit="contain" nativeControls={false} style={styles.mediaPreview} />;
 }
 function Tool({ label, icon, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) { const feedback = useAviraFeedback(); return <Pressable style={styles.tool} onPress={() => { feedback.trigger("commit"); onPress(); }}><Ionicons name={icon} size={20} color={AVIRA_COLORS.obsidian} /><Text style={styles.toolLabel}>{label}</Text></Pressable>; }

@@ -16,6 +16,7 @@ export type TimelineClip = {
   assetId?: Id;
   sourceUri?: string;
   sourceKind?: "photo" | "video" | "audio";
+  sourceStartUs?: TimeUs;
   startUs: TimeUs;
   durationUs: TimeUs;
   color: string;
@@ -99,6 +100,10 @@ export const clampTime = (value: number, durationUs: number) => Math.max(0, Math
 
 export function getActiveClip(track: TimelineTrack | undefined, timeUs: TimeUs): TimelineClip | undefined {
   return track?.clips.find((clip) => timeUs >= clip.startUs && timeUs < clip.startUs + clip.durationUs);
+}
+
+export function getClipSourceTimeUs(clip: TimelineClip, timelineTimeUs: TimeUs): TimeUs {
+  return Math.max(0, timelineTimeUs - clip.startUs + (clip.sourceStartUs ?? 0));
 }
 
 export function evaluateKeyframes(clip: TimelineClip, parameter: Keyframe["parameter"], localTimeUs: number): number {

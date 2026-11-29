@@ -15,7 +15,7 @@ export type TimelineClip = {
   name: string;
   assetId?: Id;
   sourceUri?: string;
-  sourceKind?: "photo" | "video";
+  sourceKind?: "photo" | "video" | "audio";
   startUs: TimeUs;
   durationUs: TimeUs;
   color: string;

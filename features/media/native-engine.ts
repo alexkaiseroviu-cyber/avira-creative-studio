@@ -1,3 +1,5 @@
+import type { TimelineDocument } from "../timeline/model";
+
 export type NativeMediaCapabilities = {
   decoding: boolean;
   proxyGeneration: boolean;
@@ -23,6 +25,7 @@ export type ExportRequest = {
   format?: "mp4" | "mov";
   quality?: "balanced" | "high" | "maximum";
   includeAudio?: boolean;
+  timeline: Readonly<TimelineDocument>;
 };
 
 export type NativeMediaEngine = {

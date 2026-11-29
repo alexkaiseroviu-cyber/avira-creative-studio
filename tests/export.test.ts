@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createExportSettings, exportReducer, getExportLabel } from "../features/media/export";
+import { buildExportRequest, createExportSettings, exportReducer, getExportLabel } from "../features/media/export";
+import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. production export settings", () => {
   it("creates social and master presets with explicit delivery settings", () => {
@@ -15,5 +16,14 @@ describe("A.V.I.R.A. production export settings", () => {
     settings = exportReducer(settings, { type: "AUDIO_TOGGLED" });
     expect(settings.preset).toBe("master4k");
     expect(settings.includeAudio).toBe(false);
+  });
+
+  it("builds an isolated immutable native export snapshot", () => {
+    const settings = createExportSettings("social1080");
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, settings, "file://exports/demo.mp4");
+    expect(request).toMatchObject({ projectId: SAMPLE_VIDEO_PROJECT.id, outputUri: "file://exports/demo.mp4", width: 1080, height: 1920, format: "mp4", includeAudio: true });
+    expect(request.timeline).not.toBe(SAMPLE_VIDEO_PROJECT);
+    expect(request.timeline.tracks).not.toBe(SAMPLE_VIDEO_PROJECT.tracks);
+    expect(request.timeline.tracks[1].clips[0].id).toBe("clip-intro");
   });
 });

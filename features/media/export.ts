@@ -43,3 +43,19 @@ export function exportReducer(state: ExportSettings, action: ExportAction): Expo
 export function getExportLabel(settings: ExportSettings): string {
   return `${settings.width}×${settings.height} · ${settings.frameRate}fps · ${settings.format.toUpperCase()}`;
 }
+
+export function buildExportRequest(document: TimelineDocument, settings: ExportSettings, outputUri: string): ExportRequest {
+  return {
+    projectId: document.id,
+    outputUri,
+    width: settings.width,
+    height: settings.height,
+    frameRate: settings.frameRate,
+    format: settings.format,
+    quality: settings.quality,
+    includeAudio: settings.includeAudio,
+    timeline: cloneDocument(document),
+  };
+}
+import type { ExportRequest } from "./native-engine";
+import { cloneDocument, type TimelineDocument } from "../timeline/model";

@@ -12,7 +12,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
 import { getMediaEngine } from "@/features/media/engine";
-import { createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
+import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
@@ -128,7 +128,7 @@ export default function VideoEditorScreen() {
       const outputUri = `local://avira/export/${state.document.id}.${exportSettings.format}`;
       if (mediaEngine.capabilities.productionExport) {
         report(0.1);
-        const result = await mediaEngine.exportProject({ projectId: state.document.id, outputUri, width: exportSettings.width, height: exportSettings.height, frameRate: exportSettings.frameRate, format: exportSettings.format, quality: exportSettings.quality, includeAudio: exportSettings.includeAudio });
+        const result = await mediaEngine.exportProject(buildExportRequest(state.document, exportSettings, outputUri));
         report(1);
         return { ...result, settings: exportSettings };
       }

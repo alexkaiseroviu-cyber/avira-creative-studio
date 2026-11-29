@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
-import { evaluateKeyframes, timelineReducer, type TimelineState } from "../features/timeline/model";
+import { evaluateKeyframes, getActiveClip, timelineReducer, type TimelineState } from "../features/timeline/model";
 
 const initial: TimelineState = { document: SAMPLE_VIDEO_PROJECT, undo: [], redo: [] };
 
@@ -17,6 +17,13 @@ describe("A.V.I.R.A. timeline reducer", () => {
     expect(clips[0].durationUs).toBe(2_000_000);
     expect(clips[1].startUs).toBe(2_000_000);
     expect(clips[1].durationUs).toBe(5_200_000);
+  });
+
+  it("resolves the clip under the playhead for multi-clip playback", () => {
+    const track = SAMPLE_VIDEO_PROJECT.tracks[1];
+    expect(getActiveClip(track, 2_000_000)?.id).toBe("clip-intro");
+    expect(getActiveClip(track, 7_200_000)?.id).toBe("clip-broll");
+    expect(getActiveClip(track, 12_000_000)).toBeUndefined();
   });
 
   it("creates an undo entry and restores the previous document", () => {

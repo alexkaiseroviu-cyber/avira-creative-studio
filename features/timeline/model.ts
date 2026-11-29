@@ -97,6 +97,10 @@ export type TimelineState = {
 export const FRAME_US = Math.round(1_000_000 / 30);
 export const clampTime = (value: number, durationUs: number) => Math.max(0, Math.min(durationUs, Math.round(value)));
 
+export function getActiveClip(track: TimelineTrack | undefined, timeUs: TimeUs): TimelineClip | undefined {
+  return track?.clips.find((clip) => timeUs >= clip.startUs && timeUs < clip.startUs + clip.durationUs);
+}
+
 export function evaluateKeyframes(clip: TimelineClip, parameter: Keyframe["parameter"], localTimeUs: number): number {
   const frames = clip.keyframes.filter((frame) => frame.parameter === parameter).sort((a, b) => a.timeUs - b.timeUs);
   if (!frames.length) return clip[parameter];

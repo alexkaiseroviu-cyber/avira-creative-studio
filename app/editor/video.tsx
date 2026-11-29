@@ -14,7 +14,7 @@ import { loadLocalProject, saveLocalProject } from "@/features/projects/local-re
 import { getMediaEngine } from "@/features/media/engine";
 import { createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
-import { clampTime, timelineReducer, type TimelineState } from "@/features/timeline/model";
+import { clampTime, getActiveClip, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const TRACK_WIDTH = 720;
 const PX_PER_SECOND = 48;
@@ -52,7 +52,9 @@ export default function VideoEditorScreen() {
   }, [playing, state.document.durationUs, state.document.playheadUs]);
 
   const selectAt = (timeUs: number) => dispatch({ type: "PLAYHEAD_SET", timeUs });
-  const selectedVideo = selected?.kind === "video" ? selected : state.document.tracks[1]?.clips[0];
+  const videoTrack = state.document.tracks.find((track) => track.kind === "video");
+  const activeVideo = getActiveClip(videoTrack, state.document.playheadUs);
+  const selectedVideo = activeVideo ?? (selected?.kind === "video" ? selected : videoTrack?.clips[0]);
   const localSelectedTime = selectedVideo ? Math.max(0, state.document.playheadUs - selectedVideo.startUs) : 0;
 
   useEffect(() => {

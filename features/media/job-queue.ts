@@ -1,6 +1,14 @@
 export type MediaJobKind = "preview" | "export" | "proxy";
 
 export type MediaJobState = "queued" | "running" | "completed" | "cancelled" | "failed";
+export type MediaJobErrorCode = "cancelled" | "native_unavailable" | "native_export_failed" | "storage_unavailable" | "unknown";
+
+export class MediaJobError extends Error {
+  constructor(public readonly code: MediaJobErrorCode, message: string, public readonly recoverable = true) {
+    super(message);
+    this.name = "MediaJobError";
+  }
+}
 
 export type MediaJobSnapshot = {
   id: string;
@@ -8,6 +16,7 @@ export type MediaJobSnapshot = {
   state: MediaJobState;
   progress: number;
   error?: string;
+  errorCode?: MediaJobErrorCode;
 };
 
 type JobRecord<T> = {
@@ -49,7 +58,10 @@ export class MediaJobQueue {
     if (!record || record.snapshot.state === "completed" || record.snapshot.state === "failed" || record.snapshot.state === "cancelled") return;
     record.snapshot.state = "cancelled";
     record.controller?.abort();
-    record.reject(new Error("Media job cancelled"));
+    const error = new MediaJobError("cancelled", "Media job cancelled");
+    record.snapshot.error = error.message;
+    record.snapshot.errorCode = error.code;
+    record.reject(error);
     this.emit(record.snapshot);
     void this.pump();
   }
@@ -76,8 +88,10 @@ export class MediaJobQueue {
     } catch (error) {
       if (!next.controller.signal.aborted) {
         next.snapshot.state = "failed";
-        next.snapshot.error = error instanceof Error ? error.message : "Media job failed";
-        next.reject(error instanceof Error ? error : new Error(next.snapshot.error));
+        const normalized = normalizeMediaJobError(error);
+        next.snapshot.error = normalized.message;
+        next.snapshot.errorCode = normalized.code;
+        next.reject(normalized);
         this.emit(next.snapshot);
       }
     } finally {
@@ -90,4 +104,14 @@ export class MediaJobQueue {
     const immutable = { ...snapshot };
     this.listeners.forEach((listener) => listener(immutable));
   }
+}
+
+function normalizeMediaJobError(error: unknown): MediaJobError {
+  if (error instanceof MediaJobError) return error;
+  const message = error instanceof Error ? error.message : "Media job failed";
+  const lower = message.toLowerCase();
+  if (lower.includes("native") && (lower.includes("unavailable") || lower.includes("not compiled"))) return new MediaJobError("native_unavailable", message);
+  if (lower.includes("export")) return new MediaJobError("native_export_failed", message);
+  if (lower.includes("storage") || lower.includes("disk")) return new MediaJobError("storage_unavailable", message);
+  return new MediaJobError("unknown", message);
 }

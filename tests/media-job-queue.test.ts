@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MediaJobQueue } from "../features/media/job-queue";
+import { MediaJobError, MediaJobQueue } from "../features/media/job-queue";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -35,5 +35,12 @@ describe("A.V.I.R.A. media job queue", () => {
     active.cancel();
     await expect(active.promise).rejects.toThrow("cancelled");
     expect(queue.getSnapshot(active.id)?.state).toBe("cancelled");
+  });
+
+  it("records structured native export failures", async () => {
+    const queue = new MediaJobQueue();
+    const failed = queue.enqueue("export", async () => { throw new MediaJobError("native_export_failed", "Encoder rejected the output settings"); });
+    await expect(failed.promise).rejects.toMatchObject({ code: "native_export_failed" });
+    expect(queue.getSnapshot(failed.id)).toMatchObject({ state: "failed", errorCode: "native_export_failed" });
   });
 });

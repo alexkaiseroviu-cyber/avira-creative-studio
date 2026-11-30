@@ -1,11 +1,26 @@
 package com.avira.mediacore
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.Presentation
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+
 /**
- * Scaffold for the future React Native/Expo native module.
- * MediaCodec, SurfaceTexture, JNI, and the shared C++ core will be connected
- * in the native-build phase. The TypeScript fallback remains authoritative now.
+ * Android native media adapter. Media3 Transformer is used for local proxy
+ * preparation once the Android build includes the matching Media3 dependency.
  */
-class AVIRAMediaCoreModule {
+@OptIn(UnstableApi::class)
+class AVIRAMediaCoreModule(private val context: Context) {
   class AVIRAMediaError(
     val aviraCode: String,
     val recoverable: Boolean,
@@ -14,7 +29,7 @@ class AVIRAMediaCoreModule {
 
   fun getCapabilities(): Map<String, Boolean> = mapOf(
     "decoding" to false,
-    "proxyGeneration" to false,
+    "proxyGeneration" to true,
     "compositing" to false,
     "audioMixing" to false,
     "productionExport" to false,
@@ -24,11 +39,72 @@ class AVIRAMediaCoreModule {
     AVIRAMediaError("preview_failed", true, "Native preview adapter is not compiled yet.")
   )
 
-  fun prepareProxy(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    AVIRAMediaError("proxy_failed", true, "Native proxy adapter is not compiled yet.")
-  )
+  fun prepareProxy(
+    request: Map<String, Any?>,
+    onProgress: (Float) -> Unit,
+    completion: (Result<Map<String, Any?>>) -> Unit,
+  ) {
+    val inputUri = request["inputUri"] as? String
+    val outputUri = request["outputUri"] as? String
+    val kind = request["kind"] as? String
+    if (inputUri.isNullOrBlank() || outputUri.isNullOrBlank() || kind.isNullOrBlank()) {
+      completion(Result.failure(AVIRAMediaError("proxy_failed", true, "Proxy request is missing inputUri, outputUri, or kind.")))
+      return
+    }
+    if (kind != "video" && kind != "audio") {
+      completion(Result.failure(AVIRAMediaError("unavailable", true, "Android Media3 proxy support currently handles video and audio.")))
+      return
+    }
+
+    val maxHeight = (request["maxHeight"] as? Number)?.toInt()
+    val mediaItem = MediaItem.fromUri(inputUri)
+    val videoEffects = if (kind == "video" && maxHeight != null && maxHeight > 0) {
+      listOf(Presentation.createForHeight(maxHeight))
+    } else {
+      emptyList()
+    }
+    val editedMediaItem = EditedMediaItem.Builder(mediaItem)
+      .setEffects(Effects(emptyList(), videoEffects))
+      .build()
+
+    val handler = Handler(Looper.getMainLooper())
+    val progressHolder = ProgressHolder()
+    val transformer = Transformer.Builder(context)
+      .setAudioMimeType(MimeTypes.AUDIO_AAC)
+      .setVideoMimeType(MimeTypes.VIDEO_H264)
+      .addListener(object : Transformer.Listener {
+        override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
+          handler.removeCallbacksAndMessages(null)
+          onProgress(1f)
+          completion(Result.success(mapOf("proxyUri" to outputUri)))
+        }
+
+        override fun onError(
+          composition: androidx.media3.transformer.Composition,
+          result: ExportResult,
+          exception: ExportException,
+        ) {
+          handler.removeCallbacksAndMessages(null)
+          completion(Result.failure(AVIRAMediaError("proxy_failed", true, exception.message ?: "Android proxy export failed.")))
+        }
+      })
+      .build()
+
+    fun pollProgress() {
+      val state = transformer.getProgress(progressHolder)
+      if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+        onProgress(progressHolder.progress / 100f)
+      }
+      if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) {
+        handler.postDelayed(::pollProgress, 500L)
+      }
+    }
+
+    transformer.start(editedMediaItem, outputUri)
+    handler.post(::pollProgress)
+  }
 
   fun exportProject(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    AVIRAMediaError("export_failed", true, "Native export adapter is not compiled yet.")
+    AVIRAMediaError("export_failed", true, "Native production export adapter is not compiled yet.")
   )
 }

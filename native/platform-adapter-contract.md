@@ -84,6 +84,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 
 - Media3 / MediaCodec asset and track access.
 - The current Android scaffold remains capability-gated until the MediaCodec proxy encoder is connected.
+- The proxy implementation targets `androidx.media3:media3-transformer` with matching Media3 module versions, H.264/AAC output, optional height scaling, listener completion/error callbacks, and progress polling.
 - SurfaceTexture and GPU lifecycle.
 - JNI bridge to the C ABI.
 - Foreground or scheduled export coordination.

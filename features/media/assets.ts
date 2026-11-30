@@ -12,6 +12,7 @@ export type MediaAsset = {
   height?: number;
   status: MediaAssetStatus;
   proxyUri?: string;
+  proxyError?: string;
   createdAt: string;
   revision: number;
 };
@@ -26,6 +27,7 @@ export type MediaLibraryAction =
   | { type: "IMPORT_QUEUED"; asset: MediaAsset }
   | { type: "IMPORT_COMPLETED"; assetId: string; uri: string; metadata?: Pick<MediaAsset, "mimeType" | "durationMs" | "width" | "height"> }
   | { type: "PROXY_READY"; assetId: string; proxyUri: string }
+  | { type: "PROXY_FAILED"; assetId: string; error: string }
   | { type: "IMPORT_FAILED"; assetId: string }
   | { type: "ASSET_SELECTED"; assetId?: string };
 
@@ -56,7 +58,9 @@ export function mediaLibraryReducer(state: MediaLibraryDocument, action: MediaLi
     case "IMPORT_COMPLETED":
       return updateAsset(state, action.assetId, (asset) => ({ ...asset, ...action.metadata, uri: action.uri, status: "ready", revision: asset.revision + 1 }));
     case "PROXY_READY":
-      return updateAsset(state, action.assetId, (asset) => ({ ...asset, proxyUri: action.proxyUri, status: "ready", revision: asset.revision + 1 }));
+      return updateAsset(state, action.assetId, (asset) => ({ ...asset, proxyUri: action.proxyUri, proxyError: undefined, status: "ready", revision: asset.revision + 1 }));
+    case "PROXY_FAILED":
+      return updateAsset(state, action.assetId, (asset) => ({ ...asset, proxyError: action.error, status: "ready", revision: asset.revision + 1 }));
     case "IMPORT_FAILED":
       return updateAsset(state, action.assetId, (asset) => ({ ...asset, status: "failed", revision: asset.revision + 1 }));
     case "ASSET_SELECTED":

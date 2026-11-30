@@ -21,6 +21,18 @@ describe("A.V.I.R.A. media asset library", () => {
     expect(document.assets[0].status).toBe("failed");
   });
 
+  it("keeps the original asset ready when proxy preparation fails and clears the error on retry", () => {
+    const pending = createPendingAsset({ kind: "video", name: "Recoverable source" });
+    let document = mediaLibraryReducer(createMediaLibraryDocument(), { type: "IMPORT_QUEUED", asset: pending });
+    document = mediaLibraryReducer(document, { type: "IMPORT_COMPLETED", assetId: pending.id, uri: "file:///media/source.mov" });
+    document = mediaLibraryReducer(document, { type: "PROXY_FAILED", assetId: pending.id, error: "Native proxy adapter unavailable" });
+    expect(document.assets[0].status).toBe("ready");
+    expect(document.assets[0].proxyError).toContain("unavailable");
+    document = mediaLibraryReducer(document, { type: "PROXY_READY", assetId: pending.id, proxyUri: "file:///proxies/source.mp4" });
+    expect(document.assets[0].proxyError).toBeUndefined();
+    expect(document.assets[0].proxyUri).toContain("source.mp4");
+  });
+
   it("exposes a structured proxy request boundary and native-unavailable fallback", async () => {
     const pending = createPendingAsset({ kind: "video", name: "Proxy source", width: 1920, height: 1080 });
     const request = {

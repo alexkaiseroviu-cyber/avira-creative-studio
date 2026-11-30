@@ -108,6 +108,10 @@ export class MediaJobQueue {
 
 function normalizeMediaJobError(error: unknown): MediaJobError {
   if (error instanceof MediaJobError) return error;
+  if (isNativeMediaErrorEnvelope(error)) {
+    const code = error.code === "cancelled" ? "cancelled" : error.code === "unavailable" ? "native_unavailable" : error.code === "proxy_failed" ? "native_proxy_failed" : error.code === "export_failed" ? "native_export_failed" : error.code === "storage" ? "storage_unavailable" : "unknown";
+    return new MediaJobError(code, error.message, error.recoverable);
+  }
   const message = error instanceof Error ? error.message : "Media job failed";
   const lower = message.toLowerCase();
   if (lower.includes("native") && (lower.includes("unavailable") || lower.includes("not compiled"))) return new MediaJobError("native_unavailable", message);
@@ -115,4 +119,10 @@ function normalizeMediaJobError(error: unknown): MediaJobError {
   if (lower.includes("export")) return new MediaJobError("native_export_failed", message);
   if (lower.includes("storage") || lower.includes("disk")) return new MediaJobError("storage_unavailable", message);
   return new MediaJobError("unknown", message);
+}
+
+function isNativeMediaErrorEnvelope(error: unknown): error is { domain: "AVIRAMediaCore"; code: "cancelled" | "unavailable" | "proxy_failed" | "preview_failed" | "export_failed" | "storage" | "unknown"; message: string; recoverable: boolean } {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as Record<string, unknown>;
+  return candidate.domain === "AVIRAMediaCore" && typeof candidate.code === "string" && typeof candidate.message === "string" && typeof candidate.recoverable === "boolean";
 }

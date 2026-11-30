@@ -34,6 +34,16 @@ export type NativeMediaJobOptions = {
   onProgress?: (progress: number) => void;
 };
 
+export type NativeMediaErrorCode = "cancelled" | "unavailable" | "proxy_failed" | "preview_failed" | "export_failed" | "storage" | "unknown";
+
+export type NativeMediaErrorEnvelope = {
+  domain: "AVIRAMediaCore";
+  code: NativeMediaErrorCode;
+  message: string;
+  recoverable: boolean;
+  details?: Record<string, string | number | boolean>;
+};
+
 export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyRequest, "maxWidth" | "maxHeight" | "audioBitrateKbps"> {
   if (kind === "audio") return { audioBitrateKbps: 160 };
   if (kind === "photo") return { maxWidth: 2048, maxHeight: 2048 };

@@ -51,6 +51,18 @@ exportProject({
   height,
   frameRate
 }) -> Promise<{ outputUri, durationUs }>
+
+Native failures reject with:
+
+```text
+{
+  domain: "AVIRAMediaCore",
+  code: "cancelled" | "unavailable" | "proxy_failed" | "preview_failed" | "export_failed" | "storage" | "unknown",
+  message: string,
+  recoverable: boolean,
+  details?: object
+}
+```
 ```
 
 ## Platform responsibilities
@@ -80,4 +92,4 @@ exportProject({
 - Offline requests must never wait on cloud services.
 - Capability checks must degrade to the local TypeScript fallback.
 - If `proxyGeneration` is unavailable, TypeScript must preserve the Expo local proxy adapter and continue editing without native media support.
-- Errors return structured codes so the UI can explain recovery actions without exposing native stack traces.
+- Errors return the structured envelope above so the UI can explain recovery actions without exposing native stack traces.

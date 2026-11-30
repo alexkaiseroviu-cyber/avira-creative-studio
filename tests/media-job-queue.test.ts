@@ -43,4 +43,13 @@ describe("A.V.I.R.A. media job queue", () => {
     await expect(failed.promise).rejects.toMatchObject({ code: "native_export_failed" });
     expect(queue.getSnapshot(failed.id)).toMatchObject({ state: "failed", errorCode: "native_export_failed" });
   });
+
+  it("normalizes structured native proxy error envelopes", async () => {
+    const queue = new MediaJobQueue();
+    const failed = queue.enqueue("proxy", async () => {
+      throw { domain: "AVIRAMediaCore", code: "proxy_failed", message: "Proxy encoder could not write the output", recoverable: true };
+    });
+    await expect(failed.promise).rejects.toMatchObject({ code: "native_proxy_failed", recoverable: true });
+    expect(queue.getSnapshot(failed.id)).toMatchObject({ state: "failed", errorCode: "native_proxy_failed" });
+  });
 });

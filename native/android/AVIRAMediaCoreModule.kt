@@ -6,6 +6,12 @@ package com.avira.mediacore
  * in the native-build phase. The TypeScript fallback remains authoritative now.
  */
 class AVIRAMediaCoreModule {
+  class AVIRAMediaError(
+    val aviraCode: String,
+    val recoverable: Boolean,
+    override val message: String,
+  ) : IllegalStateException(message)
+
   fun getCapabilities(): Map<String, Boolean> = mapOf(
     "decoding" to false,
     "proxyGeneration" to false,
@@ -15,14 +21,14 @@ class AVIRAMediaCoreModule {
   )
 
   fun renderPreview(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    IllegalStateException("Native preview adapter is not compiled yet.")
+    AVIRAMediaError("preview_failed", true, "Native preview adapter is not compiled yet.")
   )
 
   fun prepareProxy(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    IllegalStateException("Native proxy adapter is not compiled yet.")
+    AVIRAMediaError("proxy_failed", true, "Native proxy adapter is not compiled yet.")
   )
 
   fun exportProject(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    IllegalStateException("Native export adapter is not compiled yet.")
+    AVIRAMediaError("export_failed", true, "Native export adapter is not compiled yet.")
   )
 }

@@ -15,14 +15,23 @@ final class AVIRAMediaCoreModule {
   }
 
   func renderPreview(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    completion(.failure(NSError(domain: "AVIRAMediaCore", code: 100, userInfo: [NSLocalizedDescriptionKey: "Native preview adapter is not compiled yet."])))
+    completion(.failure(structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")))
   }
 
   func prepareProxy(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    completion(.failure(NSError(domain: "AVIRAMediaCore", code: 102, userInfo: [NSLocalizedDescriptionKey: "Native proxy adapter is not compiled yet."])))
+    completion(.failure(structuredError(code: "proxy_failed", nativeCode: 102, message: "Native proxy adapter is not compiled yet.")))
   }
 
   func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    completion(.failure(NSError(domain: "AVIRAMediaCore", code: 101, userInfo: [NSLocalizedDescriptionKey: "Native export adapter is not compiled yet."])))
+    completion(.failure(structuredError(code: "export_failed", nativeCode: 101, message: "Native export adapter is not compiled yet.")))
+  }
+
+  private func structuredError(code: String, nativeCode: Int, message: String, recoverable: Bool = true) -> NSError {
+    NSError(domain: "AVIRAMediaCore", code: nativeCode, userInfo: [
+      NSLocalizedDescriptionKey: message,
+      "aviraCode": code,
+      "recoverable": recoverable,
+      "message": message,
+    ])
   }
 }

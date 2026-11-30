@@ -63,6 +63,10 @@ Native failures reject with:
   details?: object
 }
 ```
+
+The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverable`, and
+`message` in `NSError.userInfo`. The Android adapter exposes the same fields on its
+`AVIRAMediaError` exception so the React Native bridge can serialize the same envelope.
 ```
 
 ## Platform responsibilities

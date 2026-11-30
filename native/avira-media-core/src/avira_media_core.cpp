@@ -1,6 +1,7 @@
 #include "avira_media_core.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace avira::media {
 
@@ -24,6 +25,14 @@ double interpolate(const KeyframePoint* points, int32_t count, int64_t local_tim
     }
   }
   return points[count - 1].value;
+}
+
+ProxyDimensions fit_proxy_dimensions(int32_t source_width, int32_t source_height, int32_t max_width, int32_t max_height) {
+  if (source_width <= 0 || source_height <= 0 || max_width <= 0 || max_height <= 0) return {0, 0};
+  const double scale = std::min(1.0, std::min(static_cast<double>(max_width) / source_width, static_cast<double>(max_height) / source_height));
+  const auto width = std::max(1, static_cast<int32_t>(std::lround(source_width * scale)));
+  const auto height = std::max(1, static_cast<int32_t>(std::lround(source_height * scale)));
+  return {width, height};
 }
 
 } // namespace avira::media

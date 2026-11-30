@@ -23,8 +23,17 @@ export type ProxyRequest = {
   kind: "photo" | "video" | "audio";
   width?: number;
   height?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  audioBitrateKbps?: number;
   quality: "draft" | "preview";
 };
+
+export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyRequest, "maxWidth" | "maxHeight" | "audioBitrateKbps"> {
+  if (kind === "audio") return { audioBitrateKbps: 160 };
+  if (kind === "photo") return { maxWidth: 2048, maxHeight: 2048 };
+  return { maxWidth: 1280, maxHeight: 720 };
+}
 
 export type ExportRequest = {
   projectId: string;

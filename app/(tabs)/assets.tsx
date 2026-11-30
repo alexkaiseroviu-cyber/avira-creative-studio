@@ -10,6 +10,7 @@ import { AVIRA_TYPE } from "@/constants/typography";
 import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "@/features/media/assets";
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { getMediaEngine } from "@/features/media/engine";
+import { proxyProfileForKind } from "@/features/media/native-engine";
 import { captureMedia, expoNativeMediaImportAdapter, pickAudioDocuments } from "@/features/media/native-import";
 
 const items = [["Media Import", "Local photos, video, and audio with proxy-ready metadata", "timeline"], ["Templates", "Layout systems and ready-to-edit designs", "timeline"], ["Stickers", "Expressive marks and illustrations", "ai"], ["Audio", "Music, beats, and sound effects", "timeline"], ["Presets", "Color, effects, and motion recipes", "crop"]] as const;
@@ -38,6 +39,7 @@ export default function AssetsScreen() {
             kind: pending.kind,
             width: pending.width,
             height: pending.height,
+            ...proxyProfileForKind(pending.kind),
             quality: "preview",
           }, signal);
           if (signal.aborted) throw new Error("Proxy preparation cancelled");

@@ -35,6 +35,9 @@ prepareProxy({
   kind: "photo" | "video" | "audio",
   width?,
   height?,
+  maxWidth?,
+  maxHeight?,
+  audioBitrateKbps?,
   quality: "draft" | "preview"
 }, signal?) -> Promise<{ proxyUri }>
 

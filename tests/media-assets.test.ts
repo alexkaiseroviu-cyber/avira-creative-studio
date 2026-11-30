@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
-import { unavailableNativeMediaEngine } from "../features/media/native-engine";
+import { proxyProfileForKind, unavailableNativeMediaEngine } from "../features/media/native-engine";
 
 describe("A.V.I.R.A. media asset library", () => {
   it("keeps imports local-first and transitions an asset to ready", () => {
@@ -35,5 +35,8 @@ describe("A.V.I.R.A. media asset library", () => {
     await expect(unavailableNativeMediaEngine.prepareProxy(request)).rejects.toThrow("Native proxy engine unavailable");
     expect(request.outputUri).toContain(`/proxies/${pending.id}.mp4`);
     expect(request.quality).toBe("preview");
+    expect(proxyProfileForKind("video")).toEqual({ maxWidth: 1280, maxHeight: 720 });
+    expect(proxyProfileForKind("photo")).toEqual({ maxWidth: 2048, maxHeight: 2048 });
+    expect(proxyProfileForKind("audio")).toEqual({ audioBitrateKbps: 160 });
   });
 });

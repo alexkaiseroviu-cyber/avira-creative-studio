@@ -14,3 +14,10 @@ extern "C" double avira_interpolate_keyframes(const int64_t* times_us, const dou
   for (int32_t index = 0; index < count; ++index) points.push_back({ times_us[index], values[index] });
   return avira::media::interpolate(points.data(), count, local_time_us, fallback);
 }
+
+extern "C" void avira_fit_proxy_dimensions(int32_t source_width, int32_t source_height, int32_t max_width, int32_t max_height, int32_t* output_width, int32_t* output_height) {
+  if (output_width == nullptr || output_height == nullptr) return;
+  const auto dimensions = avira::media::fit_proxy_dimensions(source_width, source_height, max_width, max_height);
+  *output_width = dimensions.width;
+  *output_height = dimensions.height;
+}

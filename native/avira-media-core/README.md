@@ -6,6 +6,7 @@ This is the first C++17 foundation for A.V.I.R.A.'s future native media engine.
 
 - Deterministic microsecond frame timing.
 - Numeric keyframe interpolation.
+- Deterministic aspect-ratio-preserving proxy dimension planning.
 - Portable static-library build through CMake.
 - No UI or project-document ownership.
 
@@ -13,7 +14,7 @@ The TypeScript timeline reducer remains the source of truth for editing semantic
 
 ## Planned expansion
 
-1. Native frame decoding and proxy generation.
+1. Native frame decoding and proxy encoding using the proxy planning primitive.
 2. GPU-backed compositing and effects.
 3. Audio waveform and mixing primitives.
 4. Production export.

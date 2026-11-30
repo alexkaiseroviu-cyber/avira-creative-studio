@@ -111,7 +111,7 @@ export default function AssetsScreen() {
 }
 
 function proxyOutputUri(assetId: string, kind: PickedMedia[number]["kind"]): string {
-  const extension = kind === "photo" ? "avif" : kind === "audio" ? "m4a" : "mp4";
+  const extension = kind === "photo" ? "jpg" : kind === "audio" ? "m4a" : "mp4";
   return `file:///avira/proxies/${assetId}.${extension}`;
 }
 

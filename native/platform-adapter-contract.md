@@ -28,6 +28,16 @@ renderPreview({
   quality: "draft" | "preview" | "final"
 }) -> Promise<{ frameUri, timeUs }>
 
+prepareProxy({
+  assetId,
+  inputUri,
+  outputUri,
+  kind: "photo" | "video" | "audio",
+  width?,
+  height?,
+  quality: "draft" | "preview"
+}, signal?) -> Promise<{ proxyUri }>
+
 exportProject({
   projectId,
   outputUri,
@@ -60,6 +70,8 @@ exportProject({
 - Native methods consume immutable project snapshots.
 - Native code must not mutate the durable project document.
 - Preview requests must be cancellable and bounded by a memory budget.
+- Proxy requests must honor queue cancellation where the platform API supports it, write only to the supplied output URI, and report progress through the TypeScript media-job queue.
 - Offline requests must never wait on cloud services.
 - Capability checks must degrade to the local TypeScript fallback.
+- If `proxyGeneration` is unavailable, TypeScript must preserve the Expo local proxy adapter and continue editing without native media support.
 - Errors return structured codes so the UI can explain recovery actions without exposing native stack traces.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
+import { unavailableNativeMediaEngine } from "../features/media/native-engine";
 
 describe("A.V.I.R.A. media asset library", () => {
   it("keeps imports local-first and transitions an asset to ready", () => {
@@ -18,5 +19,21 @@ describe("A.V.I.R.A. media asset library", () => {
     expect(document.assets[0].proxyUri).toContain("proxies");
     document = mediaLibraryReducer(document, { type: "IMPORT_FAILED", assetId: pending.id });
     expect(document.assets[0].status).toBe("failed");
+  });
+
+  it("exposes a structured proxy request boundary and native-unavailable fallback", async () => {
+    const pending = createPendingAsset({ kind: "video", name: "Proxy source", width: 1920, height: 1080 });
+    const request = {
+      assetId: pending.id,
+      inputUri: "file:///media/source.mov",
+      outputUri: `file:///avira/proxies/${pending.id}.mp4`,
+      kind: pending.kind,
+      width: pending.width,
+      height: pending.height,
+      quality: "preview" as const,
+    };
+    await expect(unavailableNativeMediaEngine.prepareProxy(request)).rejects.toThrow("Native proxy engine unavailable");
+    expect(request.outputUri).toContain(`/proxies/${pending.id}.mp4`);
+    expect(request.quality).toBe("preview");
   });
 });

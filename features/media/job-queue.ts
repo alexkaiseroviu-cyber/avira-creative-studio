@@ -1,7 +1,7 @@
 export type MediaJobKind = "preview" | "export" | "proxy";
 
 export type MediaJobState = "queued" | "running" | "completed" | "cancelled" | "failed";
-export type MediaJobErrorCode = "cancelled" | "native_unavailable" | "native_export_failed" | "storage_unavailable" | "unknown";
+export type MediaJobErrorCode = "cancelled" | "native_unavailable" | "native_export_failed" | "native_proxy_failed" | "storage_unavailable" | "unknown";
 
 export class MediaJobError extends Error {
   constructor(public readonly code: MediaJobErrorCode, message: string, public readonly recoverable = true) {
@@ -111,6 +111,7 @@ function normalizeMediaJobError(error: unknown): MediaJobError {
   const message = error instanceof Error ? error.message : "Media job failed";
   const lower = message.toLowerCase();
   if (lower.includes("native") && (lower.includes("unavailable") || lower.includes("not compiled"))) return new MediaJobError("native_unavailable", message);
+  if (lower.includes("proxy")) return new MediaJobError("native_proxy_failed", message);
   if (lower.includes("export")) return new MediaJobError("native_export_failed", message);
   if (lower.includes("storage") || lower.includes("disk")) return new MediaJobError("storage_unavailable", message);
   return new MediaJobError("unknown", message);

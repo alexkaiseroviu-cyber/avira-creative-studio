@@ -18,6 +18,10 @@ final class AVIRAMediaCoreModule {
     completion(.failure(NSError(domain: "AVIRAMediaCore", code: 100, userInfo: [NSLocalizedDescriptionKey: "Native preview adapter is not compiled yet."])))
   }
 
+  func prepareProxy(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    completion(.failure(NSError(domain: "AVIRAMediaCore", code: 102, userInfo: [NSLocalizedDescriptionKey: "Native proxy adapter is not compiled yet."])))
+  }
+
   func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
     completion(.failure(NSError(domain: "AVIRAMediaCore", code: 101, userInfo: [NSLocalizedDescriptionKey: "Native export adapter is not compiled yet."])))
   }

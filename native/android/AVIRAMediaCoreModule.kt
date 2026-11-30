@@ -18,6 +18,10 @@ class AVIRAMediaCoreModule {
     IllegalStateException("Native preview adapter is not compiled yet.")
   )
 
+  fun prepareProxy(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
+    IllegalStateException("Native proxy adapter is not compiled yet.")
+  )
+
   fun exportProject(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
     IllegalStateException("Native export adapter is not compiled yet.")
   )

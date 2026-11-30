@@ -16,6 +16,16 @@ export type PreviewRequest = {
   quality: "draft" | "preview" | "final";
 };
 
+export type ProxyRequest = {
+  assetId: string;
+  inputUri: string;
+  outputUri: string;
+  kind: "photo" | "video" | "audio";
+  width?: number;
+  height?: number;
+  quality: "draft" | "preview";
+};
+
 export type ExportRequest = {
   projectId: string;
   outputUri: string;
@@ -31,6 +41,7 @@ export type ExportRequest = {
 export type NativeMediaEngine = {
   capabilities: NativeMediaCapabilities;
   renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
+  prepareProxy: (request: ProxyRequest, signal?: AbortSignal) => Promise<{ proxyUri: string }>;
   exportProject: (request: ExportRequest) => Promise<{ outputUri: string; durationUs: number }>;
 };
 
@@ -42,6 +53,9 @@ export const unavailableNativeMediaEngine: NativeMediaEngine = {
   capabilities: { decoding: false, proxyGeneration: false, compositing: false, audioMixing: false, productionExport: false },
   async renderPreview(request) {
     throw new Error(`Native preview engine unavailable for ${request.projectId}`);
+  },
+  async prepareProxy(request) {
+    throw new Error(`Native proxy engine unavailable for ${request.assetId}`);
   },
   async exportProject(request) {
     throw new Error(`Native export engine unavailable for ${request.projectId}`);

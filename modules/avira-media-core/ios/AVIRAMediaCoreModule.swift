@@ -1,0 +1,159 @@
+import Foundation
+import ExpoModulesCore
+
+#if canImport(AVFoundation)
+import AVFoundation
+#endif
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+#if canImport(ImageIO)
+import ImageIO
+#endif
+
+/// Native iOS media adapter. The TypeScript fallback remains active until this
+/// module is compiled into an Expo/RN development build.
+public final class AVIRAMediaCoreModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("AVIRAMediaCore")
+    Function("getCapabilities") { self.getCapabilities() }
+    AsyncFunction("renderPreview") { (_: [String: Any]) in
+      throw self.structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")
+    }
+    AsyncFunction("prepareProxy") { (request: [String: Any], promise: Promise) in
+      self.prepareProxy(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("exportProject") { (_: [String: Any]) in
+      throw self.structuredError(code: "export_failed", nativeCode: 101, message: "Native production export adapter is not compiled yet.")
+    }
+  }
+
+  func getCapabilities() -> [String: Bool] {
+    #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
+    let proxyGeneration = true
+    #else
+    let proxyGeneration = false
+    #endif
+    return [
+      "decoding": false,
+      "proxyGeneration": proxyGeneration,
+      "compositing": false,
+      "audioMixing": false,
+      "productionExport": false,
+    ]
+  }
+
+  func renderPreview(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    completion(.failure(structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")))
+  }
+
+  func prepareProxy(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
+    guard let inputUri = request["inputUri"] as? String,
+          let outputUri = request["outputUri"] as? String,
+          let kind = request["kind"] as? String else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 102, message: "Proxy request is missing inputUri, outputUri, or kind.")))
+      return
+    }
+
+    let inputURL = mediaURL(inputUri)
+    let outputURL = mediaURL(outputUri)
+    try? FileManager.default.removeItem(at: outputURL)
+
+    if kind == "photo" {
+      preparePhotoProxy(request: request, inputURL: inputURL, outputURL: outputURL, completion: completion)
+      return
+    }
+
+    guard kind == "video" || kind == "audio" else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 103, message: "Unsupported proxy media kind: \(kind).")))
+      return
+    }
+
+    let asset = AVURLAsset(url: inputURL)
+    let preset = kind == "audio" ? AVAssetExportPresetAppleM4A : AVAssetExportPresetMediumQuality
+    guard let exporter = AVAssetExportSession(asset: asset, presetName: preset) else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 104, message: "iOS could not create a proxy exporter.")))
+      return
+    }
+
+    exporter.outputURL = outputURL
+    exporter.outputFileType = kind == "audio" ? .m4a : (outputURL.pathExtension.lowercased() == "mov" ? .mov : .mp4)
+    exporter.shouldOptimizeForNetworkUse = false
+    exporter.exportAsynchronously {
+      switch exporter.status {
+      case .completed:
+        completion(.success(["proxyUri": outputURL.absoluteString]))
+      case .cancelled:
+        completion(.failure(self.structuredError(code: "cancelled", nativeCode: 105, message: "Native proxy preparation was cancelled.")))
+      default:
+        let detail = exporter.error?.localizedDescription ?? "iOS proxy export failed."
+        completion(.failure(self.structuredError(code: "proxy_failed", nativeCode: 106, message: detail)))
+      }
+    }
+    #else
+    completion(.failure(structuredError(code: "unavailable", nativeCode: 107, message: "AVFoundation/ImageIO proxy support is unavailable in this build.")))
+    #endif
+  }
+
+  func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    completion(.failure(structuredError(code: "export_failed", nativeCode: 101, message: "Native production export adapter is not compiled yet.")))
+  }
+
+  #if canImport(ImageIO) && canImport(CoreGraphics)
+  private func preparePhotoProxy(request: [String: Any], inputURL: URL, outputURL: URL, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let source = CGImageSourceCreateWithURL(inputURL as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 108, message: "iOS could not decode the source photo.")))
+      return
+    }
+
+    let sourceWidth = CGFloat(image.width)
+    let sourceHeight = CGFloat(image.height)
+    let maxWidth = CGFloat(request["maxWidth"] as? Double ?? Double(image.width))
+    let maxHeight = CGFloat(request["maxHeight"] as? Double ?? Double(image.height))
+    let scale = min(1.0, min(maxWidth / sourceWidth, maxHeight / sourceHeight))
+    let width = max(1, Int((sourceWidth * scale).rounded()))
+    let height = max(1, Int((sourceHeight * scale).rounded()))
+    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 109, message: "iOS could not allocate the photo proxy surface.")))
+      return
+    }
+
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    guard let resized = context.makeImage(),
+          let destination = CGImageDestinationCreateWithURL(outputURL as CFURL, "public.jpeg" as CFString, 1, nil) else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 110, message: "iOS could not create the photo proxy output.")))
+      return
+    }
+
+    CGImageDestinationAddImage(destination, resized, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 111, message: "iOS could not finalize the photo proxy output.")))
+      return
+    }
+    completion(.success(["proxyUri": outputURL.absoluteString]))
+  }
+  #endif
+
+  private func mediaURL(_ value: String) -> URL {
+    if let url = URL(string: value), url.isFileURL { return url }
+    return URL(fileURLWithPath: value)
+  }
+
+  private func structuredError(code: String, nativeCode: Int, message: String, recoverable: Bool = true) -> NSError {
+    NSError(domain: "AVIRAMediaCore", code: nativeCode, userInfo: [
+      NSLocalizedDescriptionKey: message,
+      "aviraCode": code,
+      "recoverable": recoverable,
+      "message": message,
+    ])
+  }
+}

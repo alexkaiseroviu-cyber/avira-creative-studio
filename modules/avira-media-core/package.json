@@ -1,0 +1,9 @@
+{
+  "name": "avira-media-core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./index.js",
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

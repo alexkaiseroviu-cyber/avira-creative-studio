@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["AVIRAMediaCoreModule"]
+  },
+  "android": {
+    "modules": ["com.avira.mediacore.AVIRAMediaCoreModule"]
+  }
+}

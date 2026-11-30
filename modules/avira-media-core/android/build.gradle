@@ -1,0 +1,18 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+  namespace 'com.avira.mediacore'
+  compileSdkVersion rootProject.ext.compileSdkVersion
+
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  // Pinned for the Expo SDK 58-era Android toolchain. Keep all Media3 modules aligned.
+  implementation 'androidx.media3:media3-transformer:1.5.1'
+  implementation 'androidx.media3:media3-common:1.5.1'
+}

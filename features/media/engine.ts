@@ -1,4 +1,5 @@
-import { NativeModules, Platform } from "react-native";
+import { Platform } from "react-native";
+import { requireNativeModule } from "expo-modules-core";
 import { unavailableNativeMediaEngine, type ExportRequest, type NativeMediaCapabilities, type NativeMediaEngine, type NativeMediaJobOptions, type PreviewRequest, type ProxyRequest } from "@/features/media/native-engine";
 
 type NativeMediaModule = {
@@ -10,7 +11,11 @@ type NativeMediaModule = {
 
 function nativeModule(): NativeMediaModule | null {
   if (Platform.OS === "web") return null;
-  return (NativeModules.AVIRAMediaCore as NativeMediaModule | undefined) ?? null;
+  try {
+    return requireNativeModule<NativeMediaModule>("AVIRAMediaCore");
+  } catch {
+    return null;
+  }
 }
 
 export function getMediaEngine(): NativeMediaEngine {

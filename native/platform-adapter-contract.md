@@ -90,6 +90,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 
 - The TypeScript timeline document remains authoritative.
 - Native methods consume immutable project snapshots.
+- Proxy requests are validated and frozen before crossing the native boundary; invalid paths or non-positive dimensions fail before platform work begins.
 - Native code must not mutate the durable project document.
 - Preview requests must be cancellable and bounded by a memory budget.
 - Proxy requests must honor queue cancellation where the platform API supports it, write only to the supplied output URI, and stream progress through the supplied callback so the TypeScript media-job queue can update the UI.

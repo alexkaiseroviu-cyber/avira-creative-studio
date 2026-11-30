@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
-import { proxyProfileForKind, unavailableNativeMediaEngine } from "../features/media/native-engine";
+import { proxyProfileForKind, unavailableNativeMediaEngine, validateProxyRequest } from "../features/media/native-engine";
 
 describe("A.V.I.R.A. media asset library", () => {
   it("keeps imports local-first and transitions an asset to ready", () => {
@@ -50,5 +50,12 @@ describe("A.V.I.R.A. media asset library", () => {
     expect(proxyProfileForKind("video")).toEqual({ maxWidth: 1280, maxHeight: 720 });
     expect(proxyProfileForKind("photo")).toEqual({ maxWidth: 2048, maxHeight: 2048 });
     expect(proxyProfileForKind("audio")).toEqual({ audioBitrateKbps: 160 });
+  });
+
+  it("freezes valid proxy requests and rejects unsafe paths or dimensions", () => {
+    const request = validateProxyRequest({ assetId: "asset-1", inputUri: "file:///source.mov", outputUri: "file:///proxy.mp4", kind: "video", maxWidth: 1280, maxHeight: 720, quality: "preview" });
+    expect(Object.isFrozen(request)).toBe(true);
+    expect(() => validateProxyRequest({ ...request, outputUri: request.inputUri })).toThrow("outputUri");
+    expect(() => validateProxyRequest({ ...request, maxWidth: 0 })).toThrow("maxWidth");
   });
 });

@@ -10,7 +10,7 @@ import { AVIRA_TYPE } from "@/constants/typography";
 import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "@/features/media/assets";
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { getMediaEngine } from "@/features/media/engine";
-import { proxyProfileForKind } from "@/features/media/native-engine";
+import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
 import { captureMedia, expoNativeMediaImportAdapter, pickAudioDocuments } from "@/features/media/native-import";
 
 const items = [["Media Import", "Local photos, video, and audio with proxy-ready metadata", "timeline"], ["Templates", "Layout systems and ready-to-edit designs", "timeline"], ["Stickers", "Expressive marks and illustrations", "ai"], ["Audio", "Music, beats, and sound effects", "timeline"], ["Presets", "Color, effects, and motion recipes", "crop"]] as const;
@@ -32,7 +32,7 @@ export default function AssetsScreen() {
         if (signal.aborted) throw new Error("Proxy preparation cancelled");
         if (mediaEngine.capabilities.proxyGeneration) {
           report(0.1);
-          const result = await mediaEngine.prepareProxy({
+          const result = await mediaEngine.prepareProxy(validateProxyRequest({
             assetId: pending.id,
             inputUri: item.uri,
             outputUri: proxyOutputUri(pending.id, pending.kind),
@@ -41,7 +41,7 @@ export default function AssetsScreen() {
             height: pending.height,
             ...proxyProfileForKind(pending.kind),
             quality: "preview",
-          }, { signal, onProgress: report });
+          }), { signal, onProgress: report });
           if (signal.aborted) throw new Error("Proxy preparation cancelled");
           report(1);
           return result.proxyUri;
@@ -69,7 +69,7 @@ export default function AssetsScreen() {
       if (signal.aborted) throw new Error("Proxy preparation cancelled");
       if (mediaEngine.capabilities.proxyGeneration) {
         report(0.1);
-        const result = await mediaEngine.prepareProxy({
+        const result = await mediaEngine.prepareProxy(validateProxyRequest({
           assetId: asset.id,
           inputUri: asset.uri,
           outputUri: proxyOutputUri(asset.id, asset.kind),
@@ -78,7 +78,7 @@ export default function AssetsScreen() {
           height: asset.height,
           ...proxyProfileForKind(asset.kind),
           quality: "preview",
-        }, { signal, onProgress: report });
+        }), { signal, onProgress: report });
         if (signal.aborted) throw new Error("Proxy preparation cancelled");
         report(1);
         return result.proxyUri;

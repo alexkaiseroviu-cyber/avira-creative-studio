@@ -44,6 +44,18 @@ export type NativeMediaErrorEnvelope = {
   details?: Record<string, string | number | boolean>;
 };
 
+export function validateProxyRequest(request: ProxyRequest): ProxyRequest {
+  if (!request.assetId.trim()) throw new Error("Invalid proxy request: assetId is required");
+  if (!request.inputUri.trim()) throw new Error("Invalid proxy request: inputUri is required");
+  if (!request.outputUri.trim() || request.outputUri === request.inputUri) throw new Error("Invalid proxy request: outputUri must differ from inputUri");
+  if (request.width !== undefined && request.width <= 0) throw new Error("Invalid proxy request: width must be positive");
+  if (request.height !== undefined && request.height <= 0) throw new Error("Invalid proxy request: height must be positive");
+  if (request.maxWidth !== undefined && request.maxWidth <= 0) throw new Error("Invalid proxy request: maxWidth must be positive");
+  if (request.maxHeight !== undefined && request.maxHeight <= 0) throw new Error("Invalid proxy request: maxHeight must be positive");
+  if (request.audioBitrateKbps !== undefined && request.audioBitrateKbps <= 0) throw new Error("Invalid proxy request: audioBitrateKbps must be positive");
+  return Object.freeze({ ...request });
+}
+
 export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyRequest, "maxWidth" | "maxHeight" | "audioBitrateKbps"> {
   if (kind === "audio") return { audioBitrateKbps: 160 };
   if (kind === "photo") return { maxWidth: 2048, maxHeight: 2048 };

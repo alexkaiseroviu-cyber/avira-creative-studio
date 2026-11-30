@@ -1,10 +1,10 @@
 import { NativeModules, Platform } from "react-native";
-import { unavailableNativeMediaEngine, type ExportRequest, type NativeMediaCapabilities, type NativeMediaEngine, type PreviewRequest, type ProxyRequest } from "@/features/media/native-engine";
+import { unavailableNativeMediaEngine, type ExportRequest, type NativeMediaCapabilities, type NativeMediaEngine, type NativeMediaJobOptions, type PreviewRequest, type ProxyRequest } from "@/features/media/native-engine";
 
 type NativeMediaModule = {
   getCapabilities?: () => NativeMediaCapabilities;
   renderPreview?: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
-  prepareProxy?: (request: ProxyRequest, signal?: AbortSignal) => Promise<{ proxyUri: string }>;
+  prepareProxy?: (request: ProxyRequest, options?: NativeMediaJobOptions) => Promise<{ proxyUri: string }>;
   exportProject?: (request: ExportRequest) => Promise<{ outputUri: string; durationUs: number }>;
 };
 

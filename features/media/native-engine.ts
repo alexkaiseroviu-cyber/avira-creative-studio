@@ -29,6 +29,11 @@ export type ProxyRequest = {
   quality: "draft" | "preview";
 };
 
+export type NativeMediaJobOptions = {
+  signal?: AbortSignal;
+  onProgress?: (progress: number) => void;
+};
+
 export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyRequest, "maxWidth" | "maxHeight" | "audioBitrateKbps"> {
   if (kind === "audio") return { audioBitrateKbps: 160 };
   if (kind === "photo") return { maxWidth: 2048, maxHeight: 2048 };
@@ -50,7 +55,7 @@ export type ExportRequest = {
 export type NativeMediaEngine = {
   capabilities: NativeMediaCapabilities;
   renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
-  prepareProxy: (request: ProxyRequest, signal?: AbortSignal) => Promise<{ proxyUri: string }>;
+  prepareProxy: (request: ProxyRequest, options?: NativeMediaJobOptions) => Promise<{ proxyUri: string }>;
   exportProject: (request: ExportRequest) => Promise<{ outputUri: string; durationUs: number }>;
 };
 

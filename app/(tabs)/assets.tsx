@@ -41,7 +41,7 @@ export default function AssetsScreen() {
             height: pending.height,
             ...proxyProfileForKind(pending.kind),
             quality: "preview",
-          }, signal);
+          }, { signal, onProgress: report });
           if (signal.aborted) throw new Error("Proxy preparation cancelled");
           report(1);
           return result.proxyUri;
@@ -78,7 +78,7 @@ export default function AssetsScreen() {
           height: asset.height,
           ...proxyProfileForKind(asset.kind),
           quality: "preview",
-        }, signal);
+        }, { signal, onProgress: report });
         if (signal.aborted) throw new Error("Proxy preparation cancelled");
         report(1);
         return result.proxyUri;

@@ -216,6 +216,8 @@ class AVIRAMediaCoreModule : Module() {
     }
     val context = appContext.reactContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
+    val outputPath = exportPath(context, outputUri)
+    if (outputPath == null) { promise.reject("export_failed", "Android production export requires a local file destination.", null); return }
     val sourceStartUs = (request["sourceStartUs"] as? Number)?.toLong() ?: 0L
     val sourceEndUs = (request["sourceEndUs"] as? Number)?.toLong()
     val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -235,7 +237,7 @@ class AVIRAMediaCoreModule : Module() {
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
         }
-        promise.resolve(mapOf("outputUri" to outputUri, "durationUs" to durationUs))
+        promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs))
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
         handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
@@ -245,8 +247,21 @@ class AVIRAMediaCoreModule : Module() {
     fun pollProgress() { val state = transformer.getProgress(progressHolder); if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f))); if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(::pollProgress, 500L) }
     activeTransformers[operationId] = transformer
     if (cancelledOperations.remove(operationId)) { activeTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
-    transformer.start(editedMediaItem, outputUri); handler.post(::pollProgress)
+    transformer.start(editedMediaItem, outputPath); handler.post(::pollProgress)
   }
 
   private fun cancelExport(operationId: String) { cancelledOperations.add(operationId); activeTransformers[operationId]?.cancel() }
+
+  private fun exportPath(context: android.content.Context, value: String): String? {
+    val uri = Uri.parse(value)
+    val path = when (uri.scheme) {
+      null -> value
+      "file" -> uri.path
+      "local" -> File(context.cacheDir, "${uri.host ?: "avira"}/${uri.path.orEmpty().trimStart('/')}" ).path
+      else -> null
+    } ?: return null
+    val file = File(path)
+    file.parentFile?.mkdirs()
+    return file.path
+  }
 }

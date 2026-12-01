@@ -62,7 +62,7 @@ public final class AVIRAMediaCoreModule: Module {
       "proxyGeneration": proxyGeneration,
       "compositing": false,
       "audioMixing": false,
-      "productionExport": true,
+      "productionExport": proxyGeneration,
     ]
   }
 
@@ -188,7 +188,7 @@ public final class AVIRAMediaCoreModule: Module {
     guard let sourceUri = request["sourceUri"] as? String, let outputUri = request["outputUri"] as? String, let operationId = request["operationId"] as? String else {
       completion(.failure(structuredError(code: "export_failed", nativeCode: 117, message: "Export request is missing sourceUri, outputUri, or operationId."))); return
     }
-    let inputURL = mediaURL(sourceUri); let outputURL = mediaURL(outputUri)
+    let inputURL = mediaURL(sourceUri); let outputURL = exportURL(outputUri)
     guard inputURL.isFileURL, outputURL.isFileURL else {
       completion(.failure(structuredError(code: "export_failed", nativeCode: 118, message: "iOS export requires local file URLs."))); return
     }
@@ -264,7 +264,18 @@ public final class AVIRAMediaCoreModule: Module {
 
   private func mediaURL(_ value: String) -> URL {
     if let url = URL(string: value), url.isFileURL { return url }
+    if let url = URL(string: value), url.scheme == "local" {
+      return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent(url.host ?? "avira", isDirectory: true)
+        .appendingPathComponent(url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+    }
     return URL(fileURLWithPath: value)
+  }
+
+  private func exportURL(_ value: String) -> URL {
+    let url = mediaURL(value)
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    return url
   }
 
   private func structuredError(code: String, nativeCode: Int, message: String, recoverable: Bool = true) -> NSError {

@@ -19,7 +19,7 @@ public final class AVIRAMediaCoreModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("AVIRAMediaCore")
-    Events("onProxyProgress")
+    Events("onProxyProgress", "onExportProgress")
     Function("getCapabilities") { self.getCapabilities() }
     AsyncFunction("renderPreview") { (request: [String: Any], promise: Promise) in
       self.renderPreview(request) { result in
@@ -40,9 +40,15 @@ public final class AVIRAMediaCoreModule: Module {
     AsyncFunction("cancelProxy") { (operationId: String) in
       self.cancelProxy(operationId)
     }
-    AsyncFunction("exportProject") { (_: [String: Any]) in
-      throw self.structuredError(code: "export_failed", nativeCode: 101, message: "Native production export adapter is not compiled yet.")
+    AsyncFunction("exportProject") { (request: [String: Any], promise: Promise) in
+      self.exportProject(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
     }
+    AsyncFunction("cancelExport") { (operationId: String) in self.cancelExport(operationId) }
   }
 
   func getCapabilities() -> [String: Bool] {
@@ -56,7 +62,7 @@ public final class AVIRAMediaCoreModule: Module {
       "proxyGeneration": proxyGeneration,
       "compositing": false,
       "audioMixing": false,
-      "productionExport": false,
+      "productionExport": true,
     ]
   }
 
@@ -175,6 +181,44 @@ public final class AVIRAMediaCoreModule: Module {
     let exporter = activeExporters[operationId]
     exporterLock.unlock()
     exporter?.cancelExport()
+  }
+
+  private func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation)
+    guard let sourceUri = request["sourceUri"] as? String, let outputUri = request["outputUri"] as? String, let operationId = request["operationId"] as? String else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 117, message: "Export request is missing sourceUri, outputUri, or operationId."))); return
+    }
+    let inputURL = mediaURL(sourceUri); let outputURL = mediaURL(outputUri)
+    guard inputURL.isFileURL, outputURL.isFileURL else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 118, message: "iOS export requires local file URLs."))); return
+    }
+    try? FileManager.default.removeItem(at: outputURL)
+    let asset = AVURLAsset(url: inputURL)
+    let quality = request["quality"] as? String ?? "balanced"
+    let preset = quality == "maximum" ? AVAssetExportPresetHighestQuality : quality == "high" ? AVAssetExportPreset1920x1080 : AVAssetExportPreset1280x720
+    guard let exporter = AVAssetExportSession(asset: asset, presetName: preset) else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create the production exporter."))); return
+    }
+    exporter.outputURL = outputURL; exporter.outputFileType = (request["format"] as? String) == "mov" ? .mov : .mp4; exporter.shouldOptimizeForNetworkUse = false
+    exporterLock.lock(); activeExporters[operationId] = exporter; exporterLock.unlock()
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility)); timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+    timer.setEventHandler { [weak self, weak exporter] in guard let self, let exporter else { return }; self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)]) }; timer.resume()
+    exporter.exportAsynchronously {
+      timer.cancel(); self.exporterLock.lock(); self.activeExporters.removeValue(forKey: operationId); self.exporterLock.unlock()
+      switch exporter.status {
+      case .completed:
+        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0]); completion(.success(["outputUri": outputURL.absoluteString, "durationUs": Int64(CMTimeGetSeconds(asset.duration) * 1_000_000)]))
+      case .cancelled: completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
+      default: completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
+      }
+    }
+    #else
+    completion(.failure(structuredError(code: "unavailable", nativeCode: 122, message: "AVFoundation export support is unavailable in this build.")))
+    #endif
+  }
+
+  private func cancelExport(_ operationId: String) {
+    exporterLock.lock(); let exporter = activeExporters[operationId]; exporterLock.unlock(); exporter?.cancelExport()
   }
 
   #if canImport(ImageIO) && canImport(CoreGraphics)

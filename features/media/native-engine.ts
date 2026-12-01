@@ -41,6 +41,7 @@ export type NativeMediaJobOptions = {
  * one in-flight operation.
  */
 export type NativeProxyOperation = ProxyRequest & { operationId: string };
+export type NativeExportOperation = ExportRequest & { operationId: string };
 
 export type NativeMediaErrorCode = "cancelled" | "unavailable" | "proxy_failed" | "preview_failed" | "export_failed" | "storage" | "unknown";
 
@@ -74,11 +75,13 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
   const videoTracks = request.timeline.tracks.filter((track) => track.kind === "video");
   const videoClips = videoTracks.flatMap((track) => track.clips).filter((clip) => clip.kind === "video" && Boolean(clip.sourceUri));
   const hasUnsupportedLayers = request.timeline.tracks.some((track) => track.kind === "text" || track.kind === "audio");
-  return videoTracks.length === 1 && videoClips.length === 1 && !hasUnsupportedLayers;
+  return videoTracks.length === 1 && videoClips.length === 1 && Boolean(request.sourceUri) && !hasUnsupportedLayers && request.includeAudio !== false;
 }
 
 export type ExportRequest = {
   projectId: string;
+  sourceUri?: string;
+  durationUs?: number;
   outputUri: string;
   width: number;
   height: number;
@@ -93,7 +96,7 @@ export type NativeMediaEngine = {
   capabilities: NativeMediaCapabilities;
   renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
   prepareProxy: (request: ProxyRequest, options?: NativeMediaJobOptions) => Promise<{ proxyUri: string }>;
-  exportProject: (request: ExportRequest) => Promise<{ outputUri: string; durationUs: number }>;
+  exportProject: (request: ExportRequest, options?: NativeMediaJobOptions) => Promise<{ outputUri: string; durationUs: number }>;
 };
 
 /**

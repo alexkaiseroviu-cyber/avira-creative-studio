@@ -36,7 +36,7 @@ class AVIRAMediaCoreModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("AVIRAMediaCore")
-    Events("onProxyProgress")
+    Events("onProxyProgress", "onExportProgress")
     Function("getCapabilities") { getCapabilities() }
     AsyncFunction("renderPreview") { request: Map<String, Any?>, promise: Promise ->
       renderPreview(request, promise)
@@ -57,9 +57,10 @@ class AVIRAMediaCoreModule : Module() {
       )
     }
     AsyncFunction("cancelProxy") { operationId: String -> cancelProxy(operationId) }
-    AsyncFunction("exportProject") { _: Map<String, Any?> ->
-      throw AVIRAMediaError("export_failed", true, "Native production export adapter is not compiled yet.")
+    AsyncFunction("exportProject") { request: Map<String, Any?>, promise: Promise ->
+      exportProject(request, promise)
     }
+    AsyncFunction("cancelExport") { operationId: String -> cancelExport(operationId) }
   }
 
   class AVIRAMediaError(
@@ -73,7 +74,7 @@ class AVIRAMediaCoreModule : Module() {
     "proxyGeneration" to true,
     "compositing" to false,
     "audioMixing" to false,
-    "productionExport" to false,
+    "productionExport" to true,
   )
 
   private fun renderPreview(request: Map<String, Any?>, promise: Promise) {
@@ -203,7 +204,41 @@ class AVIRAMediaCoreModule : Module() {
     activeTransformers[operationId]?.cancel()
   }
 
-  fun exportProject(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    AVIRAMediaError("export_failed", true, "Native production export adapter is not compiled yet.")
-  )
+  private fun exportProject(request: Map<String, Any?>, promise: Promise) {
+    val sourceUri = request["sourceUri"] as? String
+    val outputUri = request["outputUri"] as? String
+    val operationId = request["operationId"] as? String
+    if (sourceUri.isNullOrBlank() || outputUri.isNullOrBlank() || operationId.isNullOrBlank()) {
+      promise.reject("export_failed", "Export request is missing sourceUri, outputUri, or operationId.", null); return
+    }
+    if ((request["format"] as? String ?: "mp4") != "mp4") {
+      promise.reject("export_failed", "Android production export currently supports MP4 output only.", null); return
+    }
+    val context = appContext.reactContext
+    if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
+    val mediaItem = MediaItem.fromUri(sourceUri)
+    val maxHeight = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1)
+    val videoEffects = if (maxHeight != null) listOf(Presentation.createForHeight(maxHeight)) else emptyList()
+    val editedMediaItem = EditedMediaItem.Builder(mediaItem).setEffects(Effects(emptyList(), videoEffects)).build()
+    val handler = Handler(Looper.getMainLooper()); val progressHolder = ProgressHolder()
+    val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
+      override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
+        handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId)
+        if (cancelledOperations.remove(operationId)) { promise.reject("cancelled", "Native production export was cancelled.", null); return }
+        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        val retriever = MediaMetadataRetriever(); val durationUs = try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
+        promise.resolve(mapOf("outputUri" to outputUri, "durationUs" to durationUs))
+      }
+      override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
+        handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
+        promise.reject(if (cancelled) "cancelled" else "export_failed", if (cancelled) "Native production export was cancelled." else exception.message ?: "Android production export failed.", exception)
+      }
+    }).build()
+    fun pollProgress() { val state = transformer.getProgress(progressHolder); if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f))); if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(::pollProgress, 500L) }
+    activeTransformers[operationId] = transformer
+    if (cancelledOperations.remove(operationId)) { activeTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
+    transformer.start(editedMediaItem, outputUri); handler.post(::pollProgress)
+  }
+
+  private fun cancelExport(operationId: String) { cancelledOperations.add(operationId); activeTransformers[operationId]?.cancel() }
 }

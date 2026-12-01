@@ -135,7 +135,7 @@ export default function VideoEditorScreen() {
       const exportRequest = buildExportRequest(state.document, exportSettings, outputUri);
       if (mediaEngine.capabilities.productionExport && canUseNativeSingleVideoExport(exportRequest)) {
         report(0.1);
-        const result = await mediaEngine.exportProject(exportRequest);
+        const result = await mediaEngine.exportProject(exportRequest, { signal, onProgress: report });
         report(1);
         return { ...result, settings: exportSettings };
       }

@@ -45,8 +45,11 @@ export function getExportLabel(settings: ExportSettings): string {
 }
 
 export function buildExportRequest(document: TimelineDocument, settings: ExportSettings, outputUri: string): ExportRequest {
+  const sourceUri = document.tracks.find((track) => track.kind === "video")?.clips.find((clip) => clip.kind === "video")?.sourceUri;
   return {
     projectId: document.id,
+    sourceUri,
+    durationUs: document.durationUs,
     outputUri,
     width: settings.width,
     height: settings.height,

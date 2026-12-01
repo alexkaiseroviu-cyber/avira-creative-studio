@@ -12,7 +12,7 @@ Local native Expo module for the `AVIRAMediaCore` media boundary.
 
 The module uses AndroidX Media3 Transformer for local video and audio proxy preparation. Media3 is pinned to **1.5.1** in `android/build.gradle` because the application currently targets the Expo SDK 58-era Android Gradle/Kotlin toolchain. All Media3 artifacts must remain on the same version until the project upgrades its native build stack.
 
-The Android implementation exposes `getCapabilities`, `prepareProxy`, `renderPreview`, and `exportProject`. Proxy progress is emitted through the `onProxyProgress` module event. Production export and preview remain explicitly unavailable until their native implementations are added.
+The Android implementation exposes `getCapabilities`, `prepareProxy`, `cancelProxy`, `renderPreview`, and `exportProject`. iOS exposes the same operation surface. Proxy progress is emitted through the `onProxyProgress` module event with an `operationId` and normalized `progress` value. The TypeScript engine subscribes only for the active operation and maps its `AbortSignal` to `cancelProxy`, so queue cancellation reaches the in-flight AVAssetExportSession or Media3 Transformer. Production export and preview remain explicitly unavailable until their native implementations are added.
 
 ## iOS
 

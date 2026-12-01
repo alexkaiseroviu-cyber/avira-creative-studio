@@ -14,8 +14,12 @@ import ImageIO
 /// Native iOS media adapter. The TypeScript fallback remains active until this
 /// module is compiled into an Expo/RN development build.
 public final class AVIRAMediaCoreModule: Module {
+  private var activeExporters: [String: AVAssetExportSession] = [:]
+  private let exporterLock = NSLock()
+
   public func definition() -> ModuleDefinition {
     Name("AVIRAMediaCore")
+    Events("onProxyProgress")
     Function("getCapabilities") { self.getCapabilities() }
     AsyncFunction("renderPreview") { (_: [String: Any]) in
       throw self.structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")
@@ -27,6 +31,9 @@ public final class AVIRAMediaCoreModule: Module {
         case .failure(let error): promise.reject(error)
         }
       }
+    }
+    AsyncFunction("cancelProxy") { (operationId: String) in
+      self.cancelProxy(operationId)
     }
     AsyncFunction("exportProject") { (_: [String: Any]) in
       throw self.structuredError(code: "export_failed", nativeCode: 101, message: "Native production export adapter is not compiled yet.")
@@ -48,16 +55,13 @@ public final class AVIRAMediaCoreModule: Module {
     ]
   }
 
-  func renderPreview(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    completion(.failure(structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")))
-  }
-
   func prepareProxy(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
     #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
     guard let inputUri = request["inputUri"] as? String,
           let outputUri = request["outputUri"] as? String,
-          let kind = request["kind"] as? String else {
-      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 102, message: "Proxy request is missing inputUri, outputUri, or kind.")))
+          let kind = request["kind"] as? String,
+          let operationId = request["operationId"] as? String else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 102, message: "Proxy request is missing inputUri, outputUri, kind, or operationId.")))
       return
     }
 
@@ -67,6 +71,7 @@ public final class AVIRAMediaCoreModule: Module {
 
     if kind == "photo" {
       preparePhotoProxy(request: request, inputURL: inputURL, outputURL: outputURL, completion: completion)
+      sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
       return
     }
 
@@ -85,9 +90,26 @@ public final class AVIRAMediaCoreModule: Module {
     exporter.outputURL = outputURL
     exporter.outputFileType = kind == "audio" ? .m4a : (outputURL.pathExtension.lowercased() == "mov" ? .mov : .mp4)
     exporter.shouldOptimizeForNetworkUse = false
+    exporterLock.lock()
+    activeExporters[operationId] = exporter
+    exporterLock.unlock()
+
+    let progressTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+    progressTimer.schedule(deadline: .now(), repeating: .milliseconds(250))
+    progressTimer.setEventHandler { [weak self, weak exporter] in
+      guard let self, let exporter else { return }
+      self.sendEvent("onProxyProgress", ["operationId": operationId, "progress": Double(exporter.progress)])
+    }
+    progressTimer.resume()
+
     exporter.exportAsynchronously {
+      progressTimer.cancel()
+      self.exporterLock.lock()
+      self.activeExporters.removeValue(forKey: operationId)
+      self.exporterLock.unlock()
       switch exporter.status {
       case .completed:
+        self.sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
         completion(.success(["proxyUri": outputURL.absoluteString]))
       case .cancelled:
         completion(.failure(self.structuredError(code: "cancelled", nativeCode: 105, message: "Native proxy preparation was cancelled.")))
@@ -101,8 +123,11 @@ public final class AVIRAMediaCoreModule: Module {
     #endif
   }
 
-  func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    completion(.failure(structuredError(code: "export_failed", nativeCode: 101, message: "Native production export adapter is not compiled yet.")))
+  private func cancelProxy(_ operationId: String) {
+    exporterLock.lock()
+    let exporter = activeExporters[operationId]
+    exporterLock.unlock()
+    exporter?.cancelExport()
   }
 
   #if canImport(ImageIO) && canImport(CoreGraphics)

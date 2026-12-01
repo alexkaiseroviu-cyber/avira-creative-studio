@@ -2,6 +2,7 @@ package com.avira.mediacore
 
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.ConcurrentHashMap
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -23,6 +24,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
  */
 @OptIn(UnstableApi::class)
 class AVIRAMediaCoreModule : Module() {
+  private val activeTransformers = ConcurrentHashMap<String, Transformer>()
+  private val cancelledOperations = ConcurrentHashMap.newKeySet<String>()
+
   override fun definition() = ModuleDefinition {
     Name("AVIRAMediaCore")
     Events("onProxyProgress")
@@ -33,7 +37,10 @@ class AVIRAMediaCoreModule : Module() {
     AsyncFunction("prepareProxy") { request: Map<String, Any?>, promise: Promise ->
       prepareProxy(
         request,
-        onProgress = { progress -> sendEvent("onProxyProgress", mapOf("progress" to progress)) },
+        onProgress = { progress ->
+          val operationId = request["operationId"] as? String
+          if (operationId != null) sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+        },
         completion = { result ->
           result.onSuccess { promise.resolve(it) }.onFailure { error ->
             val aviraError = error as? AVIRAMediaError
@@ -42,6 +49,7 @@ class AVIRAMediaCoreModule : Module() {
         },
       )
     }
+    AsyncFunction("cancelProxy") { operationId: String -> cancelProxy(operationId) }
     AsyncFunction("exportProject") { _: Map<String, Any?> ->
       throw AVIRAMediaError("export_failed", true, "Native production export adapter is not compiled yet.")
     }
@@ -73,7 +81,8 @@ class AVIRAMediaCoreModule : Module() {
     val inputUri = request["inputUri"] as? String
     val outputUri = request["outputUri"] as? String
     val kind = request["kind"] as? String
-    if (inputUri.isNullOrBlank() || outputUri.isNullOrBlank() || kind.isNullOrBlank()) {
+    val operationId = request["operationId"] as? String
+    if (inputUri.isNullOrBlank() || outputUri.isNullOrBlank() || kind.isNullOrBlank() || operationId.isNullOrBlank()) {
       completion(Result.failure(AVIRAMediaError("proxy_failed", true, "Proxy request is missing inputUri, outputUri, or kind.")))
       return
     }
@@ -101,10 +110,16 @@ class AVIRAMediaCoreModule : Module() {
       .setAudioMimeType(MimeTypes.AUDIO_AAC)
       .setVideoMimeType(MimeTypes.VIDEO_H264)
       .addListener(object : Transformer.Listener {
-        override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
+      override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
           handler.removeCallbacksAndMessages(null)
-          onProgress(1f)
-          completion(Result.success(mapOf("proxyUri" to outputUri)))
+          activeTransformers.remove(operationId)
+          if (cancelledOperations.remove(operationId)) {
+            completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
+          } else {
+            onProgress(1f)
+            sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+            completion(Result.success(mapOf("proxyUri" to outputUri)))
+          }
         }
 
         override fun onError(
@@ -113,7 +128,9 @@ class AVIRAMediaCoreModule : Module() {
           exception: ExportException,
         ) {
           handler.removeCallbacksAndMessages(null)
-          completion(Result.failure(AVIRAMediaError("proxy_failed", true, exception.message ?: "Android proxy export failed.")))
+          activeTransformers.remove(operationId)
+          val cancelled = cancelledOperations.remove(operationId)
+          completion(Result.failure(AVIRAMediaError(if (cancelled) "cancelled" else "proxy_failed", true, if (cancelled) "Native proxy preparation was cancelled." else exception.message ?: "Android proxy export failed.")))
         }
       })
       .build()
@@ -121,15 +138,28 @@ class AVIRAMediaCoreModule : Module() {
     fun pollProgress() {
       val state = transformer.getProgress(progressHolder)
       if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
-        onProgress(progressHolder.progress / 100f)
+        val progress = progressHolder.progress / 100f
+        onProgress(progress)
+        sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
       }
       if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) {
         handler.postDelayed(::pollProgress, 500L)
       }
     }
 
+    activeTransformers[operationId] = transformer
+    if (cancelledOperations.remove(operationId)) {
+      activeTransformers.remove(operationId)
+      completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
+      return
+    }
     transformer.start(editedMediaItem, outputUri)
     handler.post(::pollProgress)
+  }
+
+  private fun cancelProxy(operationId: String) {
+    cancelledOperations.add(operationId)
+    activeTransformers[operationId]?.cancel()
   }
 
   fun exportProject(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(

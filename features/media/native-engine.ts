@@ -34,6 +34,13 @@ export type NativeMediaJobOptions = {
   onProgress?: (progress: number) => void;
 };
 
+/**
+ * Runtime-only controls are deliberately kept out of the durable ProxyRequest.
+ * Native adapters use the identifier to route progress and cancellation for
+ * one in-flight operation.
+ */
+export type NativeProxyOperation = ProxyRequest & { operationId: string };
+
 export type NativeMediaErrorCode = "cancelled" | "unavailable" | "proxy_failed" | "preview_failed" | "export_failed" | "storage" | "unknown";
 
 export type NativeMediaErrorEnvelope = {

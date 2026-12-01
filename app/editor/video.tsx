@@ -14,6 +14,7 @@ import { loadLocalProject, saveLocalProject } from "@/features/projects/local-re
 import { getMediaEngine } from "@/features/media/engine";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
+import { canUseNativeSingleVideoExport } from "@/features/media/native-engine";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const TRACK_WIDTH = 720;
@@ -131,9 +132,10 @@ export default function VideoEditorScreen() {
     setExported(false);
     const job = mediaJobs.enqueue("export", async (signal, report) => {
       const outputUri = `local://avira/export/${state.document.id}.${exportSettings.format}`;
-      if (mediaEngine.capabilities.productionExport) {
+      const exportRequest = buildExportRequest(state.document, exportSettings, outputUri);
+      if (mediaEngine.capabilities.productionExport && canUseNativeSingleVideoExport(exportRequest)) {
         report(0.1);
-        const result = await mediaEngine.exportProject(buildExportRequest(state.document, exportSettings, outputUri));
+        const result = await mediaEngine.exportProject(exportRequest);
         report(1);
         return { ...result, settings: exportSettings };
       }

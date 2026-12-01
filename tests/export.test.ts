@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel } from "../features/media/export";
+import { canUseNativeSingleVideoExport } from "../features/media/native-engine";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. production export settings", () => {
@@ -25,5 +26,18 @@ describe("A.V.I.R.A. production export settings", () => {
     expect(request.timeline).not.toBe(SAMPLE_VIDEO_PROJECT);
     expect(request.timeline.tracks).not.toBe(SAMPLE_VIDEO_PROJECT.tracks);
     expect(request.timeline.tracks[1].clips[0].id).toBe("clip-intro");
+  });
+
+  it("keeps layered timelines on the TypeScript export fallback", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    expect(canUseNativeSingleVideoExport(request)).toBe(false);
+    const singleVideo = {
+      ...request,
+      timeline: {
+        ...request.timeline,
+        tracks: [{ ...request.timeline.tracks.find((track) => track.kind === "video")!, clips: [{ ...request.timeline.tracks.find((track) => track.kind === "video")!.clips[0], sourceUri: "file://source.mp4" }] }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(singleVideo)).toBe(true);
   });
 });

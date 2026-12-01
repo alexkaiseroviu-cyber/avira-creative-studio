@@ -70,6 +70,13 @@ export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyReque
   return { maxWidth: 1280, maxHeight: 720 };
 }
 
+export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
+  const videoTracks = request.timeline.tracks.filter((track) => track.kind === "video");
+  const videoClips = videoTracks.flatMap((track) => track.clips).filter((clip) => clip.kind === "video" && Boolean(clip.sourceUri));
+  const hasUnsupportedLayers = request.timeline.tracks.some((track) => track.kind === "text" || track.kind === "audio");
+  return videoTracks.length === 1 && videoClips.length === 1 && !hasUnsupportedLayers;
+}
+
 export type ExportRequest = {
   projectId: string;
   outputUri: string;

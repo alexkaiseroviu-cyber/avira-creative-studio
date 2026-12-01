@@ -216,7 +216,13 @@ class AVIRAMediaCoreModule : Module() {
     }
     val context = appContext.reactContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
-    val mediaItem = MediaItem.fromUri(sourceUri)
+    val sourceStartUs = (request["sourceStartUs"] as? Number)?.toLong() ?: 0L
+    val sourceEndUs = (request["sourceEndUs"] as? Number)?.toLong()
+    val clipping = MediaItem.ClippingConfiguration.Builder()
+      .setStartPositionMs(sourceStartUs / 1_000L)
+      .apply { if (sourceEndUs != null && sourceEndUs > sourceStartUs) setEndPositionMs(sourceEndUs / 1_000L) }
+      .build()
+    val mediaItem = MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(clipping).build()
     val maxHeight = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1)
     val videoEffects = if (maxHeight != null) listOf(Presentation.createForHeight(maxHeight)) else emptyList()
     val editedMediaItem = EditedMediaItem.Builder(mediaItem).setEffects(Effects(emptyList(), videoEffects)).build()
@@ -226,7 +232,9 @@ class AVIRAMediaCoreModule : Module() {
         handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId)
         if (cancelledOperations.remove(operationId)) { promise.reject("cancelled", "Native production export was cancelled.", null); return }
         sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
-        val retriever = MediaMetadataRetriever(); val durationUs = try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
+        val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
+          val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
+        }
         promise.resolve(mapOf("outputUri" to outputUri, "durationUs" to durationUs))
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {

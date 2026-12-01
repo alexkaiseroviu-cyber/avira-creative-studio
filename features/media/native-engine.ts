@@ -81,6 +81,8 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
 export type ExportRequest = {
   projectId: string;
   sourceUri?: string;
+  sourceStartUs?: number;
+  sourceEndUs?: number;
   durationUs?: number;
   outputUri: string;
   width: number;

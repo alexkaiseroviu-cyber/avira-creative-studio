@@ -200,6 +200,9 @@ public final class AVIRAMediaCoreModule: Module {
       completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create the production exporter."))); return
     }
     exporter.outputURL = outputURL; exporter.outputFileType = (request["format"] as? String) == "mov" ? .mov : .mp4; exporter.shouldOptimizeForNetworkUse = false
+    if let startUs = request["sourceStartUs"] as? Double, let endUs = request["sourceEndUs"] as? Double, endUs > startUs {
+      exporter.timeRange = CMTimeRange(start: CMTime(value: Int64(startUs), timescale: 1_000_000), duration: CMTime(value: Int64(endUs - startUs), timescale: 1_000_000))
+    }
     exporterLock.lock(); activeExporters[operationId] = exporter; exporterLock.unlock()
     let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility)); timer.schedule(deadline: .now(), repeating: .milliseconds(250))
     timer.setEventHandler { [weak self, weak exporter] in guard let self, let exporter else { return }; self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)]) }; timer.resume()
@@ -207,7 +210,7 @@ public final class AVIRAMediaCoreModule: Module {
       timer.cancel(); self.exporterLock.lock(); self.activeExporters.removeValue(forKey: operationId); self.exporterLock.unlock()
       switch exporter.status {
       case .completed:
-        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0]); completion(.success(["outputUri": outputURL.absoluteString, "durationUs": Int64(CMTimeGetSeconds(asset.duration) * 1_000_000)]))
+        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0]); completion(.success(["outputUri": outputURL.absoluteString, "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000)]))
       case .cancelled: completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
       default: completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
       }

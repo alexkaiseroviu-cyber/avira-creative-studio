@@ -50,6 +50,8 @@ onProxyProgress({ operationId, progress: 0..1 })
 exportProject({
   projectId,
   sourceUri,
+  sourceStartUs?,
+  sourceEndUs?,
   durationUs?,
   outputUri,
   width,
@@ -111,7 +113,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 - Native code must not mutate the durable project document.
 - Preview requests must be cancellable and bounded by a memory budget.
 - Proxy requests must honor queue cancellation through `cancelProxy`, write only to the supplied output URI, and emit operation-scoped progress so the TypeScript media-job queue can update the UI without cross-talk between jobs.
-- Eligible single-video production exports must use the resolved local `sourceUri`, write only to the supplied output URI, honor queue cancellation through `cancelExport`, return the source duration, and emit operation-scoped progress. Layered timelines, text/audio layers, and no-audio requests remain on the TypeScript fallback until native compositing/audio mixing is available.
+- Eligible single-video production exports must use the resolved local `sourceUri` and optional source interval, write only to the supplied output URI, honor queue cancellation through `cancelExport`, return the exported duration, and emit operation-scoped progress. Layered timelines, text/audio layers, and no-audio requests remain on the TypeScript fallback until native compositing/audio mixing is available.
 - Offline requests must never wait on cloud services.
 - Capability checks must degrade to the local TypeScript fallback.
 - If `proxyGeneration` is unavailable, TypeScript must preserve the Expo local proxy adapter and continue editing without native media support.

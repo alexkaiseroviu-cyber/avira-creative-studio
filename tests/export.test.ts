@@ -23,7 +23,7 @@ describe("A.V.I.R.A. production export settings", () => {
     const settings = createExportSettings("social1080");
     const sourceProject = { ...SAMPLE_VIDEO_PROJECT, tracks: SAMPLE_VIDEO_PROJECT.tracks.map((track) => track.id === "track-video" ? { ...track, clips: track.clips.map((clip, index) => index === 0 ? { ...clip, sourceUri: "file://media/intro.mp4" } : clip) } : track) };
     const request = buildExportRequest(sourceProject, settings, "file://exports/demo.mp4");
-    expect(request).toMatchObject({ projectId: SAMPLE_VIDEO_PROJECT.id, sourceUri: "file://media/intro.mp4", durationUs: SAMPLE_VIDEO_PROJECT.durationUs, outputUri: "file://exports/demo.mp4", width: 1080, height: 1920, format: "mp4", includeAudio: true });
+    expect(request).toMatchObject({ projectId: SAMPLE_VIDEO_PROJECT.id, sourceUri: "file://media/intro.mp4", sourceStartUs: 0, sourceEndUs: 7_200_000, durationUs: SAMPLE_VIDEO_PROJECT.durationUs, outputUri: "file://exports/demo.mp4", width: 1080, height: 1920, format: "mp4", includeAudio: true });
     expect(request.timeline).not.toBe(SAMPLE_VIDEO_PROJECT);
     expect(request.timeline.tracks).not.toBe(SAMPLE_VIDEO_PROJECT.tracks);
     expect(request.timeline.tracks[1].clips[0].id).toBe("clip-intro");

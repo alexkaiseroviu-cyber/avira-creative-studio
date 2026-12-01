@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel } from "../features/media/export";
-import { canUseNativeSingleVideoExport } from "../features/media/native-engine";
+import { canUseNativeSingleVideoExport, validateExportRequest } from "../features/media/native-engine";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. production export settings", () => {
@@ -27,6 +27,13 @@ describe("A.V.I.R.A. production export settings", () => {
     expect(request.timeline).not.toBe(SAMPLE_VIDEO_PROJECT);
     expect(request.timeline.tracks).not.toBe(SAMPLE_VIDEO_PROJECT.tracks);
     expect(request.timeline.tracks[1].clips[0].id).toBe("clip-intro");
+    expect(Object.isFrozen(request)).toBe(true);
+  });
+
+  it("rejects invalid native export ranges before platform work", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    expect(() => validateExportRequest({ ...request, sourceEndUs: 1, sourceStartUs: 2 })).toThrow("sourceEndUs must be greater");
+    expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be positive");
   });
 
   it("keeps layered timelines on the TypeScript export fallback", () => {

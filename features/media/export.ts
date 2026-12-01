@@ -49,7 +49,7 @@ export function buildExportRequest(document: TimelineDocument, settings: ExportS
   const sourceUri = sourceClip?.sourceUri;
   const sourceStartUs = sourceClip?.sourceStartUs ?? 0;
   const sourceEndUs = sourceClip ? sourceStartUs + sourceClip.durationUs : undefined;
-  return {
+  return validateExportRequest({
     projectId: document.id,
     sourceUri,
     sourceStartUs,
@@ -63,7 +63,7 @@ export function buildExportRequest(document: TimelineDocument, settings: ExportS
     quality: settings.quality,
     includeAudio: settings.includeAudio,
     timeline: cloneDocument(document),
-  };
+  });
 }
-import type { ExportRequest } from "./native-engine";
+import { validateExportRequest, type ExportRequest } from "./native-engine";
 import { cloneDocument, type TimelineDocument } from "../timeline/model";

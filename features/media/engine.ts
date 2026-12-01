@@ -10,6 +10,7 @@ import {
   type NativeProxyOperation,
   type PreviewRequest,
   type ProxyRequest,
+  validateExportRequest,
 } from "@/features/media/native-engine";
 
 type NativeEventSubscription = { remove: () => void };
@@ -64,7 +65,8 @@ function nativeProxy(module: NativeMediaModule, request: ProxyRequest, options?:
 
 function nativeExport(module: NativeMediaModule, request: ExportRequest, options?: NativeMediaJobOptions): Promise<{ outputUri: string; durationUs: number }> {
   if (!module.exportProject) return unavailableNativeMediaEngine.exportProject(request, options);
-  return nativeOperation<ExportRequest, { outputUri: string; durationUs: number }>(module, request, options, (operation) => module.exportProject!(operation) as Promise<{ outputUri: string; durationUs: number }>, module.cancelExport, "onExportProgress");
+  const validatedRequest = validateExportRequest(request);
+  return nativeOperation<ExportRequest, { outputUri: string; durationUs: number }>(module, validatedRequest, options, (operation) => module.exportProject!(operation) as Promise<{ outputUri: string; durationUs: number }>, module.cancelExport, "onExportProgress");
 }
 
 export function getMediaEngine(): NativeMediaEngine {

@@ -65,6 +65,20 @@ export function validateProxyRequest(request: ProxyRequest): ProxyRequest {
   return Object.freeze({ ...request });
 }
 
+export function validateExportRequest(request: ExportRequest): ExportRequest {
+  if (!request.projectId.trim()) throw new Error("Invalid export request: projectId is required");
+  if (!request.outputUri.trim()) throw new Error("Invalid export request: outputUri is required");
+  if (request.sourceUri !== undefined && !request.sourceUri.trim()) throw new Error("Invalid export request: sourceUri cannot be empty");
+  if (request.sourceUri !== undefined && request.sourceUri === request.outputUri) throw new Error("Invalid export request: outputUri must differ from sourceUri");
+  if (request.width <= 0 || request.height <= 0) throw new Error("Invalid export request: width and height must be positive");
+  if (request.frameRate <= 0) throw new Error("Invalid export request: frameRate must be positive");
+  if (request.durationUs !== undefined && request.durationUs <= 0) throw new Error("Invalid export request: durationUs must be positive");
+  if (request.sourceStartUs !== undefined && request.sourceStartUs < 0) throw new Error("Invalid export request: sourceStartUs cannot be negative");
+  if (request.sourceEndUs !== undefined && request.sourceStartUs === undefined) throw new Error("Invalid export request: sourceStartUs is required when sourceEndUs is provided");
+  if (request.sourceStartUs !== undefined && request.sourceEndUs !== undefined && request.sourceEndUs <= request.sourceStartUs) throw new Error("Invalid export request: sourceEndUs must be greater than sourceStartUs");
+  return Object.freeze({ ...request });
+}
+
 export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyRequest, "maxWidth" | "maxHeight" | "audioBitrateKbps"> {
   if (kind === "audio") return { audioBitrateKbps: 160 };
   if (kind === "photo") return { maxWidth: 2048, maxHeight: 2048 };

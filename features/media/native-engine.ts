@@ -10,6 +10,7 @@ export type NativeMediaCapabilities = {
 
 export type PreviewRequest = {
   projectId: string;
+  sourceUri?: string;
   timeUs: number;
   width: number;
   height: number;

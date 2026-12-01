@@ -1,8 +1,15 @@
 package com.avira.mediacore
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -31,8 +38,8 @@ class AVIRAMediaCoreModule : Module() {
     Name("AVIRAMediaCore")
     Events("onProxyProgress")
     Function("getCapabilities") { getCapabilities() }
-    AsyncFunction("renderPreview") { _: Map<String, Any?> ->
-      throw AVIRAMediaError("preview_failed", true, "Native preview adapter is not compiled yet.")
+    AsyncFunction("renderPreview") { request: Map<String, Any?>, promise: Promise ->
+      renderPreview(request, promise)
     }
     AsyncFunction("prepareProxy") { request: Map<String, Any?>, promise: Promise ->
       prepareProxy(
@@ -62,16 +69,50 @@ class AVIRAMediaCoreModule : Module() {
   ) : IllegalStateException(message)
 
   fun getCapabilities(): Map<String, Boolean> = mapOf(
-    "decoding" to false,
+    "decoding" to true,
     "proxyGeneration" to true,
     "compositing" to false,
     "audioMixing" to false,
     "productionExport" to false,
   )
 
-  fun renderPreview(request: Map<String, Any?>): Result<Map<String, Any?>> = Result.failure(
-    AVIRAMediaError("preview_failed", true, "Native preview adapter is not compiled yet.")
-  )
+  private fun renderPreview(request: Map<String, Any?>, promise: Promise) {
+    val sourceUri = request["sourceUri"] as? String
+    val timeUs = (request["timeUs"] as? Number)?.toLong()
+    if (sourceUri.isNullOrBlank() || timeUs == null) {
+      promise.reject("preview_failed", "Preview request is missing sourceUri or timeUs.", null)
+      return
+    }
+    val width = (request["width"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 720
+    val height = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1280
+    val retriever = MediaMetadataRetriever()
+    try {
+      val context = appContext.reactContext
+        ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
+      val uri = Uri.parse(sourceUri)
+      if (uri.scheme.isNullOrBlank()) retriever.setDataSource(sourceUri) else retriever.setDataSource(context, uri)
+      val source = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        ?: throw AVIRAMediaError("preview_failed", true, "Android could not decode the requested preview frame.")
+      val scale = minOf(1f, minOf(width.toFloat() / source.width, height.toFloat() / source.height))
+      val targetWidth = (source.width * scale).roundToInt().coerceAtLeast(1)
+      val targetHeight = (source.height * scale).roundToInt().coerceAtLeast(1)
+      val frame = if (targetWidth == source.width && targetHeight == source.height) source else Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true)
+      val output = File(context.cacheDir, "avira-preview-${UUID.randomUUID()}.jpg")
+      FileOutputStream(output).use { stream ->
+        if (!frame.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
+          throw AVIRAMediaError("preview_failed", true, "Android could not encode the preview frame.")
+        }
+      }
+      if (frame !== source) frame.recycle()
+      source.recycle()
+      promise.resolve(mapOf("frameUri" to output.toURI().toString(), "timeUs" to timeUs))
+    } catch (error: Throwable) {
+      val aviraError = error as? AVIRAMediaError
+      promise.reject(aviraError?.aviraCode ?: "preview_failed", error.message, error)
+    } finally {
+      retriever.release()
+    }
+  }
 
   fun prepareProxy(
     request: Map<String, Any?>,

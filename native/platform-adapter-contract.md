@@ -22,6 +22,7 @@ getCapabilities() -> {
 
 renderPreview({
   projectId,
+  sourceUri?,
   timeUs,
   width,
   height,
@@ -76,7 +77,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 ### iOS
 
 - AVFoundation asset and track access.
-- The current scaffold includes AVFoundation video/audio proxy export and ImageIO/Core Graphics JPEG photo proxy generation when those frameworks are compiled.
+- The current adapter includes AVFoundation video frame extraction, AVFoundation video/audio proxy export, and ImageIO/Core Graphics JPEG photo proxy generation when those frameworks are compiled.
 - VideoToolbox hardware decode where available.
 - Metal texture and surface lifecycle.
 - Objective-C++ bridge to the C ABI.
@@ -85,7 +86,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 ### Android
 
 - Media3 / MediaCodec asset and track access.
-- The current Android scaffold remains capability-gated until the MediaCodec proxy encoder is connected.
+- The current Android adapter uses MediaMetadataRetriever for bounded JPEG video preview extraction.
 - The proxy implementation targets `androidx.media3:media3-transformer` with matching Media3 module versions, H.264/AAC output, optional height scaling, listener completion/error callbacks, and progress polling.
 - SurfaceTexture and GPU lifecycle.
 - JNI bridge to the C ABI.

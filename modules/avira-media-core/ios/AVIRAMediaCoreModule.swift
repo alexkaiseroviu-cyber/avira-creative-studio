@@ -21,8 +21,13 @@ public final class AVIRAMediaCoreModule: Module {
     Name("AVIRAMediaCore")
     Events("onProxyProgress")
     Function("getCapabilities") { self.getCapabilities() }
-    AsyncFunction("renderPreview") { (_: [String: Any]) in
-      throw self.structuredError(code: "preview_failed", nativeCode: 100, message: "Native preview adapter is not compiled yet.")
+    AsyncFunction("renderPreview") { (request: [String: Any], promise: Promise) in
+      self.renderPreview(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
     }
     AsyncFunction("prepareProxy") { (request: [String: Any], promise: Promise) in
       self.prepareProxy(request) { result in
@@ -47,12 +52,54 @@ public final class AVIRAMediaCoreModule: Module {
     let proxyGeneration = false
     #endif
     return [
-      "decoding": false,
+      "decoding": proxyGeneration,
       "proxyGeneration": proxyGeneration,
       "compositing": false,
       "audioMixing": false,
       "productionExport": false,
     ]
+  }
+
+  func renderPreview(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
+    guard let sourceUri = request["sourceUri"] as? String,
+          let timeUs = request["timeUs"] as? Double else {
+      completion(.failure(structuredError(code: "preview_failed", nativeCode: 100, message: "Preview request is missing sourceUri or timeUs.")))
+      return
+    }
+    let sourceURL = mediaURL(sourceUri)
+    if let imageSource = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+       CGImageSourceCreateImageAtIndex(imageSource, 0, nil) != nil {
+      completion(.success(["frameUri": sourceURL.absoluteString, "timeUs": timeUs]))
+      return
+    }
+    let width = CGFloat(request["width"] as? Double ?? 720)
+    let height = CGFloat(request["height"] as? Double ?? 1280)
+    DispatchQueue.global(qos: .userInitiated).async {
+      let asset = AVURLAsset(url: sourceURL)
+      let generator = AVAssetImageGenerator(asset: asset)
+      generator.appliesPreferredTrackTransform = true
+      generator.maximumSize = CGSize(width: max(1, width), height: max(1, height))
+      do {
+        let requestedTime = CMTime(value: Int64(max(0, timeUs)), timescale: 1_000_000)
+        var actualTime = CMTime.zero
+        let image = try generator.copyCGImage(at: requestedTime, actualTime: &actualTime)
+        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("avira-preview-\(UUID().uuidString).jpg")
+        guard let destination = CGImageDestinationCreateWithURL(outputURL as CFURL, "public.jpeg" as CFString, 1, nil) else {
+          throw self.structuredError(code: "preview_failed", nativeCode: 113, message: "iOS could not encode the preview frame.")
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+          throw self.structuredError(code: "preview_failed", nativeCode: 114, message: "iOS could not finalize the preview frame.")
+        }
+        completion(.success(["frameUri": outputURL.absoluteString, "timeUs": CMTimeGetSeconds(actualTime) * 1_000_000]))
+      } catch {
+        completion(.failure(self.structuredError(code: "preview_failed", nativeCode: 115, message: error.localizedDescription)))
+      }
+    }
+    #else
+    completion(.failure(structuredError(code: "unavailable", nativeCode: 116, message: "iOS preview support is unavailable in this build.")))
+    #endif
   }
 
   func prepareProxy(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {

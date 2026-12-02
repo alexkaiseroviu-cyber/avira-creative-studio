@@ -162,7 +162,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
       const next = updateClip(document, action.clipId, (clip) => {
         if (action.edge === "start") {
           const delta = Math.max(-clip.startUs, Math.min(action.deltaUs, clip.durationUs - FRAME_US));
-          return { ...clip, startUs: clip.startUs + delta, durationUs: clip.durationUs - delta, keyframes: clip.keyframes.filter((frame) => frame.timeUs >= delta).map((frame) => ({ ...frame, timeUs: frame.timeUs - delta })) };
+          return { ...clip, startUs: clip.startUs + delta, sourceStartUs: clip.sourceStartUs === undefined ? undefined : Math.max(0, clip.sourceStartUs + delta), durationUs: clip.durationUs - delta, keyframes: clip.keyframes.filter((frame) => frame.timeUs >= delta).map((frame) => ({ ...frame, timeUs: frame.timeUs - delta })) };
         }
         const delta = Math.max(FRAME_US - clip.durationUs, Math.min(action.deltaUs, document.durationUs - (clip.startUs + clip.durationUs)));
         return { ...clip, durationUs: clip.durationUs + delta, keyframes: clip.keyframes.filter((frame) => frame.timeUs <= clip.durationUs + delta) };
@@ -177,7 +177,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
       const local = action.atUs - splitClip.startUs;
       if (local <= FRAME_US || local >= splitClip.durationUs - FRAME_US) return state;
       const left: TimelineClip = { ...splitClip, id: `${splitClip.id}-a`, durationUs: local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs <= local) };
-      const right: TimelineClip = { ...splitClip, id: `${splitClip.id}-b`, startUs: action.atUs, durationUs: splitClip.durationUs - local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs >= local).map((frame) => ({ ...frame, id: `${frame.id}-b`, timeUs: frame.timeUs - local })) };
+      const right: TimelineClip = { ...splitClip, id: `${splitClip.id}-b`, startUs: action.atUs, sourceStartUs: splitClip.sourceStartUs === undefined ? undefined : splitClip.sourceStartUs + local, durationUs: splitClip.durationUs - local, keyframes: splitClip.keyframes.filter((frame) => frame.timeUs >= local).map((frame) => ({ ...frame, id: `${frame.id}-b`, timeUs: frame.timeUs - local })) };
       const next = { ...document, tracks: document.tracks.map((track) => track.id === splitTrack?.id ? { ...track, clips: track.clips.flatMap((clip) => clip.id === action.clipId ? [left, right] : [clip]) } : track), selection: { ...document.selection, clipIds: [right.id], trackIds: [splitTrack.id] } };
       return withRevision(state, next);
     }

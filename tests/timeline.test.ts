@@ -19,6 +19,15 @@ describe("A.V.I.R.A. timeline reducer", () => {
     expect(clips[1].durationUs).toBe(5_200_000);
   });
 
+  it("advances source ranges when a source-backed clip is trimmed or split", () => {
+    const sourceDocument = { ...SAMPLE_VIDEO_PROJECT, tracks: SAMPLE_VIDEO_PROJECT.tracks.map((track) => track.id === "track-video" ? { ...track, clips: track.clips.map((clip, index) => index === 0 ? { ...clip, sourceStartUs: 1_000_000 } : clip) } : track) };
+    const sourceState: TimelineState = { document: sourceDocument, undo: [], redo: [] };
+    const trimmed = timelineReducer(sourceState, { type: "CLIP_TRIMMED", clipId: "clip-intro", edge: "start", deltaUs: 500_000 });
+    expect(trimmed.document.tracks[1].clips[0].sourceStartUs).toBe(1_500_000);
+    const split = timelineReducer(sourceState, { type: "CLIP_SPLIT", clipId: "clip-intro", atUs: 2_000_000 });
+    expect(split.document.tracks[1].clips[1].sourceStartUs).toBe(3_000_000);
+  });
+
   it("resolves the clip under the playhead for multi-clip playback", () => {
     const track = SAMPLE_VIDEO_PROJECT.tracks[1];
     expect(getActiveClip(track, 2_000_000)?.id).toBe("clip-intro");

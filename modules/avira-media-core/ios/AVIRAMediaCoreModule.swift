@@ -119,7 +119,7 @@ public final class AVIRAMediaCoreModule: Module {
     }
 
     let inputURL = mediaURL(inputUri)
-    let outputURL = mediaURL(outputUri)
+    let outputURL = exportURL(outputUri)
     try? FileManager.default.removeItem(at: outputURL)
 
     if kind == "photo" {

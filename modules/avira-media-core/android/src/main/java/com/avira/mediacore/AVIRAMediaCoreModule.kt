@@ -134,6 +134,14 @@ class AVIRAMediaCoreModule : Module() {
     }
 
     val maxHeight = (request["maxHeight"] as? Number)?.toInt()
+    val context = appContext.reactContext
+      ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
+    val outputPath = exportPath(context, outputUri)
+    if (outputPath == null) {
+      completion(Result.failure(AVIRAMediaError("proxy_failed", true, "Android proxy generation requires a local file destination.")))
+      return
+    }
+    File(outputPath).delete()
     val mediaItem = MediaItem.fromUri(inputUri)
     val videoEffects = if (kind == "video" && maxHeight != null && maxHeight > 0) {
       listOf(Presentation.createForHeight(maxHeight))
@@ -147,8 +155,6 @@ class AVIRAMediaCoreModule : Module() {
     val handler = Handler(Looper.getMainLooper())
     val progressHolder = ProgressHolder()
     lateinit var progressPoller: Runnable
-    val context = appContext.reactContext
-      ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
     val transformer = Transformer.Builder(context)
       .setAudioMimeType(MimeTypes.AUDIO_AAC)
       .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -161,7 +167,7 @@ class AVIRAMediaCoreModule : Module() {
           } else {
             onProgress(1f)
             sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
-            completion(Result.success(mapOf("proxyUri" to outputUri)))
+            completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
           }
         }
 
@@ -196,7 +202,7 @@ class AVIRAMediaCoreModule : Module() {
       completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
       return
     }
-    transformer.start(editedMediaItem, outputUri)
+    transformer.start(editedMediaItem, outputPath)
     handler.post(progressPoller)
   }
 

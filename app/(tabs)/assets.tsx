@@ -1,13 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useMemo, useRef, useReducer, useState } from "react";
+import { useEffect, useMemo, useRef, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS } from "@/components/avira-brand";
 import { AviraMotionIcon } from "@/components/avira-icons";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
-import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "@/features/media/assets";
+import { createMediaLibraryDocument, createPendingAsset, loadMediaLibrary, mediaLibraryReducer, saveMediaLibrary } from "@/features/media/assets";
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { getMediaEngine } from "@/features/media/engine";
 import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
@@ -21,8 +21,21 @@ export default function AssetsScreen() {
   const [library, dispatch] = useReducer(mediaLibraryReducer, undefined, createMediaLibraryDocument);
   const [importing, setImporting] = useState(false);
   const [proxying, setProxying] = useState(false);
+  const [libraryRestored, setLibraryRestored] = useState(false);
   const queue = useRef(new MediaJobQueue()).current;
   const mediaEngine = useMemo(() => getMediaEngine(), []);
+  useEffect(() => {
+    let active = true;
+    loadMediaLibrary().then((document) => {
+      if (!active) return;
+      dispatch({ type: "LIBRARY_RESTORED", document });
+      setLibraryRestored(true);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (libraryRestored) void saveMediaLibrary(library);
+  }, [library, libraryRestored]);
   const commitPicked = async (picked: PickedMedia) => {
     const jobs = picked.map((item) => {
       const pending = createPendingAsset(item);

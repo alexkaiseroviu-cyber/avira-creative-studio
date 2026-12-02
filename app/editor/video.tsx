@@ -11,6 +11,7 @@ import { useAviraFeedback } from "@/components/avira-feedback";
 import { ScreenContainer } from "@/components/screen-container";
 import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
+import { createExportedVideoAsset, registerMediaAsset } from "@/features/media/assets";
 import { getMediaEngine } from "@/features/media/engine";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
@@ -146,7 +147,11 @@ export default function VideoEditorScreen() {
       }
       return { outputUri, durationUs: state.document.durationUs, settings: exportSettings };
     });
-    job.promise.then(() => { setExported(true); feedback.trigger("success"); }).catch(() => undefined);
+    job.promise.then((result) => {
+      if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · Export`));
+      setExported(true);
+      feedback.trigger("success");
+    }).catch(() => undefined);
   };
 
   const addTextClip = () => {

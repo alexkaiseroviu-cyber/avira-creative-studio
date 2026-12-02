@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
+import { createExportedVideoAsset, createMediaLibraryDocument, createPendingAsset, mediaLibraryReducer } from "../features/media/assets";
 import { proxyProfileForKind, unavailableNativeMediaEngine, validateProxyRequest } from "../features/media/native-engine";
 
 describe("A.V.I.R.A. media asset library", () => {
@@ -57,5 +57,12 @@ describe("A.V.I.R.A. media asset library", () => {
     expect(Object.isFrozen(request)).toBe(true);
     expect(() => validateProxyRequest({ ...request, outputUri: request.inputUri })).toThrow("outputUri");
     expect(() => validateProxyRequest({ ...request, maxWidth: 0 })).toThrow("maxWidth");
+  });
+
+  it("registers a completed export as a reusable local video asset", () => {
+    const exported = createExportedVideoAsset("file:///avira/exports/reel.mp4", 12_500_000, "Launch reel · Export");
+    const document = mediaLibraryReducer(createMediaLibraryDocument(), { type: "ASSET_REGISTERED", asset: exported });
+    expect(document.assets).toHaveLength(1);
+    expect(document.assets[0]).toMatchObject({ kind: "video", name: "Launch reel · Export", uri: "file:///avira/exports/reel.mp4", durationMs: 12_500, status: "ready" });
   });
 });

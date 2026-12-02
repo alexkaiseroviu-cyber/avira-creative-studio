@@ -99,3 +99,11 @@ assets/images/          Native launcher and splash assets
 ## Build workflow
 
 Use the managed mobile starter. Before the first implementation checkpoint, keep Metro and API under platform runtime management, run `pnpm db:push`, configure TypeScript diagnostics through the starter, and use `pnpm check`, `pnpm lint`, and focused tests. Save the finished phase to the canonical Manus-managed Git remote; native release builds remain a later Dashboard action.
+
+## Stage 1 successor — premium dashboard and project gallery
+
+Continue from the delivered A.V.I.R.A. foundation; do not initialize a new app or replace the existing Expo project. The first new stage refines the existing Home and Projects routes into a premium, mobile-first dashboard with a dark `#0A0A0B` base, ivory text, Platinum Silver controls, and champagne gold used only as a gradient accent. The existing local-first project repository remains authoritative for offline editing and saved-project discovery.
+
+The requested external services are staged around the app rather than allowed to gate local creation: GitHub mirrors the complete source to a private repository while the Manus remote remains the checkpoint remote; Supabase will own authenticated cloud project metadata and private media storage after an approved project is selected; Sentry will receive native/runtime error monitoring; Vercel will be used for any web/API deployment and build logs; Playwright will validate the browser preview; Cloudflare R2, PostHog, and Stripe remain optional integrations until their connectors and required credentials are available. Stripe is reserved for premium subscriptions and never for advertising.
+
+Stage 1 acceptance: Home exposes a focused create action, recent saved projects, a local/offline workspace status, and clear routes into photo, video, and wallpaper creation; Projects exposes the complete locally saved gallery with duration and last-saved metadata; both screens preserve safe-area behavior, one-handed targets, reduced-motion compatibility, and deep links into the existing editors.

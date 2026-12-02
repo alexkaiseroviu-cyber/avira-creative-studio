@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -9,26 +9,35 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
 export const AVIRA_COLORS = {
-  obsidian: "#0B0F14",
+  obsidian: "#0A0A0B",
   carbonFiber: "#151A20",
   graphite: "#252B33",
   platinum: "#C8CDD4",
+  ivory: "#F4F0E8",
   porcelain: "#F6F4EF",
   pearl: "#FCFCFA",
   arctic: "#F1F6FA",
   paper: "#F6F4EF",
   surface: "#FCFCFA",
   muted: "#758091",
+  mutedOnDark: "#A8AFB9",
   border: "#DEE3E8",
+  nightBorder: "#25272B",
+  champagneStart: "#B98B58",
+  champagneEnd: "#E5C79B",
   violet: "#7C3AED",
   success: "#16A34A",
 } as const;
+
+export function AviraChampagneGradient({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-champagne" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.champagneStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.champagneEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.champagneStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-champagne)" /></Svg></View>;
+}
 
 export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
   return (
@@ -44,18 +53,18 @@ export function AviraWordmark({ size = 20, light = false }: { size?: number; lig
   return <Text style={[styles.wordmark, { fontSize: size, color: light ? AVIRA_COLORS.surface : AVIRA_COLORS.obsidian }]} accessibilityRole="header">A.V.I.R.A.</Text>;
 }
 
-export function AviraMetallicWordmark({ size = 38 }: { size?: number }) {
+export function AviraMetallicWordmark({ size = 38, light = false }: { size?: number; light?: boolean }) {
   const width = Math.round(size * 5.8);
   const height = Math.round(size * 1.35);
   return (
     <Svg width={width} height={height} viewBox="0 0 232 52" accessibilityLabel="A.V.I.R.A. metallic wordmark">
       <Defs>
         <LinearGradient id="avira-metal" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#39424D" />
-          <Stop offset="0.28" stopColor="#0B0F14" />
-          <Stop offset="0.58" stopColor="#111820" />
-          <Stop offset="0.82" stopColor="#000000" />
-          <Stop offset="1" stopColor="#2A323B" />
+          <Stop offset="0" stopColor={light ? "#FFFFFF" : "#39424D"} />
+          <Stop offset="0.28" stopColor={light ? "#AEB5BE" : "#0A0A0B"} />
+          <Stop offset="0.58" stopColor={light ? "#F4F0E8" : "#111820"} />
+          <Stop offset="0.82" stopColor={light ? "#7B838D" : "#000000"} />
+          <Stop offset="1" stopColor={light ? "#E5E9ED" : "#2A323B"} />
         </LinearGradient>
       </Defs>
       <SvgText x="116" y="38" textAnchor="middle" fill="url(#avira-metal)" fontFamily="AVIRADisplayPrototype" fontSize="34" letterSpacing="4">A.V.I.R.A.</SvgText>
@@ -89,9 +98,9 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
   return (
     <Animated.View style={[styles.launch, screenStyle]} accessibilityLabel="A.V.I.R.A. launch animation">
       <View style={styles.launchInner}>
-        <Animated.View style={markStyle}><AviraMicroMark size={94} /></Animated.View>
+        <Animated.View style={markStyle}><AviraMicroMark size={94} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /></Animated.View>
         <Animated.View style={[styles.wordmarkStage, wordStyle]}>
-          <AviraMetallicWordmark size={38} />
+          <AviraMetallicWordmark size={38} light />
           {!reducedMotion ? <Animated.View pointerEvents="none" style={[styles.wordmarkSweep, shimmerStyle]} /> : null}
         </Animated.View>
         <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
@@ -101,16 +110,17 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
   );
 }
 
-export function BrandHeader({ onProfile, onVectra }: { onProfile?: () => void; onVectra?: () => void }) {
+export function BrandHeader({ onProfile, onVectra, dark = false }: { onProfile?: () => void; onVectra?: () => void; dark?: boolean }) {
   return (
     <View style={styles.header}>
-      <View style={styles.headerBrand}><AviraMicroMark size={28} /><AviraMetallicWordmark size={16} /></View>
-      <View style={styles.headerActions}>{onVectra ? <Pressable onPress={onVectra} accessibilityLabel="Open VECTRA application home"><VectraSignalMark size={16} color={AVIRA_COLORS.muted} /></Pressable> : <VectraSignalMark size={16} color={AVIRA_COLORS.muted} />}{onProfile ? <Pressable onPress={onProfile} style={styles.profileButton}><Text style={styles.profileText}>Profile</Text></Pressable> : null}</View>
+      <View style={styles.headerBrand}><AviraMicroMark size={28} color={dark ? AVIRA_COLORS.platinum : AVIRA_COLORS.obsidian} pupil={dark ? AVIRA_COLORS.ivory : AVIRA_COLORS.platinum} />{dark ? <AviraWordmark size={16} light /> : <AviraMetallicWordmark size={16} />}</View>
+      <View style={styles.headerActions}>{onVectra ? <Pressable onPress={onVectra} accessibilityLabel="Open VECTRA application home"><VectraSignalMark size={16} color={dark ? AVIRA_COLORS.platinum : AVIRA_COLORS.muted} /></Pressable> : <VectraSignalMark size={16} color={dark ? AVIRA_COLORS.platinum : AVIRA_COLORS.muted} />}{onProfile ? <Pressable onPress={onProfile} style={[styles.profileButton, dark && styles.profileButtonDark]}><Text style={[styles.profileText, dark && styles.profileTextDark]}>Profile</Text></Pressable> : null}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  gradientFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   wordmark: { ...AVIRA_TYPE.labelMD, fontWeight: "800", letterSpacing: 2.2 },
   launch: { ...StyleSheet.absoluteFill, zIndex: 20, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.paper },
   launchInner: { alignItems: "center", gap: 20, marginTop: -16 },
@@ -123,5 +133,7 @@ const styles = StyleSheet.create({
   headerBrand: { flexDirection: "row", alignItems: "center", gap: 9 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   profileButton: { borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  profileButtonDark: { borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber },
   profileText: { color: AVIRA_COLORS.obsidian, fontSize: 12, fontWeight: "700" },
+  profileTextDark: { color: AVIRA_COLORS.ivory },
 });

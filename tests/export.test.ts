@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel } from "../features/media/export";
-import { canUseNativeSingleVideoExport, validateExportRequest } from "../features/media/native-engine";
+import { canUseNativeSingleVideoExport, normalizeNativeMediaError, validateExportRequest } from "../features/media/native-engine";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. production export settings", () => {
@@ -34,6 +34,11 @@ describe("A.V.I.R.A. production export settings", () => {
     const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
     expect(() => validateExportRequest({ ...request, sourceEndUs: 1, sourceStartUs: 2 })).toThrow("sourceEndUs must be greater");
     expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be positive");
+  });
+
+  it("normalizes platform bridge errors into the A.V.I.R.A. envelope", () => {
+    expect(normalizeNativeMediaError({ code: "export_failed", message: "Encoder rejected output", nativeCode: 121 }, "export_failed")).toMatchObject({ domain: "AVIRAMediaCore", code: "export_failed", message: "Encoder rejected output", details: { nativeCode: 121 } });
+    expect(normalizeNativeMediaError(new Error("Transformer stopped"), "export_failed", true)).toMatchObject({ domain: "AVIRAMediaCore", code: "cancelled", recoverable: true });
   });
 
   it("keeps layered timelines on the TypeScript export fallback", () => {

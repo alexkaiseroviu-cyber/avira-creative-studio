@@ -10,6 +10,7 @@ import {
   type NativeProxyOperation,
   type PreviewRequest,
   type ProxyRequest,
+  normalizeNativeMediaError,
   validateExportRequest,
 } from "@/features/media/native-engine";
 
@@ -55,7 +56,9 @@ function nativeOperation<T extends ProxyRequest | ExportRequest, R>(module: Nati
     options.signal.addEventListener("abort", abortHandler, { once: true });
     if (options.signal.aborted) abortHandler();
   }
-  return method(operation).finally(cleanup);
+  return method(operation).catch((error) => {
+    throw normalizeNativeMediaError(error, eventName === "onProxyProgress" ? "proxy_failed" : "export_failed", options?.signal?.aborted);
+  }).finally(cleanup);
 }
 
 function nativeProxy(module: NativeMediaModule, request: ProxyRequest, options?: NativeMediaJobOptions): Promise<{ proxyUri: string }> {

@@ -53,6 +53,25 @@ export type NativeMediaErrorEnvelope = {
   details?: Record<string, string | number | boolean>;
 };
 
+export function normalizeNativeMediaError(error: unknown, fallbackCode: NativeMediaErrorCode, cancelled = false): NativeMediaErrorEnvelope {
+  if (isNativeMediaErrorEnvelope(error)) return error;
+  const candidate = error && typeof error === "object" ? error as Record<string, unknown> : undefined;
+  const rawCode = typeof candidate?.code === "string" ? candidate.code : typeof candidate?.aviraCode === "string" ? candidate.aviraCode : undefined;
+  const code = cancelled || rawCode === "cancelled" ? "cancelled" : rawCode === "unavailable" || rawCode === "proxy_failed" || rawCode === "preview_failed" || rawCode === "export_failed" || rawCode === "storage" || rawCode === "unknown" ? rawCode : fallbackCode;
+  const message = typeof candidate?.message === "string" ? candidate.message : error instanceof Error ? error.message : "Native media operation failed";
+  const recoverable = typeof candidate?.recoverable === "boolean" ? candidate.recoverable : true;
+  const details: Record<string, string | number | boolean> = {};
+  if (typeof candidate?.nativeCode === "number") details.nativeCode = candidate.nativeCode;
+  if (typeof candidate?.code === "number") details.bridgeCode = candidate.code;
+  return { domain: "AVIRAMediaCore", code, message, recoverable, ...(Object.keys(details).length ? { details } : {}) };
+}
+
+function isNativeMediaErrorEnvelope(error: unknown): error is NativeMediaErrorEnvelope {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as Record<string, unknown>;
+  return candidate.domain === "AVIRAMediaCore" && typeof candidate.code === "string" && typeof candidate.message === "string" && typeof candidate.recoverable === "boolean";
+}
+
 export function validateProxyRequest(request: ProxyRequest): ProxyRequest {
   if (!request.assetId.trim()) throw new Error("Invalid proxy request: assetId is required");
   if (!request.inputUri.trim()) throw new Error("Invalid proxy request: inputUri is required");

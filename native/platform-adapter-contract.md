@@ -110,6 +110,7 @@ The iOS adapter maps `domain` to `NSError.domain` and stores `code`, `recoverabl
 - The TypeScript timeline document remains authoritative.
 - Native methods consume immutable project snapshots.
 - Export requests are validated and shallow-frozen in TypeScript before operation IDs or native work are created; invalid dimensions, paths, durations, and source ranges fail locally.
+- The TypeScript adapter normalizes platform bridge rejection shapes into the `AVIRAMediaCore` error envelope; an aborted queue signal takes precedence over a late native failure so cancellation cannot surface as an export error.
 - Proxy requests are validated and frozen before crossing the native boundary; invalid paths or non-positive dimensions fail before platform work begins.
 - Native code must not mutate the durable project document.
 - Preview requests must be cancellable and bounded by a memory budget.

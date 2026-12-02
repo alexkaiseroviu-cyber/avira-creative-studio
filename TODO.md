@@ -1,12 +1,12 @@
 # A.V.I.R.A. Phase 1 Outcomes
 
 ## Stage 1 successor — premium dashboard and saved-project gallery
-- [ ] The existing Home route is refined—not replaced—into a mobile-first premium dashboard using Obsidian Black `#0A0A0B`, ivory/off-white text, Platinum Silver accents, and champagne gold only as gradient accents.
-- [ ] Home keeps the existing cinematic launch transition, exposes one focused create action, and provides direct entry points for photo editing, video editing, and wallpaper creation.
-- [ ] Home shows recent locally saved projects with title, type, duration, and last-saved state, and deep-links to the existing editor document.
-- [ ] Home communicates local/offline readiness without blocking creation on network services.
-- [ ] Projects is refined into a complete saved-project gallery using the existing local-first repository, with empty, loading, and populated states.
-- [ ] A private GitHub mirror contains the complete source while the Manus remote remains the canonical checkpoint remote.
+- [x] The existing Home route is refined—not replaced—into a mobile-first premium dashboard using Obsidian Black `#0A0A0B`, ivory/off-white text, Platinum Silver accents, and champagne gold only as gradient accents.
+- [x] Home keeps the existing cinematic launch transition, exposes one focused create action, and provides direct entry points for photo editing, video editing, and wallpaper creation.
+- [x] Home shows recent locally saved projects with title, type, duration, and last-saved state, and deep-links to the existing editor document.
+- [x] Home communicates local/offline readiness without blocking creation on network services.
+- [x] Projects is refined into a complete saved-project gallery using the existing local-first repository, with empty, loading, and populated states.
+- [x] A private GitHub mirror contains the complete source while the Manus remote remains the canonical checkpoint remote.
 - [ ] Supabase, Sentry, Vercel, Playwright, Cloudflare/R2, PostHog, and Stripe are integrated only through their available connectors and do not replace local-first editing; Stripe is reserved for premium subscriptions and no ads.
 
 ## Mobile shell and brand

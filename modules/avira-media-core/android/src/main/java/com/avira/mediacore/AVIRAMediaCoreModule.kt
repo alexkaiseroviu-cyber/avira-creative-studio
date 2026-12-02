@@ -146,14 +146,15 @@ class AVIRAMediaCoreModule : Module() {
 
     val handler = Handler(Looper.getMainLooper())
     val progressHolder = ProgressHolder()
+    lateinit var progressPoller: Runnable
     val context = appContext.reactContext
       ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
     val transformer = Transformer.Builder(context)
       .setAudioMimeType(MimeTypes.AUDIO_AAC)
       .setVideoMimeType(MimeTypes.VIDEO_H264)
       .addListener(object : Transformer.Listener {
-      override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
-          handler.removeCallbacksAndMessages(null)
+        override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
+          handler.removeCallbacks(progressPoller)
           activeTransformers.remove(operationId)
           if (cancelledOperations.remove(operationId)) {
             completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
@@ -169,7 +170,7 @@ class AVIRAMediaCoreModule : Module() {
           result: ExportResult,
           exception: ExportException,
         ) {
-          handler.removeCallbacksAndMessages(null)
+          handler.removeCallbacks(progressPoller)
           activeTransformers.remove(operationId)
           val cancelled = cancelledOperations.remove(operationId)
           completion(Result.failure(AVIRAMediaError(if (cancelled) "cancelled" else "proxy_failed", true, if (cancelled) "Native proxy preparation was cancelled." else exception.message ?: "Android proxy export failed.")))
@@ -177,15 +178,15 @@ class AVIRAMediaCoreModule : Module() {
       })
       .build()
 
-    fun pollProgress() {
-      val state = transformer.getProgress(progressHolder)
-      if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
-        val progress = progressHolder.progress / 100f
-        onProgress(progress)
-        sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
-      }
-      if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) {
-        handler.postDelayed(::pollProgress, 500L)
+    progressPoller = object : Runnable {
+      override fun run() {
+        val state = transformer.getProgress(progressHolder)
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+          val progress = progressHolder.progress / 100f
+          onProgress(progress)
+          sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+        }
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
 
@@ -196,7 +197,7 @@ class AVIRAMediaCoreModule : Module() {
       return
     }
     transformer.start(editedMediaItem, outputUri)
-    handler.post(::pollProgress)
+    handler.post(progressPoller)
   }
 
   private fun cancelProxy(operationId: String) {
@@ -229,9 +230,10 @@ class AVIRAMediaCoreModule : Module() {
     val videoEffects = if (maxHeight != null) listOf(Presentation.createForHeight(maxHeight)) else emptyList()
     val editedMediaItem = EditedMediaItem.Builder(mediaItem).setEffects(Effects(emptyList(), videoEffects)).build()
     val handler = Handler(Looper.getMainLooper()); val progressHolder = ProgressHolder()
+    lateinit var progressPoller: Runnable
     val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
       override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
-        handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId)
+        handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId)
         if (cancelledOperations.remove(operationId)) { promise.reject("cancelled", "Native production export was cancelled.", null); return }
         sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
@@ -240,14 +242,20 @@ class AVIRAMediaCoreModule : Module() {
         promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs))
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
-        handler.removeCallbacksAndMessages(null); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
+        handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
         promise.reject(if (cancelled) "cancelled" else "export_failed", if (cancelled) "Native production export was cancelled." else exception.message ?: "Android production export failed.", exception)
       }
     }).build()
-    fun pollProgress() { val state = transformer.getProgress(progressHolder); if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f))); if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(::pollProgress, 500L) }
+    progressPoller = object : Runnable {
+      override fun run() {
+        val state = transformer.getProgress(progressHolder)
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
+      }
+    }
     activeTransformers[operationId] = transformer
     if (cancelledOperations.remove(operationId)) { activeTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
-    transformer.start(editedMediaItem, outputPath); handler.post(::pollProgress)
+    transformer.start(editedMediaItem, outputPath); handler.post(progressPoller)
   }
 
   private fun cancelExport(operationId: String) { cancelledOperations.add(operationId); activeTransformers[operationId]?.cancel() }

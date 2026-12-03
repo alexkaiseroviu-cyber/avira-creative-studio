@@ -60,6 +60,8 @@
 ## Later phases
 
 - [x] Photo editor workspace and non-destructive photo adjustments.
+- [x] Stage 2 photo editor enhancement preserves the existing `/editor/photo` route and reducer contract while adding a canvas-first Obsidian workspace with safe-area handling, one-handed controls, visible export feedback, Adjust/Filters/Crop tool tabs, tonal controls, colour grading, four editable filter looks, reversible crop presets, rotation, zoom, and local/offline status.
+- [x] Stage 2 photo reducer coverage verifies bounded crop zoom, reversible rotation/framing state, filter selection, and combined reset behavior without changing the source adjustment contract.
 - [x] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
 - [ ] Native media import, camera, playback, proxy generation, and production export.
 - [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.

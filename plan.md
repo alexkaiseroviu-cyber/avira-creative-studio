@@ -107,3 +107,27 @@ Continue from the delivered A.V.I.R.A. foundation; do not initialize a new app o
 The requested external services are staged around the app rather than allowed to gate local creation: GitHub mirrors the complete source to a private repository while the Manus remote remains the checkpoint remote; Supabase will own authenticated cloud project metadata and private media storage after an approved project is selected; Sentry will receive native/runtime error monitoring; Vercel will be used for any web/API deployment and build logs; Playwright will validate the browser preview; Cloudflare R2, PostHog, and Stripe remain optional integrations until their connectors and required credentials are available. Stripe is reserved for premium subscriptions and never for advertising.
 
 Stage 1 acceptance: Home exposes a focused create action, recent saved projects, a local/offline workspace status, and clear routes into photo, video, and wallpaper creation; Projects exposes the complete locally saved gallery with duration and last-saved metadata; both screens preserve safe-area behavior, one-handed targets, reduced-motion compatibility, and deep links into the existing editors.
+
+## Stage 2 — photo editor interface enhancement
+
+### Preserve-mode decision record
+
+Mode: **Redesign · Preserve** — evolve the existing `/editor/photo` route without replacing its reducer-driven editing foundation.
+
+Preserve: the existing photo document identity, non-destructive adjustment model, route/deep-link contract, safe-area shell, branded A.V.I.R.A. mark, VECTRA TECHNOLOGIES imprint, and local-first editing promise.
+
+Improve: canvas-first hierarchy, portrait header behavior, export visibility, tool discoverability, tonal and colour-grade grouping, filter selection feedback, crop framing controls, and accessibility labels for one-handed actions.
+
+Remove: the previous pale editor surface and flat control hierarchy that made the creative canvas and tool context feel secondary.
+
+Protected contracts: `/editor/photo`, `PhotoAdjustmentKey`, `PhotoPreset`, adjustment bounds of `-100..100`, reducer revision increments, and existing export boundaries remain intact. Crop state is additive and reversible; it does not replace source media.
+
+Design Read + dials: mobile photo-editing workspace; quiet-luxury creative OS with kinetic lens details; preserve mode; visual variance 3/10; motion intensity 2/10; information density 7/10; asset dependence 2/10; brand fidelity 10/10. The 10 cm portrait viewing distance prioritizes a large preview, compact segmented tool rail, and progressive panels below the canvas.
+
+Highest-risk change: introducing crop state while preserving the existing photo reducer semantics. The implementation keeps crop as a separate additive object, bounds zoom, normalizes rotation, and resets crop/filter/adjustments together.
+
+Rollback / fallback: the Stage 2 checkpoint is isolated to `app/editor/photo.tsx`, `features/photo/model.ts`, `tests/photo.test.ts`, and project notes; reverting that checkpoint restores the Stage 1-compatible photo screen without changing the rest of the app.
+
+### Stage 2 acceptance
+
+The existing photo editor now provides a dark, portrait-first workspace with a visible preview, Adjust/Filters/Crop tabs, exposure/brightness/contrast/saturation/warmth controls, four non-destructive looks, reversible framing presets, rotation, bounded zoom, local export-ready feedback, safe-area behavior, and VECTRA brand continuity. The photo model remains offline-first and reducer-driven.

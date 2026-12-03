@@ -17,4 +17,26 @@ describe("A.V.I.R.A. photo adjustments", () => {
     expect(reset.adjustments).toEqual({ exposure: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0 });
     expect(reset.revision).toBe(2);
   });
+
+  it("keeps crop framing non-destructive and bounds zoom", () => {
+    const initial = createPhotoDocument();
+    const portrait = photoReducer(initial, { type: "CROP_PRESET_SET", preset: "portrait" });
+    const rotated = photoReducer(portrait, { type: "CROP_ROTATE", direction: "clockwise" });
+    const zoomed = photoReducer(rotated, { type: "CROP_ZOOM_SET", value: 9 });
+
+    expect(zoomed.crop).toEqual({ preset: "portrait", rotation: 90, zoom: 2.5 });
+    expect(zoomed.adjustments).toEqual(initial.adjustments);
+    expect(zoomed.revision).toBe(3);
+  });
+
+  it("resets crop, filter selection, and adjustments together", () => {
+    const initial = createPhotoDocument();
+    const changed = photoReducer(initial, { type: "PRESET_APPLIED", preset: "warm" });
+    const cropped = photoReducer(changed, { type: "CROP_PRESET_SET", preset: "square" });
+    const reset = photoReducer(cropped, { type: "RESET" });
+
+    expect(reset.activePreset).toBe("original");
+    expect(reset.crop).toEqual({ preset: "original", rotation: 0, zoom: 1 });
+    expect(reset.revision).toBe(3);
+  });
 });

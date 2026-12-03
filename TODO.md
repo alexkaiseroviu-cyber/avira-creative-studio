@@ -62,6 +62,8 @@
 - [x] Photo editor workspace and non-destructive photo adjustments.
 - [x] Stage 2 photo editor enhancement preserves the existing `/editor/photo` route and reducer contract while adding a canvas-first Obsidian workspace with safe-area handling, one-handed controls, visible export feedback, Adjust/Filters/Crop tool tabs, tonal controls, colour grading, four editable filter looks, reversible crop presets, rotation, zoom, and local/offline status.
 - [x] Stage 2 photo reducer coverage verifies bounded crop zoom, reversible rotation/framing state, filter selection, and combined reset behavior without changing the source adjustment contract.
+- [x] Stage 3 adds batch export and queue management to the existing video editor: queue Draft, Social 1080, and Master 4K delivery profiles together; process them sequentially through the existing media job queue; show per-export state and progress; support cancellation, retry of failed work, and clearing finished history; register completed outputs in the local media library; and keep the workflow usable offline.
+- [x] Stage 3 keeps native audio transport behind a platform boundary so the Expo web preview can render the video editor and queue controls without attempting to instantiate the native audio player on web.
 - [x] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
 - [ ] Native media import, camera, playback, proxy generation, and production export.
 - [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.

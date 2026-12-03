@@ -131,3 +131,15 @@ Rollback / fallback: the Stage 2 checkpoint is isolated to `app/editor/photo.tsx
 ### Stage 2 acceptance
 
 The existing photo editor now provides a dark, portrait-first workspace with a visible preview, Adjust/Filters/Crop tabs, exposure/brightness/contrast/saturation/warmth controls, four non-destructive looks, reversible framing presets, rotation, bounded zoom, local export-ready feedback, safe-area behavior, and VECTRA brand continuity. The photo model remains offline-first and reducer-driven.
+
+## Stage 3 — batch export and queue management
+
+Stage 3 extends the existing video export path rather than creating a second media pipeline. The current `buildExportRequest`, native-engine capability check, `MediaJobQueue`, and completed-output registration remain the source of truth.
+
+The new `features/media/batch-export.ts` reducer owns a lightweight immutable queue view: each item records its project, delivery preset, explicit settings snapshot, linked media-job ID, state, progress, output URI, error code, and creation time. The video editor queues Draft, Social 1080, and Master 4K as one sequential batch, links each row to the underlying media job, updates progress from queue snapshots, registers completed outputs in the local media library, and exposes cancel, retry, and clear-finished actions. A failed item can be retried without rebuilding the rest of the batch.
+
+The queue is intentionally local-first and offline-capable. Native production export is used when the existing capability contract allows it; otherwise the existing deterministic local fallback continues to report progress. Native audio playback remains behind a `Platform.OS !== "web"` boundary so the web preview can validate the editor and queue surface without instantiating Expo's native audio player.
+
+### Stage 3 acceptance
+
+The video editor exposes delivery profiles, a Queue all profiles action, a queue drawer with per-item progress and state, cancellation for queued/running work, retry for failed work, finished-history cleanup, and local asset registration for completed outputs. The batch reducer has focused tests for enqueueing, job linking/progress, summary counts, retry reset, and history cleanup.

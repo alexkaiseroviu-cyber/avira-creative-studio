@@ -1,12 +1,14 @@
 package com.avira.mediacore
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -128,8 +130,8 @@ class AVIRAMediaCoreModule : Module() {
       completion(Result.failure(AVIRAMediaError("proxy_failed", true, "Proxy request is missing inputUri, outputUri, or kind.")))
       return
     }
-    if (kind != "video" && kind != "audio") {
-      completion(Result.failure(AVIRAMediaError("unavailable", true, "Android Media3 proxy support currently handles video and audio.")))
+    if (kind != "video" && kind != "audio" && kind != "photo") {
+      completion(Result.failure(AVIRAMediaError("unavailable", true, "Unsupported Android proxy media kind: $kind.")))
       return
     }
 
@@ -142,6 +144,19 @@ class AVIRAMediaCoreModule : Module() {
       return
     }
     File(outputPath).delete()
+    if (kind == "photo") {
+      preparePhotoProxy(
+        context = context,
+        inputUri = inputUri,
+        outputPath = outputPath,
+        maxWidth = (request["maxWidth"] as? Number)?.toInt() ?: 2048,
+        maxHeight = (request["maxHeight"] as? Number)?.toInt() ?: 2048,
+        operationId = operationId,
+        onProgress = onProgress,
+        completion = completion,
+      )
+      return
+    }
     val mediaItem = MediaItem.fromUri(inputUri)
     val videoEffects = if (kind == "video" && maxHeight != null && maxHeight > 0) {
       listOf(Presentation.createForHeight(maxHeight))
@@ -204,6 +219,77 @@ class AVIRAMediaCoreModule : Module() {
     }
     transformer.start(editedMediaItem, outputPath)
     handler.post(progressPoller)
+  }
+
+
+  private fun preparePhotoProxy(
+    context: android.content.Context,
+    inputUri: String,
+    outputPath: String,
+    maxWidth: Int,
+    maxHeight: Int,
+    operationId: String,
+    onProgress: (Float) -> Unit,
+    completion: (Result<Map<String, Any?>>) -> Unit,
+  ) {
+    Thread {
+      var decoded: Bitmap? = null
+      var resized: Bitmap? = null
+      try {
+        onProgress(0.1f)
+        val uri = Uri.parse(inputUri)
+        fun openSource() = when (uri.scheme) {
+          "content" -> context.contentResolver.openInputStream(uri)
+          "file" -> uri.path?.let { FileInputStream(File(it)) }
+          null -> FileInputStream(File(inputUri))
+          else -> context.contentResolver.openInputStream(uri)
+        } ?: throw AVIRAMediaError("proxy_failed", true, "Android could not open the source photo.")
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openSource().use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+          throw AVIRAMediaError("proxy_failed", true, "Android could not read the source photo dimensions.")
+        }
+
+        val safeMaxWidth = maxWidth.coerceAtLeast(1)
+        val safeMaxHeight = maxHeight.coerceAtLeast(1)
+        val options = BitmapFactory.Options()
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= safeMaxWidth &&
+          bounds.outHeight / (sampleSize * 2) >= safeMaxHeight) {
+          sampleSize *= 2
+        }
+        options.inSampleSize = sampleSize
+        decoded = openSource().use { BitmapFactory.decodeStream(it, null, options) }
+          ?: throw AVIRAMediaError("proxy_failed", true, "Android could not decode the source photo.")
+
+        if (cancelledOperations.remove(operationId)) {
+          throw AVIRAMediaError("cancelled", true, "Native photo proxy preparation was cancelled.")
+        }
+
+        val scale = minOf(1f, minOf(safeMaxWidth.toFloat() / decoded!!.width, safeMaxHeight.toFloat() / decoded!!.height))
+        val targetWidth = (decoded!!.width * scale).roundToInt().coerceAtLeast(1)
+        val targetHeight = (decoded!!.height * scale).roundToInt().coerceAtLeast(1)
+        resized = if (targetWidth == decoded!!.width && targetHeight == decoded!!.height) decoded
+          else Bitmap.createScaledBitmap(decoded!!, targetWidth, targetHeight, true)
+
+        File(outputPath).parentFile?.mkdirs()
+        FileOutputStream(outputPath).use { stream ->
+          if (!resized!!.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
+            throw AVIRAMediaError("proxy_failed", true, "Android could not encode the photo proxy.")
+          }
+        }
+        onProgress(1f)
+        sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
+      } catch (error: Throwable) {
+        val aviraError = error as? AVIRAMediaError
+        completion(Result.failure(aviraError ?: AVIRAMediaError("proxy_failed", true, error.message ?: "Android photo proxy generation failed.")))
+      } finally {
+        if (resized != null && resized !== decoded) resized?.recycle()
+        decoded?.recycle()
+      }
+    }.start()
   }
 
   private fun cancelProxy(operationId: String) {

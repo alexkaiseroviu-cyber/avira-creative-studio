@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useAudioPlayer } from "expo-audio";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
@@ -48,15 +48,12 @@ export default function VideoEditorScreen() {
   const selectedClipId = state.document.selection.clipIds[0];
   const selected = useMemo(() => state.document.tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId), [selectedClipId, state.document.tracks]);
 
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => {
-      const next = state.document.playheadUs + 33_333;
-      if (next >= state.document.durationUs) setPlaying(false);
-      dispatch({ type: "PLAYHEAD_SET", timeUs: clampTime(next, state.document.durationUs) });
-    }, 33);
-    return () => clearInterval(timer);
-  }, [playing, state.document.durationUs, state.document.playheadUs]);
+  const updatePlayheadFromPlayback = useCallback((timeUs: number) => {
+    const boundedTimeUs = clampTime(timeUs, state.document.durationUs);
+    dispatch({ type: "PLAYHEAD_SET", timeUs: boundedTimeUs });
+    if (boundedTimeUs >= state.document.durationUs) setPlaying(false);
+  }, [state.document.durationUs]);
+  const stopPlayback = useCallback(() => setPlaying(false), []);
 
   const selectAt = (timeUs: number) => dispatch({ type: "PLAYHEAD_SET", timeUs });
   const videoTrack = state.document.tracks.find((track) => track.kind === "video");
@@ -213,7 +210,7 @@ export default function VideoEditorScreen() {
       <View style={styles.exportSettings}><Text style={styles.exportSettingsLabel}>DELIVERY PROFILE</Text><View style={styles.exportPresetRow}>{(["draft", "social1080", "master4k"] as ExportPreset[]).map((preset) => <Pressable key={preset} onPress={() => dispatchExport({ type: "PRESET_SET", preset })} style={[styles.exportPreset, exportSettings.preset === preset && styles.exportPresetActive]}><Text style={[styles.exportPresetText, exportSettings.preset === preset && styles.exportPresetTextActive]}>{preset === "social1080" ? "Social 1080" : preset === "master4k" ? "Master 4K" : "Draft"}</Text></Pressable>)}</View><Text style={styles.exportSettingsMeta}>{getExportLabel(exportSettings)} · {exportSettings.quality} quality · {exportSettings.includeAudio ? "audio on" : "audio off"}</Text><View style={styles.batchActions}><Pressable accessibilityRole="button" accessibilityLabel="Queue all export profiles" onPress={enqueueBatch} style={styles.batchButton}><Ionicons name="layers-outline" size={16} color={AVIRA_COLORS.surface} /><Text style={styles.batchButtonText}>Queue all profiles</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open export queue" onPress={() => setBatchOpen((value) => !value)} style={styles.queueButton}><Ionicons name="list-outline" size={16} color={AVIRA_COLORS.obsidian} /><Text style={styles.queueButtonText}>Queue {batchQueue.items.length ? `· ${batchQueue.items.length}` : ""}</Text></Pressable></View></View>
       {batchOpen ? <View style={styles.batchPanel}><View style={styles.batchPanelHeader}><View><Text style={styles.exportSettingsLabel}>BATCH QUEUE</Text><Text style={styles.batchPanelTitle}>{getBatchSummary(batchQueue).active ? "Processing exports" : "Export history"}</Text></View><Pressable onPress={() => dispatchBatch({ type: "CLEAR_FINISHED" })}><Text style={styles.clearQueue}>Clear finished</Text></Pressable></View>{batchQueue.items.length ? batchQueue.items.map((item) => <View key={item.id} style={styles.batchRow}><View style={styles.batchRowCopy}><Text style={styles.batchRowTitle}>{item.preset === "social1080" ? "Social 1080" : item.preset === "master4k" ? "Master 4K" : "Draft"}</Text><Text style={styles.batchRowMeta}>{item.settings.format.toUpperCase()} · {item.state.toUpperCase()} · {Math.round(item.progress * 100)}%</Text><View style={styles.batchProgress}><View style={[styles.batchProgressFill, { width: `${Math.round(item.progress * 100)}%` }]} /></View>{item.error ? <Text style={styles.batchError}>{item.errorCode ?? "export_failed"} · {item.error}</Text> : null}</View>{item.state === "queued" || item.state === "running" ? <Pressable accessibilityLabel={`Cancel ${item.preset} export`} onPress={() => cancelBatchItem(item)} style={styles.batchIconButton}><Ionicons name="close" size={16} color={AVIRA_COLORS.obsidian} /></Pressable> : item.state === "failed" ? <Pressable accessibilityLabel={`Retry ${item.preset} export`} onPress={() => retryBatchItem(item)} style={styles.retryButton}><Ionicons name="refresh-outline" size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.retryText}>Retry</Text></Pressable> : <Ionicons name={item.state === "completed" ? "checkmark-circle-outline" : "remove-circle-outline"} size={21} color={item.state === "completed" ? AVIRA_COLORS.success : AVIRA_COLORS.muted} />}</View>) : <Text style={styles.emptyQueue}>Queue multiple delivery profiles from this project. Work continues sequentially and remains local-first.</Text>}</View> : null}
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={styles.preview}><PreviewSurface clip={selectedVideo} frameUri={previewFrameUri} playing={playing} sourceTimeUs={activeVideoSourceTimeUs} />{Platform.OS !== "web" ? <AudioTransport uri={state.document.tracks.find((track) => track.kind === "audio")?.clips.find((clip) => clip.sourceKind === "audio")?.sourceUri} playing={playing} /> : null}<View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exportSnapshot?.state === "failed" ? `${exportSnapshot.errorCode ?? "unknown"} · ${exportSnapshot.error ?? "Export failed"}` : exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
+      <View style={styles.preview}><PreviewSurface clip={selectedVideo} frameUri={previewFrameUri} playing={playing} sourceTimeUs={activeVideoSourceTimeUs} onPlaybackTime={updatePlayheadFromPlayback} onPlaybackStop={stopPlayback} />{Platform.OS !== "web" ? <AudioTransport uri={state.document.tracks.find((track) => track.kind === "audio")?.clips.find((clip) => clip.sourceKind === "audio")?.sourceUri} playing={playing} /> : null}<View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exportSnapshot?.state === "failed" ? `${exportSnapshot.errorCode ?? "unknown"} · ${exportSnapshot.error ?? "Export failed"}` : exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
       <View style={styles.transport}><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: 0 })}><Ionicons name="play-skip-back" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Pressable style={styles.playButton} onPress={() => setPlaying((value) => !value)}><Ionicons name={playing ? "pause" : "play"} size={20} color={AVIRA_COLORS.surface} /></Pressable><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: state.document.playheadUs + 1_000_000 })}><Ionicons name="play-skip-forward" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Text style={styles.transportHint}>{playing ? "Playing timeline" : "Press play to preview"}</Text></View>
       <View style={styles.timelineHeader}><Text style={styles.sectionTitle}>Timeline</Text><Text style={styles.revision}>Revision {state.document.revision}</Text></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playheadPosition, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]}><AviraTimelinePlayhead height={120} /></View></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text></View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
@@ -222,9 +219,9 @@ export default function VideoEditorScreen() {
     </ScrollView>
   </ScreenContainer>;
 }
-function PreviewSurface({ clip, frameUri, playing, sourceTimeUs }: { clip?: { id?: string; sourceUri?: string; sourceKind?: "photo" | "video" | "audio"; kind: string; name: string; sourceStartUs?: number }; frameUri: string | null; playing: boolean; sourceTimeUs: number }) {
+function PreviewSurface({ clip, frameUri, playing, sourceTimeUs, onPlaybackTime, onPlaybackStop }: { clip?: { id?: string; sourceUri?: string; sourceKind?: "photo" | "video" | "audio"; kind: string; name: string; startUs: number; durationUs: number; sourceStartUs?: number }; frameUri: string | null; playing: boolean; sourceTimeUs: number; onPlaybackTime: (timeUs: number) => void; onPlaybackStop: () => void }) {
   if (frameUri && !playing) return <Image source={{ uri: frameUri }} contentFit="contain" style={styles.mediaPreview} />;
-  if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo clipId={clip.id} uri={clip.sourceUri} playing={playing} sourceTimeUs={sourceTimeUs} />;
+  if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo clipId={clip.id} uri={clip.sourceUri} playing={playing} sourceTimeUs={sourceTimeUs} clipStartUs={clip.startUs} clipDurationUs={clip.durationUs} sourceStartUs={clip.sourceStartUs ?? 0} onPlaybackTime={onPlaybackTime} onPlaybackStop={onPlaybackStop} />;
   if (clip?.sourceUri) return <Image source={{ uri: clip.sourceUri }} contentFit="contain" style={styles.mediaPreview} />;
   return <View style={styles.previewGlow}><AviraMicroMark size={54} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={styles.previewCaption}>CREATE BEYOND THE FRAME</Text></View>;
 }
@@ -236,18 +233,45 @@ function AudioTransport({ uri, playing }: { uri?: string; playing: boolean }) {
   }, [player, playing, uri]);
   return null;
 }
-function PlayableVideo({ clipId, uri, playing, sourceTimeUs }: { clipId?: string; uri: string; playing: boolean; sourceTimeUs: number }) {
-  const player = useVideoPlayer(uri, (instance) => { instance.loop = true; });
+function PlayableVideo({ clipId, uri, playing, sourceTimeUs, clipStartUs, clipDurationUs, sourceStartUs, onPlaybackTime, onPlaybackStop }: { clipId?: string; uri: string; playing: boolean; sourceTimeUs: number; clipStartUs: number; clipDurationUs: number; sourceStartUs: number; onPlaybackTime: (timeUs: number) => void; onPlaybackStop: () => void }) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = false;
+    instance.timeUpdateEventInterval = 0.1;
+  });
   const lastClipId = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     if (playing) player.play(); else player.pause();
   }, [player, playing]);
+
+  useEffect(() => {
+    const subscription = player.addListener("timeUpdate", ({ currentTime }) => {
+      const sourceTimeUs = Math.round(currentTime * 1_000_000);
+      const elapsedInClipUs = Math.max(0, sourceTimeUs - sourceStartUs);
+      const clipEndUs = clipStartUs + clipDurationUs;
+      const timelineTimeUs = clipStartUs + elapsedInClipUs;
+      if (timelineTimeUs >= clipEndUs) {
+        onPlaybackTime(clipEndUs);
+        player.pause();
+        onPlaybackStop();
+        return;
+      }
+      onPlaybackTime(timelineTimeUs);
+    });
+    const endSubscription = player.addListener("playToEnd", onPlaybackStop);
+    return () => {
+      subscription.remove();
+      endSubscription.remove();
+    };
+  }, [clipDurationUs, clipStartUs, onPlaybackStop, onPlaybackTime, player, sourceStartUs]);
+
   useEffect(() => {
     if (lastClipId.current === clipId && playing) return;
     const deltaSeconds = sourceTimeUs / 1_000_000 - player.currentTime;
     if (Math.abs(deltaSeconds) > 0.05) player.seekBy(deltaSeconds);
     lastClipId.current = clipId;
   }, [clipId, player, playing, sourceTimeUs]);
+
   return <VideoView player={player} contentFit="contain" nativeControls={false} style={styles.mediaPreview} />;
 }
 function Tool({ label, icon, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) { const feedback = useAviraFeedback(); return <Pressable style={styles.tool} onPress={() => { feedback.trigger("commit"); onPress(); }}><Ionicons name={icon} size={20} color={AVIRA_COLORS.obsidian} /><Text style={styles.toolLabel}>{label}</Text></Pressable>; }

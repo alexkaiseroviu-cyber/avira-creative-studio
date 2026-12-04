@@ -15,4 +15,5 @@ dependencies {
   // Pinned for the Expo SDK 58-era Android toolchain. Keep all Media3 modules aligned.
   implementation 'androidx.media3:media3-transformer:1.5.1'
   implementation 'androidx.media3:media3-common:1.5.1'
+  implementation 'androidx.media3:media3-effect:1.5.1'
 }

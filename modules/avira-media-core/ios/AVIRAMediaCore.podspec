@@ -6,7 +6,10 @@ Pod::Spec.new do |s|
   s.version        = package['version']
   s.summary        = 'A.V.I.R.A. native media core'
   s.description    = 'Native proxy preparation boundary for the A.V.I.R.A. creative studio.'
+  s.authors        = 'VECTRA TECHNOLOGIES'
+  s.homepage       = 'https://github.com/alexkaiseroviu-cyber/avira-creative-studio'
   s.license        = { :type => 'MIT' }
+  s.source         = { :git => 'https://github.com/alexkaiseroviu-cyber/avira-creative-studio.git', :branch => 'main' }
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
   s.static_framework = true

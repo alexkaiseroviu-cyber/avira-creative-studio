@@ -239,8 +239,6 @@ function PlayableVideo({ clipId, uri, playing, sourceTimeUs, clipStartUs, clipDu
     instance.timeUpdateEventInterval = 0.1;
   });
   const lastClipId = useRef<string | undefined>(undefined);
-  const playbackCallbacks = useRef({ onPlaybackTime, onPlaybackStop, clipStartUs, clipDurationUs, sourceStartUs });
-  playbackCallbacks.current = { onPlaybackTime, onPlaybackStop, clipStartUs, clipDurationUs, sourceStartUs };
 
   useEffect(() => {
     if (playing) player.play(); else player.pause();
@@ -248,29 +246,29 @@ function PlayableVideo({ clipId, uri, playing, sourceTimeUs, clipStartUs, clipDu
 
   useEffect(() => {
     const subscription = player.addListener("timeUpdate", ({ currentTime }) => {
-      const callbacks = playbackCallbacks.current;
       const sourceTimeUs = Math.round(currentTime * 1_000_000);
-      const elapsedInClipUs = Math.max(0, sourceTimeUs - callbacks.sourceStartUs);
-      const clipEndUs = callbacks.clipStartUs + callbacks.clipDurationUs;
-      const timelineTimeUs = callbacks.clipStartUs + elapsedInClipUs;
+      const elapsedInClipUs = Math.max(0, sourceTimeUs - sourceStartUs);
+      const clipEndUs = clipStartUs + clipDurationUs;
+      const timelineTimeUs = clipStartUs + elapsedInClipUs;
       if (timelineTimeUs >= clipEndUs) {
-        callbacks.onPlaybackTime(clipEndUs);
+        onPlaybackTime(clipEndUs);
         player.pause();
-        callbacks.onPlaybackStop();
+        onPlaybackStop();
         return;
       }
-      callbacks.onPlaybackTime(timelineTimeUs);
+      onPlaybackTime(timelineTimeUs);
     });
-    const endSubscription = player.addListener("playToEnd", () => playbackCallbacks.current.onPlaybackStop());
+    const endSubscription = player.addListener("playToEnd", onPlaybackStop);
     return () => {
       subscription.remove();
       endSubscription.remove();
     };
-  }, [player]);
+  }, [clipDurationUs, clipStartUs, onPlaybackStop, onPlaybackTime, player, sourceStartUs]);
 
   useEffect(() => {
     if (lastClipId.current === clipId && playing) return;
-    player.currentTime = sourceTimeUs / 1_000_000;
+    const deltaSeconds = sourceTimeUs / 1_000_000 - player.currentTime;
+    if (Math.abs(deltaSeconds) > 0.05) player.seekBy(deltaSeconds);
     lastClipId.current = clipId;
   }, [clipId, player, playing, sourceTimeUs]);
 

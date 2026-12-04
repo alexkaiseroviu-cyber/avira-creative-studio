@@ -16,7 +16,7 @@ import { getMediaEngine } from "@/features/media/engine";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { batchExportReducer, createBatchExportId, getBatchSummary, type BatchExportItem, type BatchExportQueue } from "@/features/media/batch-export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
-import { canUseNativeSingleVideoExport } from "@/features/media/native-engine";
+import { getNativeExportBlockReason } from "@/features/media/native-engine";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const TRACK_WIDTH = 720;
@@ -142,18 +142,12 @@ export default function VideoEditorScreen() {
     const job = mediaJobs.enqueue("export", async (signal, report) => {
       const outputUri = `local://avira/export/${state.document.id}.${exportSettings.format}`;
       const exportRequest = buildExportRequest(state.document, exportSettings, outputUri);
-      if (mediaEngine.capabilities.productionExport && canUseNativeSingleVideoExport(exportRequest)) {
-        report(0.1);
-        const result = await mediaEngine.exportProject(exportRequest, { signal, onProgress: report });
-        report(1);
-        return { ...result, settings: exportSettings };
-      }
-      for (let step = 1; step <= 8; step += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 90));
-        if (signal.aborted) throw new Error("Export cancelled");
-        report(step / 8);
-      }
-      return { outputUri, durationUs: state.document.durationUs, settings: exportSettings };
+      const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, exportRequest, Platform.OS as "ios" | "android" | "web");
+      if (blockReason) throw new Error(blockReason);
+      report(0.1);
+      const result = await mediaEngine.exportProject(exportRequest, { signal, onProgress: report });
+      report(1);
+      return { ...result, settings: exportSettings };
     });
     job.promise.then((result) => {
       if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · Export`));
@@ -172,13 +166,9 @@ export default function VideoEditorScreen() {
       const job = mediaJobs.enqueue("export", async (signal, report) => {
         const outputUri = `local://avira/batch/${state.document.id}-${preset}.${settings.format}`;
         const request = buildExportRequest(state.document, settings, outputUri);
-        if (mediaEngine.capabilities.productionExport && canUseNativeSingleVideoExport(request)) return mediaEngine.exportProject(request, { signal, onProgress: report });
-        for (let step = 1; step <= 8; step += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 90));
-          if (signal.aborted) throw new Error("Export cancelled");
-          report(step / 8);
-        }
-        return { outputUri, durationUs: state.document.durationUs };
+        const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
+        if (blockReason) throw new Error(blockReason);
+        return mediaEngine.exportProject(request, { signal, onProgress: report });
       });
       batchJobMap.current.set(itemId, job.id);
       dispatchBatch({ type: "JOB_LINKED", itemId, jobId: job.id });
@@ -201,9 +191,9 @@ export default function VideoEditorScreen() {
     const job = mediaJobs.enqueue("export", async (signal, report) => {
       const outputUri = `local://avira/batch/${state.document.id}-${item.preset}-retry.${settings.format}`;
       const request = buildExportRequest(state.document, settings, outputUri);
-      if (mediaEngine.capabilities.productionExport && canUseNativeSingleVideoExport(request)) return mediaEngine.exportProject(request, { signal, onProgress: report });
-      for (let step = 1; step <= 8; step += 1) { await new Promise((resolve) => setTimeout(resolve, 90)); if (signal.aborted) throw new Error("Export cancelled"); report(step / 8); }
-      return { outputUri, durationUs: state.document.durationUs };
+      const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
+      if (blockReason) throw new Error(blockReason);
+      return mediaEngine.exportProject(request, { signal, onProgress: report });
     });
     batchJobMap.current.set(item.id, job.id);
     dispatchBatch({ type: "JOB_LINKED", itemId: item.id, jobId: job.id });

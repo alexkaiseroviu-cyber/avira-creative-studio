@@ -74,8 +74,10 @@ public final class AVIRAMediaCoreModule: Module {
       return
     }
     let sourceURL = mediaURL(sourceUri)
+    // Identify still images from their ImageIO container without decoding the
+    // full-resolution bitmap just to decide which preview path to use.
     if let imageSource = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
-       CGImageSourceCreateImageAtIndex(imageSource, 0, nil) != nil {
+       CGImageSourceGetCount(imageSource) > 0 {
       completion(.success(["frameUri": sourceURL.absoluteString, "timeUs": timeUs]))
       return
     }
@@ -233,16 +235,28 @@ public final class AVIRAMediaCoreModule: Module {
   #if canImport(ImageIO) && canImport(CoreGraphics)
   private func preparePhotoProxy(request: [String: Any], inputURL: URL, outputURL: URL, completion: @escaping (Result<[String: Any], Error>) -> Void) {
     guard let source = CGImageSourceCreateWithURL(inputURL as CFURL, nil),
-          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+          CGImageSourceGetCount(source) > 0 else {
+      completion(.failure(structuredError(code: "proxy_failed", nativeCode: 108, message: "iOS could not decode the source photo.")))
+      return
+    }
+
+    let maxWidth = max(1, Int(request["maxWidth"] as? Double ?? 2048))
+    let maxHeight = max(1, Int(request["maxHeight"] as? Double ?? 2048))
+    // ImageIO downsamples during decode and applies EXIF orientation, avoiding
+    // a full-resolution bitmap allocation for large camera originals.
+    let thumbnailOptions: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceThumbnailMaxPixelSize: max(maxWidth, maxHeight),
+      kCGImageSourceCreateThumbnailWithTransform: true,
+    ]
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) else {
       completion(.failure(structuredError(code: "proxy_failed", nativeCode: 108, message: "iOS could not decode the source photo.")))
       return
     }
 
     let sourceWidth = CGFloat(image.width)
     let sourceHeight = CGFloat(image.height)
-    let maxWidth = CGFloat(request["maxWidth"] as? Double ?? Double(image.width))
-    let maxHeight = CGFloat(request["maxHeight"] as? Double ?? Double(image.height))
-    let scale = min(1.0, min(maxWidth / sourceWidth, maxHeight / sourceHeight))
+    let scale = min(1.0, min(CGFloat(maxWidth) / sourceWidth, CGFloat(maxHeight) / sourceHeight))
     let width = max(1, Int((sourceWidth * scale).rounded()))
     let height = max(1, Int((sourceHeight * scale).rounded()))
     guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),

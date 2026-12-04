@@ -165,8 +165,10 @@ public final class AVIRAMediaCoreModule: Module {
         self.sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
         completion(.success(["proxyUri": outputURL.absoluteString]))
       case .cancelled:
+        try? FileManager.default.removeItem(at: outputURL)
         completion(.failure(self.structuredError(code: "cancelled", nativeCode: 105, message: "Native proxy preparation was cancelled.")))
       default:
+        try? FileManager.default.removeItem(at: outputURL)
         let detail = exporter.error?.localizedDescription ?? "iOS proxy export failed."
         completion(.failure(self.structuredError(code: "proxy_failed", nativeCode: 106, message: detail)))
       }
@@ -211,8 +213,12 @@ public final class AVIRAMediaCoreModule: Module {
       switch exporter.status {
       case .completed:
         self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0]); completion(.success(["outputUri": outputURL.absoluteString, "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000)]))
-      case .cancelled: completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
-      default: completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
+      case .cancelled:
+        try? FileManager.default.removeItem(at: outputURL)
+        completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
+      default:
+        try? FileManager.default.removeItem(at: outputURL)
+        completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
       }
     }
     #else

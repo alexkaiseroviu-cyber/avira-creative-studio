@@ -108,7 +108,9 @@ export default function VideoEditorScreen() {
         const frame = await mediaEngine.renderPreview({
           projectId: state.document.id,
           sourceUri: selectedVideo.sourceUri,
-          timeUs: state.document.playheadUs,
+          // Preview decoders operate in source-media time, not timeline time.
+          // Account for the clip's in-point and timeline offset when scrubbing.
+          timeUs: activeVideoSourceTimeUs,
           width: 720,
           height: 1280,
           quality: "preview",
@@ -129,7 +131,7 @@ export default function VideoEditorScreen() {
       active = false;
       job.cancel();
     };
-  }, [mediaEngine, mediaJobs, playing, restored, selectedVideo?.sourceKind, selectedVideo?.sourceUri, state.document.id, state.document.playheadUs]);
+  }, [mediaEngine, mediaJobs, playing, restored, selectedVideo?.sourceKind, selectedVideo?.sourceUri, state.document.id, state.document.playheadUs, activeVideoSourceTimeUs]);
 
   const startExport = () => {
     if (exporting) {

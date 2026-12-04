@@ -48,9 +48,22 @@ jobs:
         run: pnpm exec expo prebuild --clean --platform android --no-install
 
       - name: Compile Android debug app
+        shell: bash
         run: |
           chmod +x android/gradlew
-          android/gradlew -p android assembleDebug
+          for attempt in 1 2 3; do
+            echo "Android Gradle build attempt ${attempt}/3"
+            if android/gradlew -p android assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 15))
+              echo "Gradle build failed; retrying in ${delay}s to tolerate transient repository/network resolution failures."
+              sleep "$delay"
+            fi
+          done
+          echo "Android Gradle build failed after 3 attempts."
+          exit 1
 
   ios:
     name: iOS simulator native compile

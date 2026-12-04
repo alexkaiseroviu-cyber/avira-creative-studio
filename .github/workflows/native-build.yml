@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: avira-native-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android:
@@ -54,7 +54,7 @@ jobs:
 
   ios:
     name: iOS simulator native compile
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 50
     steps:
       - name: Check out source

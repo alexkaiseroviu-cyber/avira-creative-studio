@@ -255,7 +255,10 @@ class AVIRAMediaCoreModule : Module() {
         val safeMaxHeight = maxHeight.coerceAtLeast(1)
         val options = BitmapFactory.Options()
         var sampleSize = 1
-        while (bounds.outWidth / (sampleSize * 2) >= safeMaxWidth &&
+        // Downsample while either dimension would still exceed its target.
+        // Requiring both dimensions to exceed the target misses portrait and
+        // landscape images whose shorter edge is already within the limit.
+        while (bounds.outWidth / (sampleSize * 2) >= safeMaxWidth ||
           bounds.outHeight / (sampleSize * 2) >= safeMaxHeight) {
           sampleSize *= 2
         }

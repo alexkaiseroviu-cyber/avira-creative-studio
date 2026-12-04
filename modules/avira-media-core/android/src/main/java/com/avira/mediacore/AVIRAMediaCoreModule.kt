@@ -236,6 +236,12 @@ class AVIRAMediaCoreModule : Module() {
       var decoded: Bitmap? = null
       var resized: Bitmap? = null
       try {
+        fun checkCancelled() {
+          if (cancelledOperations.remove(operationId)) {
+            throw AVIRAMediaError("cancelled", true, "Native photo proxy preparation was cancelled.")
+          }
+        }
+        checkCancelled()
         onProgress(0.1f)
         val uri = Uri.parse(inputUri)
         fun openSource() = when (uri.scheme) {
@@ -266,9 +272,7 @@ class AVIRAMediaCoreModule : Module() {
         decoded = openSource().use { BitmapFactory.decodeStream(it, null, options) }
           ?: throw AVIRAMediaError("proxy_failed", true, "Android could not decode the source photo.")
 
-        if (cancelledOperations.remove(operationId)) {
-          throw AVIRAMediaError("cancelled", true, "Native photo proxy preparation was cancelled.")
-        }
+        checkCancelled()
 
         val scale = minOf(1f, minOf(safeMaxWidth.toFloat() / decoded!!.width, safeMaxHeight.toFloat() / decoded!!.height))
         val targetWidth = (decoded!!.width * scale).roundToInt().coerceAtLeast(1)
@@ -276,16 +280,19 @@ class AVIRAMediaCoreModule : Module() {
         resized = if (targetWidth == decoded!!.width && targetHeight == decoded!!.height) decoded
           else Bitmap.createScaledBitmap(decoded!!, targetWidth, targetHeight, true)
 
+        checkCancelled()
         File(outputPath).parentFile?.mkdirs()
         FileOutputStream(outputPath).use { stream ->
           if (!resized!!.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
             throw AVIRAMediaError("proxy_failed", true, "Android could not encode the photo proxy.")
           }
         }
+        checkCancelled()
         onProgress(1f)
         sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
         completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
       } catch (error: Throwable) {
+        File(outputPath).delete()
         val aviraError = error as? AVIRAMediaError
         completion(Result.failure(aviraError ?: AVIRAMediaError("proxy_failed", true, error.message ?: "Android photo proxy generation failed.")))
       } finally {

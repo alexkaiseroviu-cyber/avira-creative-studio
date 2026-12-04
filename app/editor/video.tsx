@@ -117,7 +117,7 @@ export default function VideoEditorScreen() {
         return frame;
       }
       report(1);
-      return { frameUri: `local://avira/preview/${state.document.playheadUs}`, timeUs: state.document.playheadUs };
+      return { frameUri: null, timeUs: state.document.playheadUs };
     });
     job.promise.then((frame) => {
       if (active) {

@@ -125,8 +125,16 @@ public final class AVIRAMediaCoreModule: Module {
     try? FileManager.default.removeItem(at: outputURL)
 
     if kind == "photo" {
-      preparePhotoProxy(request: request, inputURL: inputURL, outputURL: outputURL, completion: completion)
-      sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
+      preparePhotoProxy(request: request, inputURL: inputURL, outputURL: outputURL) { result in
+        switch result {
+        case .success:
+          self.sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
+          completion(result)
+        case .failure:
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(result)
+        }
+      }
       return
     }
 

@@ -120,11 +120,11 @@ export function getNativeExportBlockReason(
 ): string | null {
   if (platform === "web") return "Production export requires the native iOS or Android AVIRA media module.";
   if (!capabilities.productionExport) return "Native production export is unavailable in this build. Install a development build that includes AVIRAMediaCore.";
-  if (!canUseNativeSingleVideoExport(request)) {
-    return "This timeline is not yet supported by the native exporter. Current support requires one source-backed video clip with audio enabled and no additional layers.";
-  }
   if (platform === "android" && request.format === "mov") {
     return "MOV export is not supported by the current Android encoder. Choose an MP4 delivery profile.";
+  }
+  if (!canUseNativeSingleVideoExport(request)) {
+    return "This timeline is not yet supported by the native exporter. Current support requires one source-backed video clip with audio enabled and no additional layers.";
   }
   return null;
 }

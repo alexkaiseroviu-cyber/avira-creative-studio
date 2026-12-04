@@ -178,6 +178,7 @@ class AVIRAMediaCoreModule : Module() {
           handler.removeCallbacks(progressPoller)
           activeTransformers.remove(operationId)
           if (cancelledOperations.remove(operationId)) {
+            File(outputPath).delete()
             completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
           } else {
             onProgress(1f)
@@ -194,6 +195,7 @@ class AVIRAMediaCoreModule : Module() {
           handler.removeCallbacks(progressPoller)
           activeTransformers.remove(operationId)
           val cancelled = cancelledOperations.remove(operationId)
+          File(outputPath).delete()
           completion(Result.failure(AVIRAMediaError(if (cancelled) "cancelled" else "proxy_failed", true, if (cancelled) "Native proxy preparation was cancelled." else exception.message ?: "Android proxy export failed.")))
         }
       })
@@ -336,7 +338,7 @@ class AVIRAMediaCoreModule : Module() {
     val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
       override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
         handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId)
-        if (cancelledOperations.remove(operationId)) { promise.reject("cancelled", "Native production export was cancelled.", null); return }
+        if (cancelledOperations.remove(operationId)) { File(outputPath).delete(); promise.reject("cancelled", "Native production export was cancelled.", null); return }
         sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
@@ -345,6 +347,7 @@ class AVIRAMediaCoreModule : Module() {
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
         handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
+        File(outputPath).delete()
         promise.reject(if (cancelled) "cancelled" else "export_failed", if (cancelled) "Native production export was cancelled." else exception.message ?: "Android production export failed.", exception)
       }
     }).build()

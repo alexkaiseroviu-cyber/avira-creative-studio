@@ -92,28 +92,46 @@ export function useAuth(options?: UseAuthOptions) {
 
   useEffect(() => {
     console.log("[useAuth] useEffect triggered");
-    if (autoFetch) {
-      if (Platform.OS === "web") {
-        // Web: fetch user from API directly (user will login manually if needed)
-        console.log("[useAuth] Web: fetching user from API...");
-        fetchUser();
-      } else {
-        // Native: check for cached user info first for faster initial load
-        Auth.getUserInfo().then((cachedUser) => {
-          if (cachedUser) {
-            console.log("[useAuth] Native: setting cached user immediately");
-            setUser(cachedUser);
-            setLoading(false);
-          } else {
-            // No cached user, check session token
-            fetchUser();
-          }
-        });
-      }
-    } else {
+    let cancelled = false;
+
+    if (!autoFetch) {
       console.log("[useAuth] autoFetch disabled, setting loading to false");
-      setLoading(false);
+      queueMicrotask(() => {
+        if (!cancelled) setLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
+
+    if (Platform.OS === "web") {
+      // Web: fetch user from API directly (user will login manually if needed)
+      console.log("[useAuth] Web: fetching user from API...");
+      // Schedule outside the effect body so setState inside fetchUser is not sync-in-effect.
+      queueMicrotask(() => {
+        if (!cancelled) void fetchUser();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Native: check for cached user info first for faster initial load
+    Auth.getUserInfo().then((cachedUser) => {
+      if (cancelled) return;
+      if (cachedUser) {
+        console.log("[useAuth] Native: setting cached user immediately");
+        setUser(cachedUser);
+        setLoading(false);
+      } else {
+        // No cached user, check session token
+        void fetchUser();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [autoFetch, fetchUser]);
 
   return {

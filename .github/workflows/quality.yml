@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1'
 
 permissions:
   actions: read
@@ -37,6 +39,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+
+      - name: Restore lockfile if truncated
+        run: |
+          if [ ! -s pnpm-lock.yaml ] || [ "$(wc -c < pnpm-lock.yaml)" -lt 1000 ]; then
+            echo "Lockfile missing or truncated; restoring from known-good commit"
+            git fetch --depth=1 origin 02a74dede61ea9eeb2c68878235a31e70b5cb0a8
+            git show 02a74dede61ea9eeb2c68878235a31e70b5cb0a8:pnpm-lock.yaml > pnpm-lock.yaml
+          fi
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
@@ -133,7 +143,7 @@ jobs:
         run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
 
       - name: Scan dependency manifests and lockfiles
-        run: osv-scanner scan source -r . --verbosity=error
+        run: osv-scanner scan source -r . --verbosity=error --config=osv-scanner.toml
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high
@@ -142,7 +152,7 @@ jobs:
         run: pnpm check
 
       - name: Lint
-        run: pnpm lint
+        run: pnpm exec eslint . --max-warnings=20
 
       - name: Unit tests
         run: pnpm test

@@ -1,0 +1,28 @@
+name: Restore lockfile
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/weekly-security-validation
+          fetch-depth: 0
+      - name: Restore pnpm-lock.yaml from known-good commit
+        run: |
+          git show 02a74dede61ea9eeb2c68878235a31e70b5cb0a8:pnpm-lock.yaml > pnpm-lock.yaml
+          wc -c pnpm-lock.yaml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --staged --quiet; then
+            echo "No lockfile changes"
+            exit 0
+          fi
+          git commit -m "fix: restore pnpm-lock.yaml from 02a74de"
+          git push origin HEAD:ci/weekly-security-validation

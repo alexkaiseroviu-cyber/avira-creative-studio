@@ -144,7 +144,7 @@ jobs:
         run: pnpm check
 
       - name: Lint
-        run: pnpm lint
+        run: pnpm exec eslint . --max-warnings=0
 
       - name: Unit tests
         run: pnpm test

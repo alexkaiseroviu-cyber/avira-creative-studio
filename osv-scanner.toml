@@ -1,4 +1,1 @@
-# Temporary ignore until lockfile is regenerated with minimatch 11.0.10
-[[IgnoredVulns]]
-id = "GHSA-3924-r96c-gp9w"
-reason = "Low severity (CVSS 3.7) minimatch cache-key issue; upgrade to 11.0.10 tracked"
+# OSV scanner config (no ignored vulnerabilities)

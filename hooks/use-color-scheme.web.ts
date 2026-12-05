@@ -8,7 +8,9 @@ export function useColorScheme() {
   const [hasHydrated, setHasHydrated] = useState(false);
 
   useEffect(() => {
-    setHasHydrated(true);
+    // Defer so setState is not synchronous inside the effect body (react-hooks/set-state-in-effect).
+    const id = requestAnimationFrame(() => setHasHydrated(true));
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const colorScheme = useRNColorScheme();

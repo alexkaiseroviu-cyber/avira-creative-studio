@@ -125,7 +125,7 @@ jobs:
           fail-on-severity: high
 
       - name: Set up Go for OSV-Scanner
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
 

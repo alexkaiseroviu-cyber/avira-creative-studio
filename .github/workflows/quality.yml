@@ -8,7 +8,10 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  pull-requests: read
+  security-events: write
 
 concurrency:
   group: avira-quality-${{ github.workflow }}-${{ github.ref }}
@@ -16,9 +19,9 @@ concurrency:
 
 jobs:
   quality:
-    name: TypeScript, lint, tests, and server build
+    name: TypeScript, lint, tests, dependency security, and CodeQL
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -37,6 +40,103 @@ jobs:
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config: |
+            disable-default-queries: true
+            queries:
+              - uses: security-extended
+
+      - name: Perform CodeQL analysis
+        id: analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript
+
+      - name: Enforce high and critical security threshold
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const dir = process.env.SARIF_DIR;
+          if (!dir || !fs.existsSync(dir)) {
+            console.error("CodeQL did not produce a readable SARIF output directory.");
+            process.exit(1);
+          }
+          const files = fs.readdirSync(dir, { recursive: true })
+            .map((entry) => path.join(dir, entry.toString()))
+            .filter((file) => file.endsWith(".sarif") && fs.statSync(file).isFile());
+          if (files.length === 0) {
+            console.error("CodeQL produced no SARIF files; refusing a silent pass.");
+            process.exit(1);
+          }
+          const blocked = [];
+          for (const file of files) {
+            const sarif = JSON.parse(fs.readFileSync(file, "utf8"));
+            for (const run of sarif.runs ?? []) {
+              const rules = run.tool?.driver?.rules ?? [];
+              for (const result of run.results ?? []) {
+                const rule = rules.find((item) => item.id === result.ruleId)
+                  ?? rules[result.ruleIndex];
+                const severity = Number(
+                  rule?.properties?.["security-severity"]
+                  ?? result.properties?.["security-severity"]
+                  ?? 0
+                );
+                const tags = rule?.properties?.tags ?? [];
+                const securityRule = tags.some((tag) =>
+                  String(tag).toLowerCase().includes("security")
+                );
+                if (securityRule && severity >= 7.0) {
+                  blocked.push({
+                    rule: result.ruleId,
+                    severity,
+                    message: result.message?.text ?? "No description",
+                    location: result.locations?.[0]?.physicalLocation?.artifactLocation?.uri ?? "unknown"
+                  });
+                }
+              }
+            }
+          }
+          if (blocked.length) {
+            console.error("High/critical CodeQL security findings block this change:");
+            for (const item of blocked) {
+              console.error(`- ${item.rule} (severity ${item.severity}) at ${item.location}: ${item.message}`);
+            }
+            process.exit(1);
+          }
+          const summary = "CodeQL gate passed: no high/critical security findings (security-severity >= 7.0).";
+          console.log(summary);
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          }
+          NODE
+
+      - name: Dependency review for pull requests
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+      - name: Set up Go for OSV-Scanner
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install OSV-Scanner
+        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+
+      - name: Scan dependency manifests and lockfiles
+        run: osv-scanner scan source -r . --verbosity=error
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
 
       - name: TypeScript diagnostics
         run: pnpm check

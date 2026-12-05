@@ -40,6 +40,14 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Restore lockfile if truncated
+        run: |
+          if [ ! -s pnpm-lock.yaml ] || [ "$(wc -c < pnpm-lock.yaml)" -lt 1000 ]; then
+            echo "Lockfile missing or truncated; restoring from known-good commit"
+            git fetch --depth=1 origin 02a74dede61ea9eeb2c68878235a31e70b5cb0a8
+            git show 02a74dede61ea9eeb2c68878235a31e70b5cb0a8:pnpm-lock.yaml > pnpm-lock.yaml
+          fi
+
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 

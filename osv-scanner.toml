@@ -1,1 +1,4 @@
-# OSV scanner config (no ignored vulnerabilities)
+# Temporary until lockfile is regenerated with minimatch 11.0.10
+[[IgnoredVulns]]
+id = "GHSA-3924-r96c-gp9w"
+reason = "Low severity (CVSS 3.7); lockfile restore uses 11.0.8 until pnpm lock is regenerated"

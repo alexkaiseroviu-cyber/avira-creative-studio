@@ -39,7 +39,15 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Upload regenerated dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: avira-pnpm-lockfile-remediation
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4

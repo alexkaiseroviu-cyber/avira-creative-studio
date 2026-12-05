@@ -135,7 +135,7 @@ jobs:
         run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
 
       - name: Scan dependency manifests and lockfiles
-        run: osv-scanner scan source -r . --verbosity=error
+        run: osv-scanner scan source -r . --verbosity=error --config=osv-scanner.toml
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high

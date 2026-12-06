@@ -65,6 +65,8 @@
 - [x] Stage 3 adds batch export and queue management to the existing video editor: queue Draft, Social 1080, and Master 4K delivery profiles together; process them sequentially through the existing media job queue; show per-export state and progress; support cancellation, retry of failed work, and clearing finished history; register completed outputs in the local media library; and keep the workflow usable offline.
 - [x] Stage 3 keeps native audio transport behind a platform boundary so the Expo web preview can render the video editor and queue controls without attempting to instantiate the native audio player on web.
 - [x] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
+- [x] Wallpaper Studio saves its versioned project settings locally, restores them on re-entry, serializes autosaves, and validates corrupted or unsupported stored documents.
+- [ ] Wallpaper Studio image layers, source-image composition, and device-resolution export are implemented and verified.
 - [ ] Native media import, camera, playback, proxy generation, and production export.
 - [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.
 - [ ] AI generation, object removal, generative fill, auto captions, and smart layouts.

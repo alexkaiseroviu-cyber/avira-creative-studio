@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { currentSessionCookie } from "./cookies";
 import { ENV } from "./env";
 import { sdk } from "./sdk";
+import { isUserStorageKey } from "./storageOwnership";
 
 export function isSafeStorageKey(key: string): boolean {
   if (!key || key.length > 1024 || key.startsWith("/") || key.includes("\\") || key.includes("\0")) return false;
@@ -24,6 +25,11 @@ export function registerStorageProxy(app: Express) {
     const session = await sdk.verifySession(bearerToken || currentSessionCookie(req));
     if (!session || !ENV.appId || session.appId !== ENV.appId || session.openId.startsWith("cron_")) {
       res.status(401).send("Authentication required");
+      return;
+    }
+
+    if (!isUserStorageKey(session.openId, key)) {
+      res.status(403).send("Storage object not found");
       return;
     }
 

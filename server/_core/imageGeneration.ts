@@ -24,6 +24,8 @@ const DEFAULT_IMAGE_MODEL = "MODEL_GPT_IMAGE_2";
 const DEFAULT_IMAGE_QUALITY = "medium";
 
 export type GenerateImageOptions = {
+  /** Authenticated OAuth subject for user-scoped generated asset storage. */
+  ownerOpenId: string;
   prompt: string;
   originalImages?: Array<{
     url?: string;
@@ -88,7 +90,7 @@ export async function generateImage(options: GenerateImageOptions): Promise<Gene
   const buffer = Buffer.from(base64Data, "base64");
 
   // Save to S3
-  const { url } = await storagePut(`generated/${Date.now()}.png`, buffer, result.image.mimeType);
+  const { url } = await storagePut(options.ownerOpenId, `generated/${Date.now()}.png`, buffer, result.image.mimeType);
   return {
     url,
   };

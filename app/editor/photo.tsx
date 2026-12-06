@@ -87,26 +87,26 @@ function AdjustmentRow({ control, value, onChange }: { control: ControlDefinitio
 export default function PhotoEditorScreen() {
   const [document, dispatch] = useReducer(photoReducer, undefined, () => createPhotoDocument());
   const [tool, setTool] = useState<PhotoTool>("adjust");
-  const [exported, setExported] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   const adjust = (key: PhotoAdjustmentKey, delta: number) => {
-    setExported(false);
+    setApplied(false);
     dispatch({ type: "ADJUSTMENT_SET", key, value: document.adjustments[key] + delta });
   };
 
   const setPreset = (preset: PhotoPreset) => {
-    setExported(false);
+    setApplied(false);
     dispatch({ type: "PRESET_APPLIED", preset });
   };
 
   const reset = () => {
-    setExported(false);
+    setApplied(false);
     dispatch({ type: "RESET" });
   };
 
   const apply = () => {
     dispatch({ type: "APPLY" });
-    setExported(true);
+    setApplied(true);
   };
 
   const previewTone = document.activePreset === "mono" ? "#7D8185" : document.activePreset === "warm" ? "#C39A70" : document.activePreset === "cinema" ? "#415467" : "#8EA3B7";
@@ -117,7 +117,7 @@ export default function PhotoEditorScreen() {
       <View style={styles.header}>
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
         <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
-        <Pressable accessibilityLabel="Export photo" style={styles.exportButton} onPress={apply}><AviraChampagneGradient /><Ionicons name={exported ? "checkmark" : "download-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{exported ? "Ready" : "Export"}</Text></Pressable>
+        <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraChampagneGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -129,7 +129,7 @@ export default function PhotoEditorScreen() {
             <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
             <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />
             <View style={styles.focusFrame}><View style={styles.focusCornerTL} /><View style={styles.focusCornerTR} /><View style={styles.focusCornerBL} /><View style={styles.focusCornerBR} /></View>
-            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{exported ? "EXPORT READY / LOCAL" : "NON-DESTRUCTIVE PREVIEW"}</Text></View>
+            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "ADJUSTMENTS APPLIED / SESSION" : "EDITOR PREVIEW / NO SOURCE IMAGE"}</Text></View>
           </View>
           <View style={styles.canvasRail}><Text style={styles.railLabel}>{document.crop.preset.toUpperCase()}</Text><Text style={styles.railValue}>{document.crop.rotation}° · {document.crop.zoom.toFixed(1)}×</Text></View>
         </View>
@@ -151,12 +151,12 @@ export default function PhotoEditorScreen() {
         {tool === "filters" ? <View style={styles.panel}>
           <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
-          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Filters are applied as editable colour values. Return to Adjust to fine-tune the grade.</Text></View>
+          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Filter controls currently update editable session values and the illustrative preview only; pixel-level photo rendering is not connected yet.</Text></View>
         </View> : null}
 
         {tool === "crop" ? <View style={styles.panel}>
           <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
-          <Text style={styles.panelIntro}>Crop is a reversible framing instruction. The original source remains available for export.</Text>
+          <Text style={styles.panelIntro}>Crop controls currently update the editor model and preview frame only. Source-image rendering and file export are not implemented yet.</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => dispatch({ type: "CROP_PRESET_SET", preset: preset.key })}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
           <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" })}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "clockwise" })}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
           <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 })}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 })}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>

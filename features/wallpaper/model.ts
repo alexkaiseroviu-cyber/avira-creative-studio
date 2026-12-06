@@ -15,7 +15,8 @@ export type WallpaperAction =
   | { type: "SAFE_ZONES_TOGGLED" }
   | { type: "PARALLAX_TOGGLED" }
   | { type: "LIVE_WALLPAPER_TOGGLED" }
-  | { type: "LAYER_ADDED" };
+  | { type: "LAYER_ADDED" }
+  | { type: "DOCUMENT_RESTORED"; document: WallpaperDocument };
 
 export const wallpaperDevices: Record<WallpaperDevice, { label: string; ratio: string; width: number; height: number }> = {
   iphone: { label: "iPhone", ratio: "9:19.5", width: 390, height: 844 },
@@ -37,8 +38,10 @@ export function createWallpaperDocument(): WallpaperDocument {
 
 export function wallpaperReducer(state: WallpaperDocument, action: WallpaperAction): WallpaperDocument {
   switch (action.type) {
+    case "DOCUMENT_RESTORED":
+      return action.document;
     case "DEVICE_SET":
-      return { ...state, device: action.device, revision: state.revision + 1 };
+      return state.device === action.device ? state : { ...state, device: action.device, revision: state.revision + 1 };
     case "SAFE_ZONES_TOGGLED":
       return { ...state, showSafeZones: !state.showSafeZones, revision: state.revision + 1 };
     case "PARALLAX_TOGGLED":
@@ -46,7 +49,7 @@ export function wallpaperReducer(state: WallpaperDocument, action: WallpaperActi
     case "LIVE_WALLPAPER_TOGGLED":
       return { ...state, liveWallpaperEnabled: !state.liveWallpaperEnabled, revision: state.revision + 1 };
     case "LAYER_ADDED":
-      return { ...state, layers: Math.min(24, state.layers + 1), revision: state.revision + 1 };
+      return state.layers >= 24 ? state : { ...state, layers: state.layers + 1, revision: state.revision + 1 };
     default:
       return state;
   }

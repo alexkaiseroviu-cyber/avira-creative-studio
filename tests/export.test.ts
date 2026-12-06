@@ -70,4 +70,42 @@ describe("A.V.I.R.A. production export settings", () => {
       decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
     }, silentVideo, "android")).toBeNull();
   });
+
+  it("rejects a native export when any extra clip would be omitted", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const primaryClip = { ...videoTrack.clips[0], sourceUri: "file://source.mp4" };
+    const extraClip = { ...videoTrack.clips[1], sourceUri: undefined };
+    const incompleteTimeline = {
+      ...request,
+      sourceUri: "file://source.mp4",
+      timeline: {
+        ...request.timeline,
+        tracks: [{ ...videoTrack, clips: [primaryClip, extraClip] }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(incompleteTimeline)).toBe(false);
+    expect(getNativeExportBlockReason({
+      decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
+    }, incompleteTimeline, "ios")).toContain("one source-backed video clip");
+  });
+
+  it("rejects text clips placed on a video track instead of silently omitting them", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const mixedTrack = {
+      ...request,
+      sourceUri: "file://source.mp4",
+      timeline: {
+        ...request.timeline,
+        tracks: [{
+          ...videoTrack,
+          clips: [{ ...videoTrack.clips[0], sourceUri: "file://source.mp4" }, {
+            ...videoTrack.clips[1], id: "text-on-video-track", kind: "text" as const, sourceUri: undefined,
+          }],
+        }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(mixedTrack)).toBe(false);
+  });
 });

@@ -61,6 +61,13 @@ describe("A.V.I.R.A. production export settings", () => {
       },
     };
     expect(canUseNativeSingleVideoExport(singleVideo)).toBe(true);
-    expect(canUseNativeSingleVideoExport({ ...singleVideo, includeAudio: false })).toBe(false);
+    const silentVideo = { ...singleVideo, includeAudio: false };
+    expect(canUseNativeSingleVideoExport(silentVideo)).toBe(true);
+    expect(getNativeExportBlockReason({
+      decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
+    }, silentVideo, "ios")).toBeNull();
+    expect(getNativeExportBlockReason({
+      decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
+    }, silentVideo, "android")).toBeNull();
   });
 });

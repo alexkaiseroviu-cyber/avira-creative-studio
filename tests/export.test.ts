@@ -7,7 +7,7 @@ describe("A.V.I.R.A. production export settings", () => {
   it("creates social and master presets with explicit delivery settings", () => {
     const social = createExportSettings("social1080");
     const master = createExportSettings("master4k");
-    expect(getExportLabel(social)).toBe("1080×1920 · 30fps · MP4");
+    expect(getExportLabel(social)).toBe("1080×1920 · up to 30fps · MP4");
     expect(master).toMatchObject({ width: 2160, height: 3840, frameRate: 60, format: "mov", quality: "maximum" });
   });
 

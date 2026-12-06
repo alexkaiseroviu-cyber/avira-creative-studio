@@ -37,6 +37,19 @@ function nativeModule(): NativeMediaModule | null {
 }
 
 function nativeOperation<T extends ProxyRequest | ExportRequest, R>(module: NativeMediaModule, request: T, options: NativeMediaJobOptions | undefined, method: (operation: T & { operationId: string }) => Promise<R>, cancel?: (operationId: string) => Promise<void>, eventName?: "onProxyProgress" | "onExportProgress"): Promise<R> {
+  // A job can be cancelled after leaving the queue but before this bridge call.
+  // Never start native work for a signal that is already aborted.
+  if (options?.signal?.aborted) {
+    const fallbackCode = eventName === "onProxyProgress" ? "proxy_failed" : "export_failed";
+    return Promise.reject(
+      normalizeNativeMediaError(
+        new Error("Native media operation was cancelled before it started."),
+        fallbackCode,
+        true,
+      ),
+    );
+  }
+
   const baseId = "projectId" in request ? request.projectId : request.assetId;
   const operationId = `${baseId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const operation = Object.freeze({ ...request, operationId }) as unknown as T & { operationId: string };

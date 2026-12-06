@@ -239,59 +239,94 @@ public final class AVIRAMediaCoreModule: Module {
     activeExporters[operationId] = exporter
     exporterLock.unlock()
 
-    AVMutableVideoComposition.videoComposition(withPropertiesOf: asset) { [weak self, weak exporter] composition, compositionError in
+    do {
+      exporter.videoComposition = try makeExportVideoComposition(asset: asset, width: width, height: height, frameRate: frameRate)
+    } catch {
+      exporterLock.lock()
+      activeExporters.removeValue(forKey: operationId)
+      exporterLock.unlock()
+      try? FileManager.default.removeItem(at: outputURL)
+      completion(.failure(error))
+      return
+    }
+
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+    timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+    timer.setEventHandler { [weak self, weak exporter] in
       guard let self, let exporter else { return }
-      guard let composition, compositionError == nil else {
-        self.exporterLock.lock()
-        self.activeExporters.removeValue(forKey: operationId)
-        self.exporterLock.unlock()
+      self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)])
+    }
+    timer.resume()
+    exporter.exportAsynchronously {
+      timer.cancel()
+      self.exporterLock.lock()
+      self.activeExporters.removeValue(forKey: operationId)
+      self.exporterLock.unlock()
+      switch exporter.status {
+      case .completed:
+        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0])
+        completion(.success([
+          "outputUri": outputURL.absoluteString,
+          "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000),
+          "width": width,
+          "height": height,
+          "frameRateCeiling": frameRate
+        ]))
+      case .cancelled:
         try? FileManager.default.removeItem(at: outputURL)
-        completion(.failure(self.structuredError(
-          code: "export_failed",
-          nativeCode: 124,
-          message: compositionError?.localizedDescription ?? "iOS could not configure the requested video output."
-        )))
-        return
-      }
-
-      composition.renderSize = CGSize(width: width, height: height)
-      composition.frameDuration = CMTime(value: 1, timescale: Int32(frameRate))
-      exporter.videoComposition = composition
-
-      let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-      timer.schedule(deadline: .now(), repeating: .milliseconds(250))
-      timer.setEventHandler { [weak self, weak exporter] in
-        guard let self, let exporter else { return }
-        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)])
-      }
-      timer.resume()
-      exporter.exportAsynchronously {
-        timer.cancel()
-        self.exporterLock.lock()
-        self.activeExporters.removeValue(forKey: operationId)
-        self.exporterLock.unlock()
-        switch exporter.status {
-        case .completed:
-          self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0])
-          completion(.success([
-            "outputUri": outputURL.absoluteString,
-            "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000),
-            "width": width,
-            "height": height,
-            "frameRateCeiling": frameRate
-          ]))
-        case .cancelled:
-          try? FileManager.default.removeItem(at: outputURL)
-          completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
-        default:
-          try? FileManager.default.removeItem(at: outputURL)
-          completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
-        }
+        completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
+      default:
+        try? FileManager.default.removeItem(at: outputURL)
+        completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
       }
     }
     #else
     completion(.failure(structuredError(code: "unavailable", nativeCode: 122, message: "AVFoundation export support is unavailable in this build.")))
     #endif
+  }
+
+
+  private func makeExportVideoComposition(asset: AVAsset, width: Int, height: Int, frameRate: Int) throws -> AVMutableVideoComposition {
+    guard let track = asset.tracks(withMediaType: .video).first else {
+      throw structuredError(code: "export_failed", nativeCode: 124, message: "The source asset has no video track.")
+    }
+
+    // Normalize the track's preferred orientation, then scale it uniformly
+    // into the requested canvas. This preserves the complete source frame.
+    let preferred = track.preferredTransform
+    let orientedBounds = CGRect(origin: .zero, size: track.naturalSize).applying(preferred)
+    let sourceWidth = abs(orientedBounds.width)
+    let sourceHeight = abs(orientedBounds.height)
+    guard sourceWidth > 0, sourceHeight > 0 else {
+      throw structuredError(code: "export_failed", nativeCode: 125, message: "The source video track has invalid dimensions.")
+    }
+
+    let canvasWidth = CGFloat(width)
+    let canvasHeight = CGFloat(height)
+    let scale = min(canvasWidth / sourceWidth, canvasHeight / sourceHeight)
+    let offsetX = (canvasWidth - sourceWidth * scale) / 2
+    let offsetY = (canvasHeight - sourceHeight * scale) / 2
+    let fitTransform = CGAffineTransform(
+      a: preferred.a * scale,
+      b: preferred.b * scale,
+      c: preferred.c * scale,
+      d: preferred.d * scale,
+      tx: (preferred.tx - orientedBounds.minX) * scale + offsetX,
+      ty: (preferred.ty - orientedBounds.minY) * scale + offsetY
+    )
+
+    let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+    layerInstruction.setTransform(fitTransform, at: .zero)
+
+    let instruction = AVMutableVideoCompositionInstruction()
+    instruction.timeRange = CMTimeRange(start: .zero, duration: asset.duration)
+    instruction.layerInstructions = [layerInstruction]
+
+    let composition = AVMutableVideoComposition()
+    composition.renderSize = CGSize(width: width, height: height)
+    composition.frameDuration = CMTime(value: 1, timescale: Int32(frameRate))
+    composition.instructions = [instruction]
+    return composition
   }
 
   private func cancelExport(_ operationId: String) {

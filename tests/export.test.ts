@@ -33,7 +33,7 @@ describe("A.V.I.R.A. production export settings", () => {
   it("rejects invalid native export ranges before platform work", () => {
     const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
     expect(() => validateExportRequest({ ...request, sourceEndUs: 1, sourceStartUs: 2 })).toThrow("sourceEndUs must be greater");
-    expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be positive");
+    expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be finite positive numbers");
   });
 
   it("rejects non-finite native export values before platform work", () => {

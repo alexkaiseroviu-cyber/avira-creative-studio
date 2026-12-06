@@ -20,13 +20,10 @@ export const expoNativeMediaImportAdapter: NativeMediaImportAdapter = {
       height: asset.height || undefined,
     }));
   },
-  async createProxy(asset, onProgress) {
-    onProgress?.(0.15);
-    await Promise.resolve();
-    onProgress?.(0.6);
-    await Promise.resolve();
-    onProgress?.(1);
-    return asset.uri;
+  async createProxy(asset) {
+    throw new Error(
+      `Native proxy generation is unavailable for this ${asset.kind} in the current build. The original media remains available for editing.`,
+    );
   },
 };
 

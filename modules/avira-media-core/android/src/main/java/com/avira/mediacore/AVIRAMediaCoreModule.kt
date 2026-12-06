@@ -17,6 +17,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Effects
@@ -339,13 +341,20 @@ class AVIRAMediaCoreModule : Module() {
     }
     // Explicit canvas dimensions; fit preserves the complete source frame.
     val videoEffects = listOf(Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT))
+    val quality = request["quality"] as? String ?: "high"
+    val includeAudio = request["includeAudio"] as? Boolean ?: true
+    val targetBitrate = requestedVideoBitrate(width, height, frameRate, quality)
+    val encoderFactory = DefaultEncoderFactory.Builder(context)
+      .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(targetBitrate).build())
+      .build()
     val editedMediaItem = EditedMediaItem.Builder(mediaItem)
       .setFrameRate(frameRate)
+      .setRemoveAudio(!includeAudio)
       .setEffects(Effects(emptyList(), videoEffects))
       .build()
     val handler = Handler(Looper.getMainLooper()); val progressHolder = ProgressHolder()
     lateinit var progressPoller: Runnable
-    val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
+    val transformer = Transformer.Builder(context).setEncoderFactory(encoderFactory).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
       override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
         handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId)
         if (cancelledOperations.remove(operationId)) { File(outputPath).delete(); promise.reject("cancelled", "Native production export was cancelled.", null); return }
@@ -371,6 +380,19 @@ class AVIRAMediaCoreModule : Module() {
     activeTransformers[operationId] = transformer
     if (cancelledOperations.remove(operationId)) { activeTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
     transformer.start(editedMediaItem, outputPath); handler.post(progressPoller)
+  }
+
+  private fun requestedVideoBitrate(width: Int, height: Int, frameRate: Int, quality: String): Int {
+    // Best-effort H.264 bitrate targets; device encoders may clamp these values.
+    val bitsPerPixelFrame = when (quality) {
+      "balanced" -> 0.075
+      "maximum" -> 0.15
+      else -> 0.11
+    }
+    return (width.toLong() * height.toLong() * frameRate.toLong() * bitsPerPixelFrame)
+      .toLong()
+      .coerceIn(1_500_000L, 50_000_000L)
+      .toInt()
   }
 
   private fun cancelExport(operationId: String) { cancelledOperations.add(operationId); activeTransformers[operationId]?.cancel() }

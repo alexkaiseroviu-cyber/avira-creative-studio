@@ -108,7 +108,7 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
   const videoTracks = request.timeline.tracks.filter((track) => track.kind === "video");
   const videoClips = videoTracks.flatMap((track) => track.clips).filter((clip) => clip.kind === "video" && Boolean(clip.sourceUri));
   const hasUnsupportedLayers = request.timeline.tracks.some((track) => track.kind === "text" || track.kind === "audio");
-  return videoTracks.length === 1 && videoClips.length === 1 && Boolean(request.sourceUri) && !hasUnsupportedLayers && request.includeAudio !== false;
+  return videoTracks.length === 1 && videoClips.length === 1 && Boolean(request.sourceUri) && !hasUnsupportedLayers;
 }
 
 export type NativeExportPlatform = "ios" | "android" | "web";
@@ -124,7 +124,7 @@ export function getNativeExportBlockReason(
     return "MOV export is not supported by the current Android encoder. Choose an MP4 delivery profile.";
   }
   if (!canUseNativeSingleVideoExport(request)) {
-    return "This timeline is not yet supported by the native exporter. Current support requires one source-backed video clip with audio enabled and no additional layers.";
+    return "This timeline is not yet supported by the native exporter. Current support requires one source-backed video clip and no additional layers. Audio can be included or exported silent.";
   }
   return null;
 }

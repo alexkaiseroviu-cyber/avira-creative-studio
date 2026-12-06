@@ -95,12 +95,12 @@ export default function PhotoEditorScreen() {
   };
 
   const setPreset = (preset: PhotoPreset) => {
-    setExported(false);
+    setApplied(false);
     dispatch({ type: "PRESET_APPLIED", preset });
   };
 
   const reset = () => {
-    setExported(false);
+    setApplied(false);
     dispatch({ type: "RESET" });
   };
 
@@ -151,7 +151,7 @@ export default function PhotoEditorScreen() {
         {tool === "filters" ? <View style={styles.panel}>
           <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
-          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Filters are applied as editable colour values. Return to Adjust to fine-tune the grade.</Text></View>
+          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Filter controls currently update editable session values and the illustrative preview only; pixel-level photo rendering is not connected yet.</Text></View>
         </View> : null}
 
         {tool === "crop" ? <View style={styles.panel}>

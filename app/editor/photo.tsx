@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.6 },
   title: { ...AVIRA_TYPE.displayLG, color: AVIRA_COLORS.ivory, fontSize: 31, marginTop: 5 },
   canvasShell: { borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, borderRadius: 22, padding: 8, backgroundColor: AVIRA_COLORS.carbonFiber, overflow: "hidden" },
-  sourceImage: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   canvas: { width: "100%", maxHeight: 360, minHeight: 260, borderRadius: 16, overflow: "hidden", position: "relative", justifyContent: "flex-end" },
   sun: { position: "absolute", width: 112, height: 112, borderRadius: 56, right: 28, top: 30, backgroundColor: "#F4D29B" },
   mountainBack: { position: "absolute", left: -50, right: -20, bottom: 75, height: 170, backgroundColor: "#526878", transform: [{ rotate: "-8deg" }] },

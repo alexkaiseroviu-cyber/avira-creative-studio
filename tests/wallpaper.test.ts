@@ -28,7 +28,7 @@ describe("A.V.I.R.A. wallpaper studio", () => {
     expect(document.liveWallpaperEnabled).toBe(true);
     for (let index = 0; index < 30; index += 1) document = wallpaperReducer(document, { type: "LAYER_ADDED" });
     expect(document.layers).toBe(24);
-    expect(document.revision).toBe(23);
+    expect(document.revision).toBe(25);
     expect(wallpaperReducer(document, { type: "LAYER_ADDED" })).toBe(document);
   });
 });

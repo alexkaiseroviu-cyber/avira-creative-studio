@@ -27,6 +27,7 @@ export type PhotoAction =
   | { type: "CROP_ROTATE"; direction: "clockwise" | "counterclockwise" }
   | { type: "CROP_ZOOM_SET"; value: number }
   | { type: "RESET" }
+  | { type: "SOURCE_SELECTED"; uri: string }
   | { type: "APPLY" };
 
 export type PhotoPreset = "original" | "cinema" | "mono" | "warm";
@@ -53,6 +54,7 @@ export function createPhotoDocument(title = "Untitled photo"): PhotoDocument {
 }
 
 export function photoReducer(document: PhotoDocument, action: PhotoAction): PhotoDocument {
+  if (action.type === "SOURCE_SELECTED") return { ...document, sourceUri: action.uri, revision: document.revision + 1 };
   if (action.type === "RESET") return { ...document, adjustments: { ...DEFAULT_ADJUSTMENTS }, crop: { ...DEFAULT_CROP }, activePreset: "original", revision: document.revision + 1 };
   if (action.type === "PRESET_APPLIED") return { ...document, adjustments: { ...PRESETS[action.preset] }, activePreset: action.preset, revision: document.revision + 1 };
   if (action.type === "CROP_PRESET_SET") return { ...document, crop: { ...document.crop, preset: action.preset }, revision: document.revision + 1 };

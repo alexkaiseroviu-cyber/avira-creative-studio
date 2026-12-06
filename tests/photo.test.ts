@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createPhotoDocument, getPresetAdjustments, photoReducer } from "../features/photo/model";
 
 describe("A.V.I.R.A. photo adjustments", () => {
+  it("stores an imported source URI without changing editing values", () => {
+    const initial = createPhotoDocument();
+    const imported = photoReducer(initial, { type: "SOURCE_SELECTED", uri: "file://photo.jpg" });
+    expect(imported.sourceUri).toBe("file://photo.jpg");
+    expect(imported.adjustments).toEqual(initial.adjustments);
+    expect(imported.revision).toBe(1);
+  });
+
   it("bounds adjustments and increments the document revision", () => {
     const initial = createPhotoDocument("Test photo");
     const changed = photoReducer(initial, { type: "ADJUSTMENT_SET", key: "contrast", value: 180 });

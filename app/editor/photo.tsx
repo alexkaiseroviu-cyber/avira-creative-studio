@@ -1,4 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -104,6 +106,13 @@ export default function PhotoEditorScreen() {
     dispatch({ type: "RESET" });
   };
 
+  const importPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+    if (result.canceled || !result.assets[0]?.uri) return;
+    dispatch({ type: "SOURCE_SELECTED", uri: result.assets[0].uri });
+    setApplied(false);
+  };
+
   const apply = () => {
     dispatch({ type: "APPLY" });
     setApplied(true);
@@ -117,6 +126,7 @@ export default function PhotoEditorScreen() {
       <View style={styles.header}>
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
         <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
+        <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
         <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraChampagneGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
       </View>
 
@@ -124,12 +134,14 @@ export default function PhotoEditorScreen() {
         <View style={styles.contextRow}><View><Text style={styles.eyebrow}>PHOTO STUDIO / LOCAL</Text><Text style={styles.title}>Shape the light.</Text></View><VectraProductStamp compact light /></View>
 
         <View style={styles.canvasShell}>
-          <View style={[styles.canvas, { backgroundColor: previewTone, aspectRatio: previewRatio, transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]}>
-            <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
-            <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
-            <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />
+          <View style={[styles.canvas, { backgroundColor: previewTone, aspectRatio: previewRatio }]}>
+            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
+              <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
+              <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
+              <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />
+            </>}
             <View style={styles.focusFrame}><View style={styles.focusCornerTL} /><View style={styles.focusCornerTR} /><View style={styles.focusCornerBL} /><View style={styles.focusCornerBR} /></View>
-            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "ADJUSTMENTS APPLIED / SESSION" : "EDITOR PREVIEW / NO SOURCE IMAGE"}</Text></View>
+            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "ADJUSTMENTS APPLIED / SESSION" : "ILLUSTRATIVE PREVIEW / IMPORT A PHOTO"}</Text></View>
           </View>
           <View style={styles.canvasRail}><Text style={styles.railLabel}>{document.crop.preset.toUpperCase()}</Text><Text style={styles.railValue}>{document.crop.rotation}° · {document.crop.zoom.toFixed(1)}×</Text></View>
         </View>
@@ -151,12 +163,12 @@ export default function PhotoEditorScreen() {
         {tool === "filters" ? <View style={styles.panel}>
           <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
-          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Filter controls currently update editable session values and the illustrative preview only; pixel-level photo rendering is not connected yet.</Text></View>
+          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Photo import and image preview are active. Tone and filter values are stored as editable settings; pixel-level filter rendering and file export are not connected yet.</Text></View>
         </View> : null}
 
         {tool === "crop" ? <View style={styles.panel}>
           <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
-          <Text style={styles.panelIntro}>Crop controls currently update the editor model and preview frame only. Source-image rendering and file export are not implemented yet.</Text>
+          <Text style={styles.panelIntro}>Crop framing is applied to the imported image preview. Permanent crop rendering and file export are not implemented yet.</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => dispatch({ type: "CROP_PRESET_SET", preset: preset.key })}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
           <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" })}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "clockwise" })}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
           <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 })}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 })}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
@@ -175,6 +187,8 @@ const styles = StyleSheet.create({
   headerTitle: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 1, flexShrink: 1, minWidth: 0, marginLeft: 4 },
   headerKicker: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, letterSpacing: 1.35 },
   headerDocument: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, marginTop: 2 },
+  importButton: { minHeight: 40, flexShrink: 0, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: AVIRA_COLORS.platinum, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  importText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, fontSize: 11 },
   exportButton: { minHeight: 42, flexShrink: 0, paddingHorizontal: 13, borderRadius: 14, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 6 },
   exportText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.obsidian, letterSpacing: 0.4 },
   content: { padding: 16, paddingBottom: 48, gap: 18 },
@@ -182,6 +196,7 @@ const styles = StyleSheet.create({
   eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.6 },
   title: { ...AVIRA_TYPE.displayLG, color: AVIRA_COLORS.ivory, fontSize: 31, marginTop: 5 },
   canvasShell: { borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, borderRadius: 22, padding: 8, backgroundColor: AVIRA_COLORS.carbonFiber, overflow: "hidden" },
+  sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   canvas: { width: "100%", maxHeight: 360, minHeight: 260, borderRadius: 16, overflow: "hidden", position: "relative", justifyContent: "flex-end" },
   sun: { position: "absolute", width: 112, height: 112, borderRadius: 56, right: 28, top: 30, backgroundColor: "#F4D29B" },
   mountainBack: { position: "absolute", left: -50, right: -20, bottom: 75, height: 170, backgroundColor: "#526878", transform: [{ rotate: "-8deg" }] },

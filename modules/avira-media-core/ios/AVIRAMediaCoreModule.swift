@@ -197,38 +197,96 @@ public final class AVIRAMediaCoreModule: Module {
 
   private func exportProject(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
     #if canImport(AVFoundation)
-    guard let sourceUri = request["sourceUri"] as? String, let outputUri = request["outputUri"] as? String, let operationId = request["operationId"] as? String else {
-      completion(.failure(structuredError(code: "export_failed", nativeCode: 117, message: "Export request is missing sourceUri, outputUri, or operationId."))); return
+    guard let sourceUri = request["sourceUri"] as? String,
+          let outputUri = request["outputUri"] as? String,
+          let operationId = request["operationId"] as? String else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 117, message: "Export request is missing sourceUri, outputUri, or operationId.")))
+      return
     }
-    let inputURL = mediaURL(sourceUri); let outputURL = exportURL(outputUri)
+    let width = (request["width"] as? NSNumber)?.intValue ?? 0
+    let height = (request["height"] as? NSNumber)?.intValue ?? 0
+    let frameRate = (request["frameRate"] as? NSNumber)?.intValue ?? 0
+    guard width > 0, height > 0, frameRate > 0 else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 123, message: "Export width, height, and frameRate must be positive.")))
+      return
+    }
+
+    let inputURL = mediaURL(sourceUri)
+    let outputURL = exportURL(outputUri)
     guard inputURL.isFileURL, outputURL.isFileURL else {
-      completion(.failure(structuredError(code: "export_failed", nativeCode: 118, message: "iOS export requires local file URLs."))); return
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 118, message: "iOS export requires local file URLs.")))
+      return
     }
     try? FileManager.default.removeItem(at: outputURL)
     let asset = AVURLAsset(url: inputURL)
-    let quality = request["quality"] as? String ?? "balanced"
-    let preset = quality == "maximum" ? AVAssetExportPresetHighestQuality : quality == "high" ? AVAssetExportPreset1920x1080 : AVAssetExportPreset1280x720
-    guard let exporter = AVAssetExportSession(asset: asset, presetName: preset) else {
-      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create the production exporter."))); return
+    guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create the production exporter.")))
+      return
     }
-    exporter.outputURL = outputURL; exporter.outputFileType = (request["format"] as? String) == "mov" ? .mov : .mp4; exporter.shouldOptimizeForNetworkUse = false
-    if let startUs = request["sourceStartUs"] as? Double, let endUs = request["sourceEndUs"] as? Double, endUs > startUs {
-      exporter.timeRange = CMTimeRange(start: CMTime(value: Int64(startUs), timescale: 1_000_000), duration: CMTime(value: Int64(endUs - startUs), timescale: 1_000_000))
+    exporter.outputURL = outputURL
+    exporter.outputFileType = (request["format"] as? String) == "mov" ? .mov : .mp4
+    exporter.shouldOptimizeForNetworkUse = false
+    if let startUs = request["sourceStartUs"] as? Double,
+       let endUs = request["sourceEndUs"] as? Double,
+       endUs > startUs {
+      exporter.timeRange = CMTimeRange(
+        start: CMTime(value: Int64(startUs), timescale: 1_000_000),
+        duration: CMTime(value: Int64(endUs - startUs), timescale: 1_000_000)
+      )
     }
-    exporterLock.lock(); activeExporters[operationId] = exporter; exporterLock.unlock()
-    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility)); timer.schedule(deadline: .now(), repeating: .milliseconds(250))
-    timer.setEventHandler { [weak self, weak exporter] in guard let self, let exporter else { return }; self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)]) }; timer.resume()
-    exporter.exportAsynchronously {
-      timer.cancel(); self.exporterLock.lock(); self.activeExporters.removeValue(forKey: operationId); self.exporterLock.unlock()
-      switch exporter.status {
-      case .completed:
-        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0]); completion(.success(["outputUri": outputURL.absoluteString, "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000)]))
-      case .cancelled:
+
+    exporterLock.lock()
+    activeExporters[operationId] = exporter
+    exporterLock.unlock()
+
+    AVMutableVideoComposition.videoComposition(withPropertiesOf: asset) { [weak self, weak exporter] composition, compositionError in
+      guard let self, let exporter else { return }
+      guard let composition, compositionError == nil else {
+        self.exporterLock.lock()
+        self.activeExporters.removeValue(forKey: operationId)
+        self.exporterLock.unlock()
         try? FileManager.default.removeItem(at: outputURL)
-        completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
-      default:
-        try? FileManager.default.removeItem(at: outputURL)
-        completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
+        completion(.failure(self.structuredError(
+          code: "export_failed",
+          nativeCode: 124,
+          message: compositionError?.localizedDescription ?? "iOS could not configure the requested video output."
+        )))
+        return
+      }
+
+      composition.renderSize = CGSize(width: width, height: height)
+      composition.frameDuration = CMTime(value: 1, timescale: Int32(frameRate))
+      exporter.videoComposition = composition
+
+      let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+      timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+      timer.setEventHandler { [weak self, weak exporter] in
+        guard let self, let exporter else { return }
+        self.sendEvent("onExportProgress", ["operationId": operationId, "progress": Double(exporter.progress)])
+      }
+      timer.resume()
+      exporter.exportAsynchronously {
+        timer.cancel()
+        self.exporterLock.lock()
+        self.activeExporters.removeValue(forKey: operationId)
+        self.exporterLock.unlock()
+        switch exporter.status {
+        case .completed:
+          self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0])
+          completion(.success([
+            "outputUri": outputURL.absoluteString,
+            "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000),
+            "width": width,
+            "height": height,
+            "frameRateCeiling": frameRate
+          ]))
+        case .cancelled:
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "cancelled", nativeCode: 120, message: "Native production export was cancelled.")))
+        default:
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "export_failed", nativeCode: 121, message: exporter.error?.localizedDescription ?? "iOS production export failed.")))
+        }
       }
     }
     #else

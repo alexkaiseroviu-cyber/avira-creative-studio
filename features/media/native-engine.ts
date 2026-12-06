@@ -116,7 +116,7 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
     videoTracks[0].clips[0].id === onlyClip?.id &&
     allClips.length === 1 &&
     onlyClip?.kind === "video" &&
-    onlyClip.sourceKind !== "photo" &&
+    (onlyClip.sourceKind === undefined || onlyClip.sourceKind === "video") &&
     Boolean(onlyClip.sourceUri) &&
     onlyClip.sourceUri === request.sourceUri
   );

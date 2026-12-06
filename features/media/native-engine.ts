@@ -89,11 +89,12 @@ export function validateExportRequest(request: ExportRequest): ExportRequest {
   if (!request.outputUri.trim()) throw new Error("Invalid export request: outputUri is required");
   if (request.sourceUri !== undefined && !request.sourceUri.trim()) throw new Error("Invalid export request: sourceUri cannot be empty");
   if (request.sourceUri !== undefined && request.sourceUri === request.outputUri) throw new Error("Invalid export request: outputUri must differ from sourceUri");
-  if (request.width <= 0 || request.height <= 0) throw new Error("Invalid export request: width and height must be positive");
-  if (request.frameRate <= 0) throw new Error("Invalid export request: frameRate must be positive");
-  if (request.durationUs !== undefined && request.durationUs <= 0) throw new Error("Invalid export request: durationUs must be positive");
-  if (request.sourceStartUs !== undefined && request.sourceStartUs < 0) throw new Error("Invalid export request: sourceStartUs cannot be negative");
+  if (!Number.isFinite(request.width) || request.width <= 0 || !Number.isFinite(request.height) || request.height <= 0) throw new Error("Invalid export request: width and height must be finite positive numbers");
+  if (!Number.isFinite(request.frameRate) || request.frameRate <= 0) throw new Error("Invalid export request: frameRate must be a finite positive number");
+  if (request.durationUs !== undefined && (!Number.isFinite(request.durationUs) || request.durationUs <= 0)) throw new Error("Invalid export request: durationUs must be a finite positive number");
+  if (request.sourceStartUs !== undefined && (!Number.isFinite(request.sourceStartUs) || request.sourceStartUs < 0)) throw new Error("Invalid export request: sourceStartUs must be finite and non-negative");
   if (request.sourceEndUs !== undefined && request.sourceStartUs === undefined) throw new Error("Invalid export request: sourceStartUs is required when sourceEndUs is provided");
+  if (request.sourceEndUs !== undefined && !Number.isFinite(request.sourceEndUs)) throw new Error("Invalid export request: sourceEndUs must be finite");
   if (request.sourceStartUs !== undefined && request.sourceEndUs !== undefined && request.sourceEndUs <= request.sourceStartUs) throw new Error("Invalid export request: sourceEndUs must be greater than sourceStartUs");
   return Object.freeze({ ...request });
 }
@@ -105,10 +106,21 @@ export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyReque
 }
 
 export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
+  const allClips = request.timeline.tracks.flatMap((track) => track.clips);
   const videoTracks = request.timeline.tracks.filter((track) => track.kind === "video");
-  const videoClips = videoTracks.flatMap((track) => track.clips).filter((clip) => clip.kind === "video" && Boolean(clip.sourceUri));
-  const hasUnsupportedLayers = request.timeline.tracks.some((track) => track.kind === "text" || track.kind === "audio");
-  return videoTracks.length === 1 && videoClips.length === 1 && Boolean(request.sourceUri) && !hasUnsupportedLayers;
+  const [onlyClip] = allClips;
+  // The current native adapters export one source-backed video only. Requiring
+  // exactly one clip prevents extra, unrendered clips from being silently lost.
+  return (
+    videoTracks.length === 1 &&
+    videoTracks[0].clips.length === 1 &&
+    videoTracks[0].clips[0].id === onlyClip?.id &&
+    allClips.length === 1 &&
+    onlyClip?.kind === "video" &&
+    (onlyClip.sourceKind === undefined || onlyClip.sourceKind === "video") &&
+    Boolean(onlyClip.sourceUri) &&
+    onlyClip.sourceUri === request.sourceUri
+  );
 }
 
 export type NativeExportPlatform = "ios" | "android" | "web";

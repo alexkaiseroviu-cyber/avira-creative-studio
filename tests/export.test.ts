@@ -33,7 +33,16 @@ describe("A.V.I.R.A. production export settings", () => {
   it("rejects invalid native export ranges before platform work", () => {
     const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
     expect(() => validateExportRequest({ ...request, sourceEndUs: 1, sourceStartUs: 2 })).toThrow("sourceEndUs must be greater");
-    expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be positive");
+    expect(() => validateExportRequest({ ...request, width: 0 })).toThrow("width and height must be finite positive numbers");
+  });
+
+  it("rejects non-finite native export values before platform work", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    expect(() => validateExportRequest({ ...request, width: Number.NaN })).toThrow("finite positive");
+    expect(() => validateExportRequest({ ...request, height: Number.POSITIVE_INFINITY })).toThrow("finite positive");
+    expect(() => validateExportRequest({ ...request, frameRate: Number.NaN })).toThrow("finite positive");
+    expect(() => validateExportRequest({ ...request, sourceStartUs: Number.NaN })).toThrow("finite and non-negative");
+    expect(() => validateExportRequest({ ...request, sourceStartUs: 0, sourceEndUs: Number.POSITIVE_INFINITY })).toThrow("sourceEndUs must be finite");
   });
 
   it("normalizes platform bridge errors into the A.V.I.R.A. envelope", () => {
@@ -69,5 +78,57 @@ describe("A.V.I.R.A. production export settings", () => {
     expect(getNativeExportBlockReason({
       decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
     }, silentVideo, "android")).toBeNull();
+  });
+
+  it("rejects a native export when any extra clip would be omitted", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const primaryClip = { ...videoTrack.clips[0], sourceUri: "file://source.mp4" };
+    const extraClip = { ...videoTrack.clips[1], sourceUri: undefined };
+    const incompleteTimeline = {
+      ...request,
+      sourceUri: "file://source.mp4",
+      timeline: {
+        ...request.timeline,
+        tracks: [{ ...videoTrack, clips: [primaryClip, extraClip] }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(incompleteTimeline)).toBe(false);
+    expect(getNativeExportBlockReason({
+      decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
+    }, incompleteTimeline, "ios")).toContain("one source-backed video clip");
+  });
+
+  it("rejects still-image assets routed through the video track", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/photo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const photoAsVideo = {
+      ...request,
+      sourceUri: "file://source-photo.jpg",
+      timeline: {
+        ...request.timeline,
+        tracks: [{ ...videoTrack, clips: [{ ...videoTrack.clips[0], sourceUri: "file://source-photo.jpg", sourceKind: "photo" as const }] }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(photoAsVideo)).toBe(false);
+  });
+
+  it("rejects text clips placed on a video track instead of silently omitting them", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const mixedTrack = {
+      ...request,
+      sourceUri: "file://source.mp4",
+      timeline: {
+        ...request.timeline,
+        tracks: [{
+          ...videoTrack,
+          clips: [{ ...videoTrack.clips[0], sourceUri: "file://source.mp4" }, {
+            ...videoTrack.clips[1], id: "text-on-video-track", kind: "text" as const, sourceUri: undefined,
+          }],
+        }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(mixedTrack)).toBe(false);
   });
 });

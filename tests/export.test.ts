@@ -90,6 +90,20 @@ describe("A.V.I.R.A. production export settings", () => {
     }, incompleteTimeline, "ios")).toContain("one source-backed video clip");
   });
 
+  it("rejects still-image assets routed through the video track", () => {
+    const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/photo.mp4");
+    const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;
+    const photoAsVideo = {
+      ...request,
+      sourceUri: "file://source-photo.jpg",
+      timeline: {
+        ...request.timeline,
+        tracks: [{ ...videoTrack, clips: [{ ...videoTrack.clips[0], sourceUri: "file://source-photo.jpg", sourceKind: "photo" as const }] }],
+      },
+    };
+    expect(canUseNativeSingleVideoExport(photoAsVideo)).toBe(false);
+  });
+
   it("rejects text clips placed on a video track instead of silently omitting them", () => {
     const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
     const videoTrack = request.timeline.tracks.find((track) => track.kind === "video")!;

@@ -89,7 +89,7 @@ export function validateExportRequest(request: ExportRequest): ExportRequest {
   if (!request.outputUri.trim()) throw new Error("Invalid export request: outputUri is required");
   if (request.sourceUri !== undefined && !request.sourceUri.trim()) throw new Error("Invalid export request: sourceUri cannot be empty");
   if (request.sourceUri !== undefined && request.sourceUri === request.outputUri) throw new Error("Invalid export request: outputUri must differ from sourceUri");
-  if (!Number.isFinite(request.width) || request.width <= 0 || !Number.isFinite(request.height) || request.height <= 0) throw new Error("Invalid export request: width and height must be finite positive numbers");
+  if (!Number.isFinite(request.width) || request.width <= 0 || !Number.isFinite(request.height) || request.height <= 0) throw new Error("Invalid export request: width and height must be positive finite numbers");
   if (!Number.isFinite(request.frameRate) || request.frameRate <= 0) throw new Error("Invalid export request: frameRate must be a finite positive number");
   if (request.durationUs !== undefined && (!Number.isFinite(request.durationUs) || request.durationUs <= 0)) throw new Error("Invalid export request: durationUs must be a finite positive number");
   if (request.sourceStartUs !== undefined && (!Number.isFinite(request.sourceStartUs) || request.sourceStartUs < 0)) throw new Error("Invalid export request: sourceStartUs must be finite and non-negative");

@@ -219,13 +219,43 @@ public final class AVIRAMediaCoreModule: Module {
     }
     try? FileManager.default.removeItem(at: outputURL)
     let asset = AVURLAsset(url: inputURL)
-    guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create the production exporter.")))
+    let format = request["format"] as? String ?? "mp4"
+    let quality = request["quality"] as? String ?? "high"
+    let requestedPreset: String
+    switch quality {
+    case "balanced":
+      requestedPreset = AVAssetExportPresetMediumQuality
+    case "maximum" where format == "mov":
+      requestedPreset = AVAssetExportPresetHEVCHighestQuality
+    default:
+      requestedPreset = AVAssetExportPresetHighestQuality
+    }
+    let compatiblePresets = AVAssetExportSession.exportPresets(compatibleWith: asset)
+    let selectedPreset = compatiblePresets.contains(requestedPreset)
+      ? requestedPreset
+      : AVAssetExportPresetHighestQuality
+    guard compatiblePresets.contains(selectedPreset),
+          let exporter = AVAssetExportSession(asset: asset, presetName: selectedPreset) else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create an exporter for the requested quality profile.")))
       return
     }
     exporter.outputURL = outputURL
-    exporter.outputFileType = (request["format"] as? String) == "mov" ? .mov : .mp4
+    let outputFileType: AVFileType = format == "mov" ? .mov : .mp4
+    guard exporter.supportedFileTypes.contains(outputFileType) else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 126, message: "The selected iOS export preset does not support the requested output format.")))
+      return
+    }
+    exporter.outputFileType = outputFileType
     exporter.shouldOptimizeForNetworkUse = false
+    if (request["includeAudio"] as? Bool) == false {
+      let audioMix = AVMutableAudioMix()
+      audioMix.inputParameters = asset.tracks(withMediaType: .audio).map { track in
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.setVolume(0.0, at: .zero)
+        return parameters
+      }
+      exporter.audioMix = audioMix
+    }
     if let startUs = request["sourceStartUs"] as? Double,
        let endUs = request["sourceEndUs"] as? Double,
        endUs > startUs {

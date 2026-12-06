@@ -77,7 +77,7 @@ export default function WallpaperEditorScreen() {
           <ToolButton icon="sparkles-outline" label="Live ready" active={document.liveWallpaperEnabled} onPress={() => dispatch({ type: "LIVE_WALLPAPER_TOGGLED" })} />
         </View>
 
-        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.warning : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{saveState === "loading" ? "Restoring local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages.</Text></View></View>
+        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.champagneStart : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{saveState === "loading" ? "Restoring local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages.</Text></View></View>
         <VectraProductStamp compact />
       </ScrollView>
     </ScreenContainer>

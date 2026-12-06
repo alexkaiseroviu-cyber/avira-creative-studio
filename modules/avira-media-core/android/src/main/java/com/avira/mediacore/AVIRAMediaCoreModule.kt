@@ -330,9 +330,19 @@ class AVIRAMediaCoreModule : Module() {
       .apply { if (sourceEndUs != null && sourceEndUs > sourceStartUs) setEndPositionMs(sourceEndUs / 1_000L) }
       .build()
     val mediaItem = MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(clipping).build()
-    val maxHeight = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1)
-    val videoEffects = if (maxHeight != null) listOf(Presentation.createForHeight(maxHeight)) else emptyList()
-    val editedMediaItem = EditedMediaItem.Builder(mediaItem).setEffects(Effects(emptyList(), videoEffects)).build()
+    val width = (request["width"] as? Number)?.toInt() ?: 0
+    val height = (request["height"] as? Number)?.toInt() ?: 0
+    val frameRate = (request["frameRate"] as? Number)?.toInt() ?: 0
+    if (width <= 0 || height <= 0 || frameRate <= 0) {
+      promise.reject("export_failed", "Export width, height, and frameRate must be positive.", null)
+      return
+    }
+    // Explicit canvas dimensions; fit preserves the complete source frame.
+    val videoEffects = listOf(Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT))
+    val editedMediaItem = EditedMediaItem.Builder(mediaItem)
+      .setFrameRate(frameRate)
+      .setEffects(Effects(emptyList(), videoEffects))
+      .build()
     val handler = Handler(Looper.getMainLooper()); val progressHolder = ProgressHolder()
     lateinit var progressPoller: Runnable
     val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
@@ -343,7 +353,7 @@ class AVIRAMediaCoreModule : Module() {
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
         }
-        promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs))
+        promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs, "width" to width, "height" to height, "frameRateCeiling" to frameRate))
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
         handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)

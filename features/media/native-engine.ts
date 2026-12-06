@@ -105,10 +105,18 @@ export function proxyProfileForKind(kind: ProxyRequest["kind"]): Pick<ProxyReque
 }
 
 export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
+  const allClips = request.timeline.tracks.flatMap((track) => track.clips);
   const videoTracks = request.timeline.tracks.filter((track) => track.kind === "video");
-  const videoClips = videoTracks.flatMap((track) => track.clips).filter((clip) => clip.kind === "video" && Boolean(clip.sourceUri));
-  const hasUnsupportedLayers = request.timeline.tracks.some((track) => track.kind === "text" || track.kind === "audio");
-  return videoTracks.length === 1 && videoClips.length === 1 && Boolean(request.sourceUri) && !hasUnsupportedLayers;
+  const [onlyClip] = allClips;
+  // The current native adapters export one source-backed video only. Requiring
+  // exactly one clip prevents extra, unrendered clips from being silently lost.
+  return (
+    videoTracks.length === 1 &&
+    allClips.length === 1 &&
+    onlyClip?.kind === "video" &&
+    Boolean(onlyClip.sourceUri) &&
+    onlyClip.sourceUri === request.sourceUri
+  );
 }
 
 export type NativeExportPlatform = "ios" | "android" | "web";

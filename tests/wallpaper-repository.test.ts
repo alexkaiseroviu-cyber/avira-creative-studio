@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { store } = vi.hoisted(() => ({ store: new Map<string, string>() }));
+const { store, readError } = vi.hoisted(() => ({ store: new Map<string, string>(), readError: { current: false } }));
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
-    getItem: async (key: string) => store.get(key) ?? null,
+    getItem: async (key: string) => { if (readError.current) throw new Error("temporary storage read failure"); return store.get(key) ?? null; },
     setItem: async (key: string, value: string) => { store.set(key, value); },
   },
 }));
@@ -13,20 +13,25 @@ import { createWallpaperDocument } from "../features/wallpaper/model";
 import { loadWallpaperDocument, parseStoredWallpaper, saveWallpaperDocument } from "../features/wallpaper/repository";
 
 describe("wallpaper local repository", () => {
-  beforeEach(() => store.clear());
+  beforeEach(() => { store.clear(); readError.current = false; });
 
   it("round-trips the complete wallpaper document", async () => {
     const document = { ...createWallpaperDocument(), device: "tablet" as const, layers: 4, revision: 9 };
     await saveWallpaperDocument(document);
-    expect(await loadWallpaperDocument()).toEqual(document);
+    expect(await loadWallpaperDocument()).toEqual({ status: "loaded", document });
   });
 
   it("returns null for missing, malformed, unsupported, or invalid documents", async () => {
-    expect(await loadWallpaperDocument()).toBeNull();
+    expect(await loadWallpaperDocument()).toEqual({ status: "empty" });
     store.set("avira.wallpaper.current", "{");
-    expect(await loadWallpaperDocument()).toBeNull();
+    expect(await loadWallpaperDocument()).toEqual({ status: "empty" });
     expect(parseStoredWallpaper({ schemaVersion: 2, document: createWallpaperDocument() })).toBeNull();
     expect(parseStoredWallpaper({ schemaVersion: 1, document: { ...createWallpaperDocument(), layers: 25 } })).toBeNull();
+  });
+
+  it("distinguishes a storage read failure from a missing project", async () => {
+    readError.current = true;
+    expect(await loadWallpaperDocument()).toEqual({ status: "error" });
   });
 
   it("serializes overlapping saves so the newest requested document wins", async () => {

@@ -231,20 +231,23 @@ public final class AVIRAMediaCoreModule: Module {
       requestedPreset = AVAssetExportPresetHighestQuality
     }
     let compatiblePresets = AVAssetExportSession.exportPresets(compatibleWith: asset)
-    let selectedPreset = compatiblePresets.contains(requestedPreset)
-      ? requestedPreset
-      : AVAssetExportPresetHighestQuality
-    guard compatiblePresets.contains(selectedPreset),
-          let exporter = AVAssetExportSession(asset: asset, presetName: selectedPreset) else {
-      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create an exporter for the requested quality profile.")))
+    let outputFileType: AVFileType = format == "mov" ? .mov : .mp4
+    let presetCandidates = requestedPreset == AVAssetExportPresetHighestQuality
+      ? [requestedPreset]
+      : [requestedPreset, AVAssetExportPresetHighestQuality]
+    var exporter: AVAssetExportSession?
+    for preset in presetCandidates where compatiblePresets.contains(preset) {
+      if let candidate = AVAssetExportSession(asset: asset, presetName: preset),
+         candidate.supportedFileTypes.contains(outputFileType) {
+        exporter = candidate
+        break
+      }
+    }
+    guard let exporter else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 119, message: "iOS could not create an exporter compatible with the requested quality and output format.")))
       return
     }
     exporter.outputURL = outputURL
-    let outputFileType: AVFileType = format == "mov" ? .mov : .mp4
-    guard exporter.supportedFileTypes.contains(outputFileType) else {
-      completion(.failure(structuredError(code: "export_failed", nativeCode: 126, message: "The selected iOS export preset does not support the requested output format.")))
-      return
-    }
     exporter.outputFileType = outputFileType
     exporter.shouldOptimizeForNetworkUse = false
     if (request["includeAudio"] as? Bool) == false {

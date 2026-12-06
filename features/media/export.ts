@@ -41,7 +41,7 @@ export function exportReducer(state: ExportSettings, action: ExportAction): Expo
 }
 
 export function getExportLabel(settings: ExportSettings): string {
-  return `${settings.width}×${settings.height} · ${settings.frameRate}fps · ${settings.format.toUpperCase()}`;
+  return `${settings.width}×${settings.height} · up to ${settings.frameRate}fps · ${settings.format.toUpperCase()}`;
 }
 
 export function buildExportRequest(document: TimelineDocument, settings: ExportSettings, outputUri: string): ExportRequest {

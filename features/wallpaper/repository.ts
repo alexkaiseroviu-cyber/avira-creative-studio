@@ -47,14 +47,28 @@ export function parseStoredWallpaper(value: unknown): WallpaperDocument | null {
   };
 }
 
-export async function loadWallpaperDocument(): Promise<WallpaperDocument | null> {
+export type WallpaperLoadResult =
+  | { status: "loaded"; document: WallpaperDocument }
+  | { status: "empty" }
+  | { status: "error" };
+
+export async function loadWallpaperDocument(): Promise<WallpaperLoadResult> {
+  let value: string | null;
   try {
-    const value = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!value) return null;
-    return parseStoredWallpaper(JSON.parse(value) as unknown);
+    value = await AsyncStorage.getItem(STORAGE_KEY);
   } catch {
-    return null;
+    return { status: "error" };
   }
+  if (!value) return { status: "empty" };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value) as unknown;
+  } catch {
+    return { status: "empty" };
+  }
+  const document = parseStoredWallpaper(parsed);
+  return document ? { status: "loaded", document } : { status: "empty" };
 }
 
 let pendingWrite: Promise<void> = Promise.resolve();

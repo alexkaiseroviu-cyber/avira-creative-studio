@@ -21,7 +21,7 @@ describe("wallpaper local repository", () => {
     expect(await loadWallpaperDocument()).toEqual({ status: "loaded", document });
   });
 
-  it("returns null for missing, malformed, unsupported, or invalid documents", async () => {
+  it("treats missing, malformed, unsupported, or invalid documents as empty", async () => {
     expect(await loadWallpaperDocument()).toEqual({ status: "empty" });
     store.set("avira.wallpaper.current", "{");
     expect(await loadWallpaperDocument()).toEqual({ status: "empty" });
@@ -38,6 +38,6 @@ describe("wallpaper local repository", () => {
     const first = { ...createWallpaperDocument(), revision: 1 };
     const second = { ...first, device: "android" as const, revision: 2 };
     await Promise.all([saveWallpaperDocument(first), saveWallpaperDocument(second)]);
-    expect(await loadWallpaperDocument()).toEqual(second);
+    expect(await loadWallpaperDocument()).toEqual({ status: "loaded", document: second });
   });
 });

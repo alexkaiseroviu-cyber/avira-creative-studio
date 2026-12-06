@@ -112,6 +112,8 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
   // exactly one clip prevents extra, unrendered clips from being silently lost.
   return (
     videoTracks.length === 1 &&
+    videoTracks[0].clips.length === 1 &&
+    videoTracks[0].clips[0].id === onlyClip?.id &&
     allClips.length === 1 &&
     onlyClip?.kind === "video" &&
     Boolean(onlyClip.sourceUri) &&

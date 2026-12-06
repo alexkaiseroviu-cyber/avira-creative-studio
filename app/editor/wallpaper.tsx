@@ -1,18 +1,43 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
 import { createWallpaperDocument, wallpaperDevices, wallpaperReducer, type WallpaperDevice } from "@/features/wallpaper/model";
+import { loadWallpaperDocument, saveWallpaperDocument } from "@/features/wallpaper/repository";
 
 const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
 
 export default function WallpaperEditorScreen() {
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
+  const [restored, setRestored] = useState(false);
+  const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const device = wallpaperDevices[document.device];
+
+  useEffect(() => {
+    let active = true;
+    void loadWallpaperDocument().then((saved) => {
+      if (!active) return;
+      if (saved) dispatch({ type: "DOCUMENT_RESTORED", document: saved });
+      setRestored(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    let active = true;
+    setSaveState("saving");
+    void saveWallpaperDocument(document).then(
+      () => { if (active) setSaveState("saved"); },
+      () => { if (active) setSaveState("error"); },
+    );
+    return () => { active = false; };
+  }, [document, restored]);
+
   return (
     <ScreenContainer>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -52,7 +77,7 @@ export default function WallpaperEditorScreen() {
           <ToolButton icon="sparkles-outline" label="Live ready" active={document.liveWallpaperEnabled} onPress={() => dispatch({ type: "LIVE_WALLPAPER_TOGGLED" })} />
         </View>
 
-        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={AVIRA_COLORS.success} name="cloud-offline-outline" size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{document.liveWallpaperEnabled ? "Live wallpaper foundation enabled" : "Offline-first canvas ready"}</Text><Text style={styles.statusBody}>Your design remains editable locally. Export and device-specific rendering can be added without blocking the creative workspace.</Text></View></View>
+        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.warning : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{saveState === "loading" ? "Restoring local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages.</Text></View></View>
         <VectraProductStamp compact />
       </ScrollView>
     </ScreenContainer>

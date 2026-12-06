@@ -1,11 +1,29 @@
 import type { Express } from "express";
+import { currentSessionCookie } from "./cookies";
 import { ENV } from "./env";
+import { sdk } from "./sdk";
+
+export function isSafeStorageKey(key: string): boolean {
+  if (!key || key.length > 1024 || key.startsWith("/") || key.includes("\\") || key.includes("\0")) return false;
+  const segments = key.split("/");
+  return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
 
 export function registerStorageProxy(app: Express) {
   app.get("/manus-storage/*", async (req, res) => {
     const key = (req.params as Record<string, string>)[0];
-    if (!key) {
-      res.status(400).send("Missing storage key");
+    if (!key || !isSafeStorageKey(key)) {
+      res.status(400).send("Invalid storage key");
+      return;
+    }
+
+    const authorization = req.headers.authorization;
+    const bearerToken = typeof authorization === "string" && authorization.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length).trim()
+      : undefined;
+    const session = await sdk.verifySession(bearerToken || currentSessionCookie(req));
+    if (!session || !ENV.appId || session.appId !== ENV.appId || session.openId.startsWith("cron_")) {
+      res.status(401).send("Authentication required");
       return;
     }
 
@@ -32,14 +50,19 @@ export function registerStorageProxy(app: Express) {
         return;
       }
 
-      const { url } = (await forgeResp.json()) as { url: string };
-      if (!url) {
+      const result = await forgeResp.json() as { url?: unknown };
+      if (typeof result.url !== "string") {
         res.status(502).send("Empty signed URL from backend");
         return;
       }
+      const signedUrl = new URL(result.url);
+      if (signedUrl.protocol !== "https:") {
+        res.status(502).send("Storage backend returned an invalid signed URL");
+        return;
+      }
 
-      res.set("Cache-Control", "no-store");
-      res.redirect(307, url);
+      res.set("Cache-Control", "private, no-store");
+      res.redirect(307, signedUrl.toString());
     } catch {
       console.error("[StorageProxy] failed");
       res.status(502).send("Storage proxy error");

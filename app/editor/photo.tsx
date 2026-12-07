@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { useReducer, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS, AviraAccentGradient, AviraMicroMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
@@ -12,34 +12,48 @@ import { AVIRA_TYPE } from "@/constants/typography";
 import {
   createPhotoDocument,
   photoReducer,
+  getPresetAdjustments,
   type PhotoAdjustmentKey,
   type PhotoCropPreset,
   type PhotoPreset,
 } from "@/features/photo/model";
+import { getPhotoEngine } from "@/features/photo/engine";
 
-type PhotoTool = "adjust" | "filters" | "crop";
-
-type ControlDefinition = {
-  key: PhotoAdjustmentKey;
-  label: string;
-  detail: string;
-};
+type PhotoTool = "light" | "color" | "detail" | "crop" | "history";
+type ControlDefinition = { key: PhotoAdjustmentKey; label: string; detail: string };
 
 const tools: { key: PhotoTool; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: "adjust", label: "Adjust", icon: "options-outline" },
-  { key: "filters", label: "Filters", icon: "color-filter-outline" },
+  { key: "light", label: "Light", icon: "sunny-outline" },
+  { key: "color", label: "Color", icon: "color-palette-outline" },
+  { key: "detail", label: "Detail", icon: "options-outline" },
   { key: "crop", label: "Crop", icon: "crop-outline" },
+  { key: "history", label: "History", icon: "time-outline" },
 ];
 
 const lightControls: ControlDefinition[] = [
-  { key: "exposure", label: "Exposure", detail: "Overall light" },
-  { key: "brightness", label: "Brightness", detail: "Midtone lift" },
-  { key: "contrast", label: "Contrast", detail: "Depth & separation" },
+  { key: "exposure", label: "Exposure", detail: "Stops" },
+  { key: "contrast", label: "Contrast", detail: "Separation" },
+  { key: "highlights", label: "Highlights", detail: "Bright recovery" },
+  { key: "shadows", label: "Shadows", detail: "Dark lift" },
+  { key: "whites", label: "Whites", detail: "White point" },
+  { key: "blacks", label: "Blacks", detail: "Black point" },
+  { key: "brightness", label: "Brightness", detail: "Midtone bias" },
 ];
 
-const colourControls: ControlDefinition[] = [
-  { key: "saturation", label: "Saturation", detail: "Colour intensity" },
-  { key: "warmth", label: "Warmth", detail: "Temperature shift" },
+const colorControls: ControlDefinition[] = [
+  { key: "temperature", label: "Temp", detail: "Warm / cool" },
+  { key: "tint", label: "Tint", detail: "Green / magenta" },
+  { key: "vibrance", label: "Vibrance", detail: "Smart saturation" },
+  { key: "saturation", label: "Saturation", detail: "Global intensity" },
+];
+
+const detailControls: ControlDefinition[] = [
+  { key: "clarity", label: "Clarity", detail: "Structure" },
+  { key: "texture", label: "Texture", detail: "Fine detail" },
+  { key: "dehaze", label: "Dehaze", detail: "Atmosphere" },
+  { key: "sharpen", label: "Sharpen", detail: "Edges" },
+  { key: "vignette", label: "Vignette", detail: "Edge darken" },
+  { key: "grain", label: "Grain", detail: "Film texture" },
 ];
 
 const presets: { key: PhotoPreset; label: string; description: string }[] = [
@@ -50,11 +64,11 @@ const presets: { key: PhotoPreset; label: string; description: string }[] = [
 ];
 
 const cropPresets: { key: PhotoCropPreset; label: string; ratio: string }[] = [
-  { key: "original", label: "Original", ratio: "3:2" },
+  { key: "original", label: "Original", ratio: "—" },
   { key: "square", label: "Square", ratio: "1:1" },
   { key: "portrait", label: "Portrait", ratio: "4:5" },
   { key: "landscape", label: "Landscape", ratio: "16:9" },
-  { key: "free", label: "Free", ratio: "—" },
+  { key: "free", label: "Free", ratio: "Custom" },
 ];
 
 function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
@@ -64,12 +78,16 @@ function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string;
         <Text style={styles.sectionEyebrow}>{eyebrow}</Text>
         <Text style={styles.sectionTitle}>{title}</Text>
       </View>
-      {action && onAction ? <Pressable onPress={onAction} hitSlop={10}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
+      {action && onAction ? (
+        <Pressable onPress={onAction} hitSlop={10}><Text style={styles.sectionAction}>{action}</Text></Pressable>
+      ) : null}
     </View>
   );
 }
 
-function AdjustmentRow({ control, value, onChange }: { control: ControlDefinition; value: number; onChange: (delta: number) => void }) {
+function AdjustmentRow({
+  control, value, onChange, onCommit,
+}: { control: ControlDefinition; value: number; onChange: (next: number) => void; onCommit: () => void }) {
   const fill = `${Math.max(0, Math.min(100, 50 + value / 2))}%`;
   return (
     <View style={styles.adjustmentRow}>
@@ -78,9 +96,13 @@ function AdjustmentRow({ control, value, onChange }: { control: ControlDefinitio
         <Text style={styles.adjustmentDetail}>{control.detail}</Text>
       </View>
       <View style={styles.adjustmentControls}>
-        <Pressable accessibilityLabel={`Decrease ${control.label}`} style={styles.stepButton} onPress={() => onChange(-10)}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable>
+        <Pressable style={styles.stepButton} onPress={() => { onChange(value - 5); onCommit(); }}>
+          <Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} />
+        </Pressable>
         <View style={styles.valueTrack}><View style={[styles.valueFill, { width: fill }]} /><View style={styles.valueCenter} /></View>
-        <Pressable accessibilityLabel={`Increase ${control.label}`} style={styles.stepButton} onPress={() => onChange(10)}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable>
+        <Pressable style={styles.stepButton} onPress={() => { onChange(value + 5); onCommit(); }}>
+          <Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} />
+        </Pressable>
         <Text style={styles.value}>{value > 0 ? "+" : ""}{value}</Text>
       </View>
     </View>
@@ -89,26 +111,59 @@ function AdjustmentRow({ control, value, onChange }: { control: ControlDefinitio
 
 export default function PhotoEditorScreen() {
   const [document, dispatch] = useReducer(photoReducer, undefined, () => createPhotoDocument());
-  const [tool, setTool] = useState<PhotoTool>("adjust");
-  const [applied, setApplied] = useState(false);
+  const [tool, setTool] = useState<PhotoTool>("light");
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [nativeReady, setNativeReady] = useState(false);
+  const [status, setStatus] = useState("Import a photo to begin");
   const feedback = useAviraFeedback();
+  const renderGen = useRef(0);
 
-  const adjust = (key: PhotoAdjustmentKey, delta: number) => {
+  useEffect(() => {
+    getPhotoEngine().getCapabilities().then((c) => {
+      setNativeReady(c.preview);
+      if (!c.preview) setStatus("Native preview unavailable — source shown");
+    }).catch(() => setNativeReady(false));
+  }, []);
+
+  const refreshPreview = useCallback(async () => {
+    if (!document.sourceUri || !nativeReady) {
+      setPreviewUri(document.sourceUri ?? null);
+      return;
+    }
+    const gen = ++renderGen.current;
+    setRendering(true);
+    try {
+      const result = await getPhotoEngine().renderPreview({ document, quality: "preview", maxDimension: 1600 });
+      if (gen === renderGen.current) {
+        setPreviewUri(result.uri);
+        setStatus(`Preview ${result.width}×${result.height}`);
+      }
+    } catch (e) {
+      if (gen === renderGen.current) {
+        setPreviewUri(document.sourceUri);
+        setStatus(e instanceof Error ? e.message : "Preview failed");
+      }
+    } finally {
+      if (gen === renderGen.current) setRendering(false);
+    }
+  }, [document, nativeReady]);
+
+  useEffect(() => {
+    const t = setTimeout(() => { void refreshPreview(); }, 120);
+    return () => clearTimeout(t);
+  }, [refreshPreview]);
+
+  const setAdjustment = (key: PhotoAdjustmentKey, value: number) => {
     feedback.trigger("select");
-    setApplied(false);
-    dispatch({ type: "ADJUSTMENT_SET", key, value: document.adjustments[key] + delta });
+    dispatch({ type: "ADJUSTMENT_SET", key, value });
   };
+  const commitGroup = (label: string) => dispatch({ type: "GROUPED_COMMIT", label });
 
-  const setPreset = (preset: PhotoPreset) => {
+  const applyPreset = (preset: PhotoPreset) => {
     feedback.trigger("select");
-    setApplied(false);
-    dispatch({ type: "PRESET_APPLIED", preset });
-  };
-
-  const reset = () => {
-    feedback.trigger("commit");
-    setApplied(false);
-    dispatch({ type: "RESET" });
+    dispatch({ type: "PRESET_APPLY", name: preset, adjustments: getPresetAdjustments(preset) });
   };
 
   const importPhoto = async () => {
@@ -116,77 +171,219 @@ export default function PhotoEditorScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
       if (result.canceled || !result.assets[0]?.uri) return;
-      dispatch({ type: "SOURCE_SELECTED", uri: result.assets[0].uri });
-      setApplied(false);
+      const asset = result.assets[0];
+      dispatch({ type: "SOURCE_SELECTED", uri: asset.uri, width: asset.width, height: asset.height });
+      setStatus("Source loaded");
       feedback.trigger("success");
     } catch {
+      feedback.trigger("error");
+      setStatus("Import failed");
+    }
+  };
+
+  const exportPhoto = async () => {
+    if (!document.sourceUri) return;
+    feedback.trigger("tap");
+    setStatus("Exporting…");
+    try {
+      const engine = getPhotoEngine();
+      const caps = await engine.getCapabilities();
+      if (!caps.fullResolution) {
+        setStatus("Export requires a development build with native photo module");
+        feedback.trigger("error");
+        return;
+      }
+      const out = `${document.sourceUri.replace(/\.[^.]+$/, "")}-avira-edit.jpg`;
+      const result = await engine.exportImage(document, { format: "jpeg", quality: 0.92, colorSpace: "srgb" }, out);
+      setStatus(`Exported ${result.width}×${result.height} · ${Math.round(result.bytes / 1024)} KB`);
+      feedback.trigger("success");
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Export failed");
       feedback.trigger("error");
     }
   };
 
-  const apply = () => {
-    dispatch({ type: "APPLY" });
-    feedback.trigger("success");
-    setApplied(true);
-  };
-
-  const previewTone = document.activePreset === "mono" ? "#7D8185" : document.activePreset === "warm" ? "#C39A70" : document.activePreset === "cinema" ? "#415467" : "#8EA3B7";
-  const previewRatio = document.crop.preset === "square" ? 1 : document.crop.preset === "portrait" ? 0.8 : document.crop.preset === "landscape" ? 1.78 : 1.5;
+  const displayUri = showOriginal ? document.sourceUri : previewUri ?? document.sourceUri;
+  const previewRatio =
+    document.crop.preset === "square" ? 1
+      : document.crop.preset === "portrait" ? 0.8
+        : document.crop.preset === "landscape" ? 16 / 9
+          : document.sourceWidth && document.sourceHeight
+            ? document.sourceWidth / document.sourceHeight
+            : 1.5;
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} style={styles.screen}>
       <View style={styles.header}>
-        <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
-        <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
-        <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
-        <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
+        <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}>
+          <Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} />
+        </Pressable>
+        <View style={styles.headerTitle}>
+          <AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} />
+          <View>
+            <Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text>
+            <Text style={styles.headerDocument}>{document.title}</Text>
+          </View>
+        </View>
+        <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}>
+          <Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} />
+          <Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text>
+        </Pressable>
+        <Pressable accessibilityLabel="Export photo" style={styles.exportButton} onPress={exportPhoto}>
+          <AviraAccentGradient />
+          <Ionicons name="download-outline" size={15} color={AVIRA_COLORS.obsidian} />
+          <Text style={styles.exportText}>Export</Text>
+        </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.contextRow}><View><Text style={styles.eyebrow}>PHOTO STUDIO / LOCAL</Text><Text style={styles.title}>Shape the light.</Text></View><VectraProductStamp compact light /></View>
+        <View style={styles.contextRow}>
+          <View>
+            <Text style={styles.eyebrow}>PHOTO STUDIO / NON-DESTRUCTIVE</Text>
+            <Text style={styles.title}>Shape the light.</Text>
+          </View>
+          <VectraProductStamp compact light />
+        </View>
 
         <View style={styles.canvasShell}>
-          <View style={[styles.canvas, { backgroundColor: previewTone, aspectRatio: previewRatio }]}>
-            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
-              <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
-              <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
-              <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />
-            </>}
-            <View style={styles.focusFrame}><View style={styles.focusCornerTL} /><View style={styles.focusCornerTR} /><View style={styles.focusCornerBL} /><View style={styles.focusCornerBR} /></View>
-            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "ADJUSTMENTS APPLIED / SESSION" : "ILLUSTRATIVE PREVIEW / IMPORT A PHOTO"}</Text></View>
+          <View style={[styles.canvas, { aspectRatio: previewRatio }]}>
+            {displayUri ? (
+              <Image source={{ uri: displayUri }} contentFit="contain" transition={100} style={styles.sourceImage} />
+            ) : (
+              <View style={styles.emptyCanvas}>
+                <Ionicons name="image-outline" size={36} color={AVIRA_COLORS.mutedOnDark} />
+                <Text style={styles.emptyText}>Import a photograph</Text>
+              </View>
+            )}
+            {rendering ? (
+              <View style={styles.renderBadge}><ActivityIndicator size="small" color={AVIRA_COLORS.obsidian} /></View>
+            ) : null}
+            <Pressable style={styles.compareButton} onPressIn={() => setShowOriginal(true)} onPressOut={() => setShowOriginal(false)}>
+              <Text style={styles.compareText}>{showOriginal ? "ORIGINAL" : "EDITED"}</Text>
+            </Pressable>
           </View>
-          <View style={styles.canvasRail}><Text style={styles.railLabel}>{document.crop.preset.toUpperCase()}</Text><Text style={styles.railValue}>{document.crop.rotation}° · {document.crop.zoom.toFixed(1)}×</Text></View>
+          <View style={styles.canvasRail}>
+            <Text style={styles.railLabel}>{nativeReady ? "NATIVE PREVIEW" : "SOURCE ONLY"}</Text>
+            <Text style={styles.railValue}>{status}</Text>
+          </View>
         </View>
 
         <View style={styles.toolRail} accessibilityRole="tablist">
           {tools.map((item) => {
             const active = tool === item.key;
-            return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={`${item.label} tools`} style={[styles.toolTab, active && styles.toolTabActive]} onPress={() => { feedback.trigger("select"); setTool(item.key); }}><Ionicons name={item.icon} size={17} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.mutedOnDark} /><Text style={[styles.toolLabel, active && styles.toolLabelActive]}>{item.label}</Text></Pressable>;
+            return (
+              <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: active }}
+                style={[styles.toolTab, active && styles.toolTabActive]}
+                onPress={() => { feedback.trigger("select"); setTool(item.key); }}>
+                <Ionicons name={item.icon} size={16} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.mutedOnDark} />
+                <Text style={[styles.toolLabel, active && styles.toolLabelActive]}>{item.label}</Text>
+              </Pressable>
+            );
           })}
         </View>
 
-        {tool === "adjust" ? <View style={styles.panel}>
-          <SectionHeading eyebrow="TONAL RANGE" title="Light" action="Reset" onAction={reset} />
-          <View style={styles.controlGroup}>{lightControls.map((control) => <AdjustmentRow key={control.key} control={control} value={document.adjustments[control.key]} onChange={(delta) => adjust(control.key, delta)} />)}</View>
-          <SectionHeading eyebrow="COLOUR GRADE" title="Colour" />
-          <View style={styles.controlGroup}>{colourControls.map((control) => <AdjustmentRow key={control.key} control={control} value={document.adjustments[control.key]} onChange={(delta) => adjust(control.key, delta)} />)}</View>
-        </View> : null}
+        {tool === "light" ? (
+          <View style={styles.panel}>
+            <SectionHeading eyebrow="TONAL RANGE" title="Light" action="Reset" onAction={() => dispatch({ type: "RESET" })} />
+            <View style={styles.controlGroup}>
+              {lightControls.map((control) => (
+                <AdjustmentRow key={control.key} control={control} value={document.adjustments[control.key]}
+                  onChange={(v) => setAdjustment(control.key, v)} onCommit={() => commitGroup(control.label)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
 
-        {tool === "filters" ? <View style={styles.panel}>
-          <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
-          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Photo import and image preview are active. Tone and filter values are stored as editable settings; pixel-level filter rendering and file export are not connected yet.</Text></View>
-        </View> : null}
+        {tool === "color" ? (
+          <View style={styles.panel}>
+            <SectionHeading eyebrow="COLOUR GRADE" title="Color" />
+            <View style={styles.controlGroup}>
+              {colorControls.map((control) => (
+                <AdjustmentRow key={control.key} control={control} value={document.adjustments[control.key]}
+                  onChange={(v) => setAdjustment(control.key, v)} onCommit={() => commitGroup(control.label)} />
+              ))}
+            </View>
+            <SectionHeading eyebrow="LOOKS" title="Presets" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {presets.map((preset) => (
+                <Pressable key={preset.key} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => applyPreset(preset.key)}>
+                  <Text style={styles.filterLabel}>{preset.label}</Text>
+                  <Text style={styles.filterDescription}>{preset.description}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
 
-        {tool === "crop" ? <View style={styles.panel}>
-          <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
-          <Text style={styles.panelIntro}>Crop framing is applied to the imported image preview. Permanent crop rendering and file export are not implemented yet.</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET_SET", preset: preset.key }); }}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
-          <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" }); }}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "clockwise" }); }}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
-          <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 }); }}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 }); }}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
-        </View> : null}
+        {tool === "detail" ? (
+          <View style={styles.panel}>
+            <SectionHeading eyebrow="STRUCTURE" title="Detail" />
+            <View style={styles.controlGroup}>
+              {detailControls.map((control) => (
+                <AdjustmentRow key={control.key} control={control} value={document.adjustments[control.key]}
+                  onChange={(v) => setAdjustment(control.key, v)} onCommit={() => commitGroup(control.label)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
 
-        <View style={styles.footerRow}><Text style={styles.footer}>REVISION {String(document.revision).padStart(2, "0")} · OFFLINE-FIRST PHOTO EDITING</Text><Text style={styles.footer}>VECTRA SIGNAL</Text></View>
+        {tool === "crop" ? (
+          <View style={styles.panel}>
+            <SectionHeading eyebrow="COMPOSITION" title="Frame" action="Reset" onAction={() => dispatch({ type: "CROP_PRESET", preset: "original" })} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>
+              {cropPresets.map((preset) => (
+                <Pressable key={preset.key} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]}
+                  onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET", preset: preset.key }); commitGroup(`Crop ${preset.label}`); }}>
+                  <Text style={styles.cropRatio}>{preset.ratio}</Text>
+                  <Text style={styles.cropLabel}>{preset.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View style={styles.cropActions}>
+              <Pressable style={styles.cropAction} onPress={() => { dispatch({ type: "ROTATE", degrees: -90 }); commitGroup("Rotate left"); }}>
+                <Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text>
+              </Pressable>
+              <Pressable style={styles.cropAction} onPress={() => { dispatch({ type: "FLIP", axis: "horizontal" }); commitGroup("Flip H"); }}>
+                <Ionicons name="swap-horizontal-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Flip H</Text>
+              </Pressable>
+              <Pressable style={styles.cropAction} onPress={() => { dispatch({ type: "ROTATE", degrees: 90 }); commitGroup("Rotate right"); }}>
+                <Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {tool === "history" ? (
+          <View style={styles.panel}>
+            <SectionHeading eyebrow="SESSION" title="History" />
+            <View style={styles.historyActions}>
+              <Pressable style={styles.cropAction} onPress={() => dispatch({ type: "HISTORY_UNDO" })}>
+                <Ionicons name="arrow-undo" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Undo</Text>
+              </Pressable>
+              <Pressable style={styles.cropAction} onPress={() => dispatch({ type: "HISTORY_REDO" })}>
+                <Ionicons name="arrow-redo" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Redo</Text>
+              </Pressable>
+              <Pressable style={styles.cropAction} onPress={() => dispatch({ type: "SNAPSHOT_CREATE", name: `Snapshot ${document.snapshots.length + 1}` })}>
+                <Ionicons name="bookmark-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Snapshot</Text>
+              </Pressable>
+            </View>
+            {document.history.length === 0 ? (
+              <Text style={styles.panelIntro}>No history yet. Adjustments commit when you release a control.</Text>
+            ) : (
+              document.history.map((entry, index) => (
+                <View key={entry.id} style={[styles.historyRow, index === document.historyIndex && styles.historyRowActive]}>
+                  <Text style={styles.historyLabel}>{entry.label}</Text>
+                  <Text style={styles.historyTime}>{new Date(entry.timestamp).toLocaleTimeString()}</Text>
+                </View>
+              ))
+            )}
+          </View>
+        ) : null}
+
+        <View style={styles.footerRow}>
+          <Text style={styles.footer}>REV {String(document.revision).padStart(3, "0")} · NON-DESTRUCTIVE</Text>
+          <Text style={styles.footer}>VECTRA SIGNAL</Text>
+        </View>
       </ScrollView>
     </ScreenContainer>
   );
@@ -199,7 +396,7 @@ const styles = StyleSheet.create({
   headerTitle: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 1, flexShrink: 1, minWidth: 0, marginLeft: 4 },
   headerKicker: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, letterSpacing: 1.35 },
   headerDocument: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, marginTop: 2 },
-  importButton: { minHeight: 40, flexShrink: 0, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: AVIRA_COLORS.platinum, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  importButton: { minHeight: 40, flexShrink: 0, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: AVIRA_COLORS.platinum, flexDirection: "row", alignItems: "center", gap: 5 },
   importText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, fontSize: 11 },
   exportButton: { minHeight: 42, flexShrink: 0, paddingHorizontal: 13, borderRadius: 14, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 6 },
   exportText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.obsidian, letterSpacing: 0.4 },
@@ -208,29 +405,23 @@ const styles = StyleSheet.create({
   eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.6 },
   title: { ...AVIRA_TYPE.displayLG, color: AVIRA_COLORS.ivory, fontSize: 31, marginTop: 5 },
   canvasShell: { borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, borderRadius: 22, padding: 8, backgroundColor: AVIRA_COLORS.carbonFiber, overflow: "hidden" },
-  sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-  canvas: { width: "100%", maxHeight: 360, minHeight: 260, borderRadius: 16, overflow: "hidden", position: "relative", justifyContent: "flex-end" },
-  sun: { position: "absolute", width: 112, height: 112, borderRadius: 56, right: 28, top: 30, backgroundColor: "#F4D29B" },
-  mountainBack: { position: "absolute", left: -50, right: -20, bottom: 75, height: 170, backgroundColor: "#526878", transform: [{ rotate: "-8deg" }] },
-  mountainFront: { position: "absolute", left: -70, right: -40, bottom: 8, height: 150, backgroundColor: AVIRA_COLORS.obsidian, transform: [{ rotate: "7deg" }] },
-  focusFrame: { position: "absolute", top: 22, right: 22, bottom: 22, left: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(244,240,232,0.26)" },
-  focusCornerTL: { position: "absolute", left: -1, top: -1, width: 20, height: 20, borderLeftWidth: 2, borderTopWidth: 2, borderColor: AVIRA_COLORS.platinum },
-  focusCornerTR: { position: "absolute", right: -1, top: -1, width: 20, height: 20, borderRightWidth: 2, borderTopWidth: 2, borderColor: AVIRA_COLORS.platinum },
-  focusCornerBL: { position: "absolute", left: -1, bottom: -1, width: 20, height: 20, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: AVIRA_COLORS.platinum },
-  focusCornerBR: { position: "absolute", right: -1, bottom: -1, width: 20, height: 20, borderRightWidth: 2, borderBottomWidth: 2, borderColor: AVIRA_COLORS.platinum },
-  canvasMeta: { padding: 16, zIndex: 2 },
-  canvasTitle: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.ivory, letterSpacing: 3 },
-  canvasSub: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, marginTop: 5, letterSpacing: 1.1 },
+  canvas: { width: "100%", maxHeight: 380, minHeight: 240, borderRadius: 16, overflow: "hidden", position: "relative", backgroundColor: "#0a0c0e", justifyContent: "center" },
+  sourceImage: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  emptyCanvas: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  emptyText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark },
+  renderBadge: { position: "absolute", top: 12, right: 12, backgroundColor: AVIRA_COLORS.ivory, borderRadius: 12, padding: 6 },
+  compareButton: { position: "absolute", bottom: 12, left: 12, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(244,240,232,0.25)" },
+  compareText: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.ivory, letterSpacing: 1.2 },
   canvasRail: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 3, paddingTop: 9 },
   railLabel: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, letterSpacing: 1.2 },
-  railValue: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.mutedOnDark, fontSize: 10 },
-  toolRail: { flexDirection: "row", gap: 8, padding: 5, borderRadius: 17, backgroundColor: AVIRA_COLORS.carbonFiber, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
-  toolTab: { flex: 1, minHeight: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
+  railValue: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.mutedOnDark, fontSize: 10, maxWidth: "60%", textAlign: "right" },
+  toolRail: { flexDirection: "row", gap: 4, padding: 5, borderRadius: 17, backgroundColor: AVIRA_COLORS.carbonFiber, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
+  toolTab: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", gap: 2 },
   toolTabActive: { backgroundColor: AVIRA_COLORS.ivory },
-  toolLabel: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 0.3 },
+  toolLabel: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.mutedOnDark, fontSize: 10 },
   toolLabelActive: { color: AVIRA_COLORS.obsidian },
   panel: { gap: 14 },
-  sectionHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 2 },
+  sectionHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
   sectionEyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.4 },
   sectionTitle: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.ivory, fontSize: 20, marginTop: 4 },
   sectionAction: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.platinum, letterSpacing: 0.4, paddingVertical: 8 },
@@ -238,37 +429,32 @@ const styles = StyleSheet.create({
   adjustmentRow: { gap: 9 },
   adjustmentCopy: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   adjustmentLabel: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.ivory, fontWeight: "700" },
-  adjustmentDetail: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 0.3 },
+  adjustmentDetail: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark },
   adjustmentControls: { flexDirection: "row", alignItems: "center", gap: 8 },
-  stepButton: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.graphite },
-  valueTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: AVIRA_COLORS.graphite, overflow: "hidden", position: "relative" },
-  valueFill: { height: 6, backgroundColor: AVIRA_COLORS.platinum },
+  stepButton: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.obsidian },
+  valueTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: AVIRA_COLORS.nightBorder, overflow: "hidden", position: "relative" },
+  valueFill: { height: "100%", backgroundColor: AVIRA_COLORS.platinum },
   valueCenter: { position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, backgroundColor: AVIRA_COLORS.ivory },
-  value: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.ivory, width: 36, textAlign: "right" },
-  filterRow: { gap: 10, paddingVertical: 2 },
-  filterCard: { width: 112, padding: 7, borderRadius: 16, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber },
-  filterCardActive: { borderColor: AVIRA_COLORS.platinum, backgroundColor: AVIRA_COLORS.graphite },
-  filterSwatch: { height: 82, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "#8EA3B7" },
-  monoSwatch: { backgroundColor: "#7A7D7F" },
-  warmSwatch: { backgroundColor: "#C59B6C" },
-  cinemaSwatch: { backgroundColor: "#37495A" },
-  filterMark: { ...AVIRA_TYPE.displayLG, color: "rgba(244,240,232,0.78)", fontSize: 30 },
-  filterLabel: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, marginTop: 9, letterSpacing: 0.4 },
-  filterDescription: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, marginTop: 2, letterSpacing: 0.2 },
-  note: { flexDirection: "row", gap: 9, alignItems: "flex-start", padding: 13, borderRadius: 14, backgroundColor: AVIRA_COLORS.carbonFiber },
-  noteText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, flex: 1, lineHeight: 18 },
-  panelIntro: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, lineHeight: 19, marginTop: -4 },
-  cropRow: { gap: 9, paddingVertical: 2 },
-  cropOption: { minWidth: 78, minHeight: 70, borderRadius: 15, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, padding: 10, justifyContent: "space-between" },
-  cropOptionActive: { borderColor: AVIRA_COLORS.platinum, backgroundColor: AVIRA_COLORS.graphite },
-  cropRatio: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.ivory, fontSize: 17 },
-  cropLabel: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 0.3 },
-  cropActions: { flexDirection: "row", gap: 9 },
-  cropAction: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center" },
-  cropActionText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, letterSpacing: 0.2 },
-  zoomControl: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14, borderRadius: 16, backgroundColor: AVIRA_COLORS.carbonFiber, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
-  zoomButtons: { flexDirection: "row", gap: 10, alignItems: "center" },
-  zoomValue: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.ivory, minWidth: 42, textAlign: "center" },
-  footerRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingTop: 4 },
-  footer: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 0.8, flexShrink: 1 },
+  value: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.ivory, width: 42, textAlign: "right", fontSize: 12 },
+  filterRow: { gap: 10, paddingVertical: 4 },
+  filterCard: { width: 110, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, gap: 4 },
+  filterCardActive: { borderColor: AVIRA_COLORS.platinum },
+  filterLabel: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory },
+  filterDescription: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark },
+  cropRow: { gap: 10 },
+  cropOption: { width: 88, borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, gap: 4 },
+  cropOptionActive: { borderColor: AVIRA_COLORS.platinum },
+  cropRatio: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.platinum, fontSize: 12 },
+  cropLabel: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, fontSize: 11 },
+  cropActions: { flexDirection: "row", gap: 10 },
+  historyActions: { flexDirection: "row", gap: 10 },
+  cropAction: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  cropActionText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory },
+  panelIntro: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark },
+  historyRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
+  historyRowActive: { borderColor: AVIRA_COLORS.platinum },
+  historyLabel: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.ivory },
+  historyTime: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark },
+  footerRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 8 },
+  footer: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.1 },
 });

@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS, AviraAccentGradient, AviraMicroMark } from "@/components/avira-brand";
+import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
@@ -90,31 +91,42 @@ export default function PhotoEditorScreen() {
   const [document, dispatch] = useReducer(photoReducer, undefined, () => createPhotoDocument());
   const [tool, setTool] = useState<PhotoTool>("adjust");
   const [applied, setApplied] = useState(false);
+  const feedback = useAviraFeedback();
 
   const adjust = (key: PhotoAdjustmentKey, delta: number) => {
+    feedback.trigger("select");
     setApplied(false);
     dispatch({ type: "ADJUSTMENT_SET", key, value: document.adjustments[key] + delta });
   };
 
   const setPreset = (preset: PhotoPreset) => {
+    feedback.trigger("select");
     setApplied(false);
     dispatch({ type: "PRESET_APPLIED", preset });
   };
 
   const reset = () => {
+    feedback.trigger("commit");
     setApplied(false);
     dispatch({ type: "RESET" });
   };
 
   const importPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
-    if (result.canceled || !result.assets[0]?.uri) return;
-    dispatch({ type: "SOURCE_SELECTED", uri: result.assets[0].uri });
-    setApplied(false);
+    feedback.trigger("tap");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+      if (result.canceled || !result.assets[0]?.uri) return;
+      dispatch({ type: "SOURCE_SELECTED", uri: result.assets[0].uri });
+      setApplied(false);
+      feedback.trigger("success");
+    } catch {
+      feedback.trigger("error");
+    }
   };
 
   const apply = () => {
     dispatch({ type: "APPLY" });
+    feedback.trigger("success");
     setApplied(true);
   };
 
@@ -149,7 +161,7 @@ export default function PhotoEditorScreen() {
         <View style={styles.toolRail} accessibilityRole="tablist">
           {tools.map((item) => {
             const active = tool === item.key;
-            return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={`${item.label} tools`} style={[styles.toolTab, active && styles.toolTabActive]} onPress={() => setTool(item.key)}><Ionicons name={item.icon} size={17} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.mutedOnDark} /><Text style={[styles.toolLabel, active && styles.toolLabelActive]}>{item.label}</Text></Pressable>;
+            return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={`${item.label} tools`} style={[styles.toolTab, active && styles.toolTabActive]} onPress={() => { feedback.trigger("select"); setTool(item.key); }}><Ionicons name={item.icon} size={17} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.mutedOnDark} /><Text style={[styles.toolLabel, active && styles.toolLabelActive]}>{item.label}</Text></Pressable>;
           })}
         </View>
 
@@ -169,9 +181,9 @@ export default function PhotoEditorScreen() {
         {tool === "crop" ? <View style={styles.panel}>
           <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
           <Text style={styles.panelIntro}>Crop framing is applied to the imported image preview. Permanent crop rendering and file export are not implemented yet.</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => dispatch({ type: "CROP_PRESET_SET", preset: preset.key })}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
-          <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" })}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => dispatch({ type: "CROP_ROTATE", direction: "clockwise" })}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
-          <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 })}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 })}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET_SET", preset: preset.key }); }}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
+          <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" }); }}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "clockwise" }); }}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
+          <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 }); }}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 }); }}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
         </View> : null}
 
         <View style={styles.footerRow}><Text style={styles.footer}>REVISION {String(document.revision).padStart(2, "0")} · OFFLINE-FIRST PHOTO EDITING</Text><Text style={styles.footer}>VECTRA SIGNAL</Text></View>

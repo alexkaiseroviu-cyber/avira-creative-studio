@@ -104,6 +104,32 @@ public final class AVIRAMediaCoreModule: Module {
         }
       }
     }
+    Function("getPhotoCapabilities") { self.getPhotoCapabilities() }
+    AsyncFunction("renderPhotoPreview") { (request: [String: Any], promise: Promise) in
+      self.renderPhotoPreview(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("renderPhotoFull") { (request: [String: Any], promise: Promise) in
+      self.renderPhotoFull(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("exportPhoto") { (request: [String: Any], promise: Promise) in
+      self.exportPhoto(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("cancelPhoto") { (operationId: String) in self.cancelPhoto(operationId) }
     AsyncFunction("probeMedia") { (request: [String: Any], promise: Promise) in
       self.probeMedia(request) { result in
         switch result {
@@ -1156,6 +1182,125 @@ public final class AVIRAMediaCoreModule: Module {
   /// them. Preview frames now live in a dedicated subdirectory capped at
   /// `previewCacheLimit` files; the oldest frames are deleted beyond the cap.
   private static let previewCacheLimit = 24
+
+  // MARK: - Native photo engine bridge
+
+  func getPhotoCapabilities() -> [String: Bool] {
+    [
+      "preview": true,
+      "fullResolution": true,
+      "gpu": false,
+      "rawDecode": false,
+      "highBitDepth": false,
+      "displayP3": false,
+      "selective": false,
+      "layers": false,
+    ]
+  }
+
+  func renderPhotoPreview(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let documentJson = request["documentJson"] as? String else {
+      completion(.failure(structuredError(code: "preview_failed", nativeCode: 150, message: "Photo preview request is missing documentJson.")))
+      return
+    }
+    let maxDimension = max(1, (request["maxDimension"] as? NSNumber)?.intValue ?? 2048)
+    let quality = request["quality"] as? String ?? "preview"
+    let outputDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("avira-photo-previews", isDirectory: true)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let output = try AVIRAPhotoPipeline.renderPreview(
+          documentJson: documentJson,
+          maxDimension: maxDimension,
+          quality: quality,
+          outputDirectory: outputDirectory
+        )
+        completion(.success([
+          "uri": output.uri,
+          "width": output.width,
+          "height": output.height,
+          "bytes": output.bytes,
+          "colorSpace": output.colorSpace,
+        ]))
+      } catch {
+        completion(.failure(self.structuredError(code: "preview_failed", nativeCode: 151, message: error.localizedDescription)))
+      }
+    }
+  }
+
+  func renderPhotoFull(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let documentJson = request["documentJson"] as? String else {
+      completion(.failure(structuredError(code: "preview_failed", nativeCode: 152, message: "Full-resolution photo request is missing documentJson.")))
+      return
+    }
+    let outputDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("avira-photo-full", isDirectory: true)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let output = try AVIRAPhotoPipeline.renderFull(documentJson: documentJson, outputDirectory: outputDirectory)
+        completion(.success([
+          "uri": output.uri,
+          "width": output.width,
+          "height": output.height,
+          "bytes": output.bytes,
+          "colorSpace": output.colorSpace,
+        ]))
+      } catch {
+        completion(.failure(self.structuredError(code: "preview_failed", nativeCode: 153, message: error.localizedDescription)))
+      }
+    }
+  }
+
+  func exportPhoto(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let documentJson = request["documentJson"] as? String,
+          let outputUri = request["outputUri"] as? String, !outputUri.isEmpty else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 154, message: "Photo export request is missing documentJson or outputUri.")))
+      return
+    }
+    let format = (request["format"] as? String ?? "jpeg").lowercased()
+    let quality = min(1.0, max(0.0, (request["quality"] as? NSNumber)?.doubleValue ?? 0.92))
+    let colorSpace = (request["colorSpace"] as? String ?? "srgb").lowercased()
+    let bitDepth = (request["bitDepth"] as? NSNumber)?.intValue ?? 8
+    guard colorSpace == "srgb" else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 155, message: "This iOS photo pipeline currently exports sRGB only; Display P3 was not requested as supported.")))
+      return
+    }
+    guard bitDepth == 8 else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 156, message: "This iOS photo pipeline currently exports 8-bit images only.")))
+      return
+    }
+    guard ["jpeg", "jpg", "png"].contains(format) else {
+      completion(.failure(structuredError(code: "export_failed", nativeCode: 157, message: "This iOS photo pipeline supports JPEG and PNG export only; it will not write JPEG data under a TIFF or HEIC extension.")))
+      return
+    }
+    let outputURL = exportURL(outputUri)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let output = try AVIRAPhotoPipeline.exportPhoto(
+          documentJson: documentJson,
+          format: format,
+          quality: quality,
+          colorSpace: colorSpace,
+          outputURL: outputURL
+        )
+        completion(.success([
+          "uri": output.uri,
+          "width": output.width,
+          "height": output.height,
+          "bytes": output.bytes,
+          "colorSpace": output.colorSpace,
+        ]))
+      } catch {
+        completion(.failure(self.structuredError(code: "export_failed", nativeCode: 158, message: error.localizedDescription)))
+      }
+    }
+  }
+
+  /// Photo pipeline cancellation is currently cooperative at the JS boundary.
+  /// Rendering uses short-lived Core Image contexts and does not expose a cancellable job handle.
+  func cancelPhoto(_ operationId: String) {
+    _ = operationId
+  }
 
   /// Photo-editor render: bake the document's non-destructive edits
   /// (rotation, center crop, exposure/brightness/contrast/saturation/

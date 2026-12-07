@@ -149,5 +149,8 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Expo web static export
+        run: pnpm web:export
+
       - name: Server production build
         run: pnpm build

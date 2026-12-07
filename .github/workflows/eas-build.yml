@@ -22,25 +22,25 @@ on:
         description: EAS build profile
         required: true
         type: choice
-        options: [development, preview, production]
-        default: development
+        options: [development-simulator, development, preview, production]
+        default: development-simulator
 
 permissions:
   contents: read
 
 concurrency:
-  group: eas-build-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
+  group: eas-build-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'development-simulator' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: EAS ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }} / ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}
+    name: EAS ${{ github.event_name == 'push' && 'development-simulator' || inputs.profile || 'development' }} / ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_PLATFORM: ${{ github.event_name == 'push' && 'ios' || inputs.platform || 'ios' }}
-      EAS_PROFILE: ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }}
+      EAS_PROFILE: ${{ github.event_name == 'push' && 'development-simulator' || inputs.profile || 'development' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7

@@ -34,6 +34,14 @@
         "buildType": "app-bundle"
       },
       "channel": "production"
+    },
+    "development-simulator": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "channel": "development"
     }
   },
   "submit": {

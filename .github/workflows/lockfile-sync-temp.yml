@@ -5,6 +5,7 @@ on:
     branches: [automation/avira-preview-workflow]
     paths:
       - package.json
+      - .github/workflows/lockfile-sync-temp.yml
 
 permissions:
   contents: write
@@ -21,6 +22,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
       - uses: pnpm/action-setup@v6
         with:
           version: 9.12.0

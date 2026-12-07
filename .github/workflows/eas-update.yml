@@ -74,4 +74,4 @@ jobs:
 
       - name: Require a native build for native-runtime changes
         if: steps.runtime.outputs.native_changed == 'true'
-        run: echo "Skipped OTA publish because native runtime inputs changed; AVIRA EAS Cloud Builds handles the iOS development rebuild."
+        run: echo "Skipped OTA publish because native runtime inputs changed; AVIRA EAS Cloud Builds handles the iOS preview rebuild."

@@ -9,12 +9,15 @@ import {
   type NativeMediaEngine,
   type NativeMediaJobOptions,
   type CompositionBuildResult,
+  type CompositionExportRequest,
+  type NativeCompositionExportOperation,
   type NativeExportOperation,
   type NativeProxyOperation,
   type WaveformPeaksResult,
   type PreviewRequest,
   type ProxyRequest,
   normalizeNativeMediaError,
+  validateCompositionExportRequest,
   validateExportRequest,
 } from "@/features/media/native-engine";
 
@@ -27,6 +30,7 @@ type NativeMediaModule = {
   prepareProxy?: (request: NativeProxyOperation) => Promise<{ proxyUri: string }>;
   cancelProxy?: (operationId: string) => Promise<void>;
   exportProject?: (request: NativeExportOperation) => Promise<{ outputUri: string; durationUs: number }>;
+  exportComposition?: (request: NativeCompositionExportOperation) => Promise<{ outputUri: string; durationUs: number }>;
   cancelExport?: (operationId: string) => Promise<void>;
   probeMedia?: (request: { uri: string }) => Promise<unknown>;
   extractWaveformPeaks?: (request: { uri: string; bucketCount: number }) => Promise<unknown>;
@@ -43,7 +47,7 @@ function nativeModule(): NativeMediaModule | null {
   }
 }
 
-function nativeOperation<T extends ProxyRequest | ExportRequest, R>(module: NativeMediaModule, request: T, options: NativeMediaJobOptions | undefined, method: (operation: T & { operationId: string }) => Promise<R>, cancel?: (operationId: string) => Promise<void>, eventName?: "onProxyProgress" | "onExportProgress"): Promise<R> {
+function nativeOperation<T extends ProxyRequest | ExportRequest | CompositionExportRequest, R>(module: NativeMediaModule, request: T, options: NativeMediaJobOptions | undefined, method: (operation: T & { operationId: string }) => Promise<R>, cancel?: (operationId: string) => Promise<void>, eventName?: "onProxyProgress" | "onExportProgress"): Promise<R> {
   // A job can be cancelled after leaving the queue but before this bridge call.
   // Never start native work for a signal that is already aborted.
   if (options?.signal?.aborted) {
@@ -92,6 +96,15 @@ function nativeExport(module: NativeMediaModule, request: ExportRequest, options
   return nativeOperation<ExportRequest, { outputUri: string; durationUs: number }>(module, validatedRequest, options, (operation) => module.exportProject!(operation) as Promise<{ outputUri: string; durationUs: number }>, module.cancelExport, "onExportProgress");
 }
 
+function nativeCompositionExport(module: NativeMediaModule, request: CompositionExportRequest, options?: NativeMediaJobOptions): Promise<{ outputUri: string; durationUs: number }> {
+  if (!module.exportComposition) return unavailableNativeMediaEngine.exportComposition(request, options);
+  const validatedRequest = validateCompositionExportRequest(request);
+  // Composition exports share the export operation domain: progress
+  // events and cancellation route through onExportProgress/cancelExport,
+  // and the native registries keep them apart from proxy operations.
+  return nativeOperation<CompositionExportRequest, { outputUri: string; durationUs: number }>(module, validatedRequest, options, (operation) => module.exportComposition!(operation) as Promise<{ outputUri: string; durationUs: number }>, module.cancelExport, "onExportProgress");
+}
+
 export function getMediaEngine(): NativeMediaEngine {
   const module = nativeModule();
   if (!module?.renderPreview || !module.exportProject) return unavailableNativeMediaEngine;
@@ -101,6 +114,7 @@ export function getMediaEngine(): NativeMediaEngine {
     renderPreview: module.renderPreview,
     prepareProxy: (request, options) => nativeProxy(module, request, options),
     exportProject: (request, options) => nativeExport(module, request, options),
+    exportComposition: (request, options) => nativeCompositionExport(module, request, options),
     probeMedia: async (uri) => {
       if (!module.probeMedia) return unavailableNativeMediaEngine.probeMedia(uri);
       return validateProbeResult(await module.probeMedia({ uri }));

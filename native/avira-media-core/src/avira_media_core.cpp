@@ -37,6 +37,42 @@ double interpolate(const KeyframePoint* points, int32_t count, int64_t local_tim
   return points[count - 1].value;
 }
 
+double cubic_bezier_easing(double x, double x1, double y1, double x2, double y2) {
+  const double clamped_x = std::clamp(x, 0.0, 1.0);
+  if (clamped_x == 0.0 || clamped_x == 1.0) return clamped_x;
+  const auto sample_x = [&](double t) {
+    return 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+  };
+  const auto sample_y = [&](double t) {
+    return 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+  };
+  const auto sample_derivative_x = [&](double t) {
+    return 3 * (1 - t) * (1 - t) * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t * t * (1 - x2);
+  };
+  double t = clamped_x;
+  bool solved = false;
+  for (int i = 0; i < 8; ++i) {
+    const double error = sample_x(t) - clamped_x;
+    if (std::abs(error) < 1e-6) { solved = true; break; }
+    const double derivative = sample_derivative_x(t);
+    if (std::abs(derivative) < 1e-6) break;
+    t -= error / derivative;
+    if (t < 0.0 || t > 1.0) break;
+  }
+  if (!solved) {
+    double low = 0.0;
+    double high = 1.0;
+    t = clamped_x;
+    for (int i = 0; i < 24; ++i) {
+      const double value = sample_x(t);
+      if (std::abs(value - clamped_x) < 1e-6) break;
+      if (value < clamped_x) low = t; else high = t;
+      t = (low + high) / 2;
+    }
+  }
+  return sample_y(t);
+}
+
 ProxyDimensions fit_proxy_dimensions(int32_t source_width, int32_t source_height, int32_t max_width, int32_t max_height) {
   if (source_width <= 0 || source_height <= 0 || max_width <= 0 || max_height <= 0) return {0, 0};
   const double scale = std::min(1.0, std::min(static_cast<double>(max_width) / source_width, static_cast<double>(max_height) / source_height));

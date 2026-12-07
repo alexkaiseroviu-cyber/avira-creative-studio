@@ -171,6 +171,41 @@ export type CompositionBuildResult = {
   reason?: string;
 };
 
+/**
+ * Composition export: render a compiled CompositionSpec (mode: "export",
+ * original media only) through the platform composition exporter. The
+ * feature-support matrix in export-support.ts decides whether a given
+ * timeline may use this path; the legacy exportProject path remains for
+ * the single-clip case it already serves.
+ */
+export type CompositionExportRequest = {
+  projectId: string;
+  spec: CompositionSpec;
+  outputUri: string;
+  width: number;
+  height: number;
+  frameRate: number;
+  format: "mp4" | "mov";
+  quality: "balanced" | "high" | "maximum";
+  includeAudio: boolean;
+};
+
+export type NativeCompositionExportOperation = CompositionExportRequest & { operationId: string };
+
+export function validateCompositionExportRequest(request: CompositionExportRequest): CompositionExportRequest {
+  if (!request.projectId.trim()) throw new Error("Invalid composition export request: projectId is required");
+  if (!request.outputUri.trim()) throw new Error("Invalid composition export request: outputUri is required");
+  if (!Number.isFinite(request.width) || request.width <= 0 || !Number.isFinite(request.height) || request.height <= 0) {
+    throw new Error("Invalid composition export request: width and height must be finite positive numbers");
+  }
+  if (!Number.isFinite(request.frameRate) || request.frameRate <= 0) throw new Error("Invalid composition export request: frameRate must be a finite positive number");
+  const clips = [...request.spec.videoClips, ...request.spec.audioClips];
+  if (clips.length === 0) throw new Error("Invalid composition export request: the timeline has no media clips to export");
+  const missing = clips.find((clip) => !clip.uri);
+  if (missing) throw new Error(`Invalid composition export request: clip ${missing.clipId} has no source media`);
+  return Object.freeze({ ...request });
+}
+
 export type NativeMediaEngine = {
   capabilities: NativeMediaCapabilities;
   renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
@@ -187,6 +222,8 @@ export type NativeMediaEngine = {
    * `compositing` capability flag stays false until it does.
    */
   buildComposition: (spec: CompositionSpec) => Promise<CompositionBuildResult>;
+  /** Composition export through the platform composition exporter (see export-support.ts for the gate). */
+  exportComposition: (request: CompositionExportRequest, options?: NativeMediaJobOptions) => Promise<{ outputUri: string; durationUs: number }>;
 };
 
 /**
@@ -229,5 +266,8 @@ export const unavailableNativeMediaEngine: NativeMediaEngine = {
   },
   async buildComposition() {
     return { supported: false, durationUs: 0, videoTrackCount: 0, audioTrackCount: 0, reason: "Native composition building is unavailable in this build." };
+  },
+  async exportComposition(request) {
+    throw new Error(`Native composition export unavailable for ${request.projectId}`);
   },
 };

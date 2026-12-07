@@ -1,4 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -7,8 +9,11 @@ import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
-import { createWallpaperDocument, wallpaperDevices, wallpaperReducer, type WallpaperDevice } from "@/features/wallpaper/model";
+import { createWallpaperDocument, getWallpaperExportSize, wallpaperDevices, wallpaperReducer, type WallpaperDevice } from "@/features/wallpaper/model";
 import { loadWallpaperDocument, saveWallpaperDocument } from "@/features/wallpaper/repository";
+import { buildWallpaperRenderRequest } from "@/features/wallpaper/render";
+import { renderPhotoToFile } from "@/features/photo/render";
+import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 
 const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
 
@@ -16,8 +21,64 @@ export default function WallpaperEditorScreen() {
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
   const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
+  const [exportState, setExportState] = useState<"idle" | "rendering" | "done" | "error">("idle");
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const feedback = useAviraFeedback();
   const device = wallpaperDevices[document.device];
+  const exportSize = getWallpaperExportSize(document);
+
+  const importImage = async () => {
+    feedback.trigger("tap");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+      if (result.canceled || !result.assets[0]?.uri) return;
+      const asset = result.assets[0];
+      dispatch({ type: "SOURCE_SELECTED", uri: asset.uri });
+      setSourceSize(asset.width && asset.height ? { width: asset.width, height: asset.height } : null);
+      setExportState("idle");
+      setExportMessage(null);
+      feedback.trigger("success");
+    } catch {
+      feedback.trigger("error");
+    }
+  };
+
+  /**
+   * Export renders the imported image at the device panel's exact pixel
+   * size into durable storage and saves a copy to the photo library.
+   * Neither platform lets a third-party app set the system wallpaper
+   * directly (iOS has no such API at all), so the flow ends in Photos —
+   * the copy says exactly that instead of faking an "applied" state.
+   */
+  const exportWallpaper = async () => {
+    if (!document.sourceUri || !sourceSize) {
+      setExportState("error");
+      setExportMessage("Import an image first — export renders your image at the panel size below.");
+      feedback.trigger("error");
+      return;
+    }
+    setExportState("rendering");
+    try {
+      const plan = buildWallpaperRenderRequest(document, sourceSize);
+      const rendered = await renderPhotoToFile(plan.request);
+      const library = await saveImageToPhotoLibrary(rendered.outputUri);
+      setExportState("done");
+      const sizeNote = plan.belowPanelResolution
+        ? `Rendered at ${rendered.width}×${rendered.height} — your source is below the ${plan.targetWidth}×${plan.targetHeight} panel size, and AVIRA does not upscale.`
+        : `Rendered at ${rendered.width}×${rendered.height}, the ${device.label} panel size.`;
+      setExportMessage(
+        library.status === "saved"
+          ? `${sizeNote} Saved to your photo library — set it as wallpaper from Photos (iOS) or your wallpaper picker (Android). Apps cannot set the system wallpaper directly.`
+          : `${sizeNote} The file is in app storage; photo library: ${library.reason}`,
+      );
+      feedback.trigger("success");
+    } catch (error) {
+      setExportState("error");
+      setExportMessage(error instanceof Error ? error.message : "Wallpaper export failed.");
+      feedback.trigger("error");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -64,14 +125,16 @@ export default function WallpaperEditorScreen() {
 
         <View style={styles.previewShell}>
           <View style={[styles.wallpaper, { aspectRatio: device.width / device.height }]}>
-            <View style={styles.glow} />
-            <View style={styles.orbitLarge} />
-            <View style={styles.orbitSmall} />
+            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" style={styles.sourceImage} /> : <>
+              <View style={styles.glow} />
+              <View style={styles.orbitLarge} />
+              <View style={styles.orbitSmall} />
+            </>}
             <View style={styles.previewText}><Text style={styles.time}>09:41</Text><Text style={styles.date}>FRIDAY · NOV 27</Text></View>
             {document.showSafeZones ? <View pointerEvents="none" style={styles.safeZone}><Text style={styles.safeLabel}>SAFE ZONE</Text></View> : null}
-            {document.parallaxEnabled ? <View style={styles.parallaxBadge}><Ionicons color={AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={styles.badgeText}>PARALLAX READY</Text></View> : null}
+            {document.parallaxEnabled ? <View style={styles.parallaxBadge}><Ionicons color={AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={styles.badgeText}>PARALLAX OVERSCAN</Text></View> : null}
           </View>
-          <View style={styles.previewMeta}><Text style={styles.metaText}>{device.label} · {device.ratio}</Text><Text style={styles.revision}>REV {document.revision}</Text></View>
+          <View style={styles.previewMeta}><Text style={styles.metaText}>{device.label} · {device.ratio} · EXPORT {exportSize.width}×{exportSize.height}</Text><Text style={styles.revision}>REV {document.revision}</Text></View>
         </View>
 
         <Text style={styles.sectionTitle}>CANVAS PRESET</Text>
@@ -82,12 +145,13 @@ export default function WallpaperEditorScreen() {
         <Text style={styles.sectionTitle}>DESIGN TOOLS</Text>
         <View style={styles.toolGrid}>
           <ToolButton icon="scan-outline" label="Safe zones" active={document.showSafeZones} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "SAFE_ZONES_TOGGLED" })} />
-          <ToolButton icon="move-outline" label="Parallax" active={document.parallaxEnabled} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "PARALLAX_TOGGLED" })} />
-          <ToolButton icon="layers-outline" label={`Layers ${document.layers}`} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "LAYER_ADDED" })} />
-          <ToolButton icon="sparkles-outline" label="Live ready" active={document.liveWallpaperEnabled} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "LIVE_WALLPAPER_TOGGLED" })} />
+          <ToolButton icon="move-outline" label="Parallax overscan" active={document.parallaxEnabled} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "PARALLAX_TOGGLED" })} />
+          <ToolButton icon="image-outline" label={document.sourceUri ? "Replace image" : "Import image"} disabled={restoreStatus !== "ready"} onPress={() => { void importImage(); }} />
+          <ToolButton icon="download-outline" label={exportState === "rendering" ? "Rendering…" : "Export wallpaper"} disabled={restoreStatus !== "ready" || exportState === "rendering"} onPress={() => { void exportWallpaper(); }} />
         </View>
+        {exportMessage ? <Text style={styles.exportMessage}>{exportMessage}</Text> : null}
 
-        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages."}</Text></View></View>
+        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Export renders your imported image at the exact panel size above and saves it to your photo library. Live wallpaper is not offered: iOS has no public live-wallpaper API, so AVIRA does not present a control for it."}</Text></View></View>
         <VectraProductStamp compact />
       </ScrollView>
     </ScreenContainer>
@@ -108,6 +172,8 @@ const styles = StyleSheet.create({
   title: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.displayLG, fontSize: 25, marginTop: 3 },
   previewShell: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 24, borderWidth: 1, padding: 12 },
   wallpaper: { alignSelf: "center", backgroundColor: "#171B2B", borderRadius: 18, maxHeight: 500, maxWidth: 285, overflow: "hidden", width: "100%" },
+  sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+  exportMessage: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 12, lineHeight: 17 },
   glow: { backgroundColor: "#694B8F", borderRadius: 180, height: 260, opacity: 0.55, position: "absolute", right: -80, top: 80, width: 260 },
   orbitLarge: { borderColor: "#B4A5D8", borderRadius: 180, borderWidth: 1, height: 290, left: -100, opacity: 0.4, position: "absolute", top: 190, width: 290 },
   orbitSmall: { borderColor: AVIRA_COLORS.platinum, borderRadius: 100, borderWidth: 1, height: 170, opacity: 0.3, position: "absolute", right: -50, top: 300, width: 170 },

@@ -43,6 +43,7 @@ export function parseStoredWallpaper(value: unknown): WallpaperDocument | null {
     parallaxEnabled: document.parallaxEnabled,
     liveWallpaperEnabled: document.liveWallpaperEnabled,
     layers: document.layers,
+    sourceUri: typeof document.sourceUri === "string" && document.sourceUri ? document.sourceUri : undefined,
     revision: document.revision,
   };
 }

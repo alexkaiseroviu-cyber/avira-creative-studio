@@ -1,13 +1,21 @@
 package com.avira.mediacore
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
@@ -18,7 +26,9 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.transformer.ExportException
@@ -72,6 +82,15 @@ class AVIRAMediaCoreModule : Module() {
       exportProject(request, promise)
     }
     AsyncFunction("cancelExport") { operationId: String -> cancelExport(operationId) }
+    AsyncFunction("exportComposition") { request: Map<String, Any?>, promise: Promise ->
+      exportComposition(request, promise)
+    }
+    AsyncFunction("renderPhoto") { request: Map<String, Any?>, promise: Promise ->
+      renderPhoto(request, promise)
+    }
+    AsyncFunction("saveToPhotoLibrary") { request: Map<String, Any?>, promise: Promise ->
+      saveToPhotoLibrary(request, promise)
+    }
     AsyncFunction("probeMedia") { request: Map<String, Any?>, promise: Promise ->
       probeMedia(request, promise)
     }
@@ -99,8 +118,13 @@ class AVIRAMediaCoreModule : Module() {
   fun getCapabilities(): Map<String, Boolean> = mapOf(
     "decoding" to true,
     "proxyGeneration" to true,
+    // Compositing stays false: Android ships no composition player and
+    // no layered export in this build. Audio mixing is true because
+    // composition export mixes one EditedMediaItemSequence per audio
+    // track into a single output; per-clip gain automation remains
+    // gated off in the TS support matrix (no native gain effect here).
     "compositing" to false,
-    "audioMixing" to false,
+    "audioMixing" to true,
     "productionExport" to true,
   )
 
@@ -439,6 +463,131 @@ class AVIRAMediaCoreModule : Module() {
     transformer.start(editedMediaItem, tempOutputPath); handler.post(progressPoller)
   }
 
+  /**
+   * Composition export (Android): render the compiled spec as a Media3
+   * Transformer Composition — one sequential EditedMediaItemSequence
+   * for video (each item clipped to its source range and presented at
+   * the canvas size) and one sequence per audio track. The TS support
+   * matrix (features/media/export-support.ts) gates every feature this
+   * path does not implement (layers, text, transitions, colour grade,
+   * per-clip gain/transforms) before a request can reach here; the
+   * gain check below is defence in depth, not a silent drop.
+   */
+  private fun exportComposition(request: Map<String, Any?>, promise: Promise) {
+    val operationId = request["operationId"] as? String
+    val outputUri = request["outputUri"] as? String
+    @Suppress("UNCHECKED_CAST")
+    val spec = request["spec"] as? Map<String, Any?>
+    if (operationId.isNullOrBlank() || outputUri.isNullOrBlank() || spec == null) {
+      promise.reject("export_failed", "Composition export request is missing spec, outputUri, or operationId.", null); return
+    }
+    if ((request["format"] as? String ?: "mp4") != "mp4") {
+      promise.reject("export_failed", "Android composition export supports MP4 output only.", null); return
+    }
+    val context = appContext.reactContext
+    if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
+    val outputPath = exportPath(context, outputUri)
+    if (outputPath == null) { promise.reject("export_failed", "Android composition export requires a local file destination.", null); return }
+    val width = (request["width"] as? Number)?.toInt() ?: 0
+    val height = (request["height"] as? Number)?.toInt() ?: 0
+    val frameRate = (request["frameRate"] as? Number)?.toInt() ?: 0
+    if (width <= 0 || height <= 0 || frameRate <= 0) {
+      promise.reject("export_failed", "Composition export width, height, and frameRate must be positive.", null); return
+    }
+    val includeAudio = request["includeAudio"] as? Boolean ?: true
+    val quality = request["quality"] as? String ?: "high"
+
+    fun clipItem(clip: Map<String, Any?>, withVideoPresentation: Boolean): EditedMediaItem? {
+      val uri = clip["uri"] as? String ?: return null
+      val sourceInUs = (clip["sourceInUs"] as? Number)?.toLong() ?: return null
+      val durationUs = (clip["durationUs"] as? Number)?.toLong() ?: return null
+      if (durationUs <= 0L) return null
+      val clipping = MediaItem.ClippingConfiguration.Builder()
+        .setStartPositionUs(sourceInUs)
+        .setEndPositionUs(sourceInUs + durationUs)
+        .build()
+      val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
+      val builder = EditedMediaItem.Builder(mediaItem)
+      if (withVideoPresentation) {
+        builder.setFrameRate(frameRate)
+        builder.setEffects(Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT))))
+      }
+      return builder.build()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    val videoClips = (spec["videoClips"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+    @Suppress("UNCHECKED_CAST")
+    val audioClips = (spec["audioClips"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+    if (videoClips.isEmpty() && audioClips.isEmpty()) {
+      promise.reject("export_failed", "The composition is empty — it has no clips.", null); return
+    }
+    for (clip in audioClips) {
+      val gain = (clip["gain"] as? Number)?.toDouble() ?: 1.0
+      if (gain != 1.0) {
+        promise.reject("export_failed", "Android composition export does not apply per-clip audio gain; the timeline must be gated before export.", null); return
+      }
+    }
+
+    val sequences = mutableListOf<EditedMediaItemSequence>()
+    if (videoClips.isNotEmpty()) {
+      val items = videoClips.map { clip ->
+        clipItem(clip, withVideoPresentation = true)
+          ?: run { promise.reject("export_failed", "A video clip in the composition is missing its source range.", null); return }
+      }
+      sequences.add(EditedMediaItemSequence(items))
+    }
+    if (includeAudio && audioClips.isNotEmpty()) {
+      val byTrack = LinkedHashMap<String, MutableList<EditedMediaItem>>()
+      for (clip in audioClips) {
+        val trackId = clip["trackId"] as? String ?: "audio"
+        val item = clipItem(clip, withVideoPresentation = false)
+          ?: run { promise.reject("export_failed", "An audio clip in the composition is missing its source range.", null); return }
+        byTrack.getOrPut(trackId) { mutableListOf() }.add(item)
+      }
+      for ((_, items) in byTrack) {
+        sequences.add(EditedMediaItemSequence(items))
+      }
+    }
+    val composition = Composition.Builder(sequences).build()
+    val durationUs = (spec["durationUs"] as? Number)?.toLong() ?: 0L
+
+    val tempOutputPath = "$outputPath.avira-tmp"
+    File(tempOutputPath).delete()
+    val targetBitrate = requestedVideoBitrate(width, height, frameRate, quality)
+    val encoderFactory = DefaultEncoderFactory.Builder(context)
+      .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(targetBitrate).build())
+      .build()
+    val handler = Handler(Looper.getMainLooper()); val progressHolder = ProgressHolder()
+    lateinit var progressPoller: Runnable
+    val transformer = Transformer.Builder(context).setEncoderFactory(encoderFactory).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
+      override fun onCompleted(completedComposition: Composition, result: ExportResult) {
+        handler.removeCallbacks(progressPoller); activeExportTransformers.remove(operationId)
+        if (cancelledExportOperations.remove(operationId)) { File(tempOutputPath).delete(); promise.reject("cancelled", "Native composition export was cancelled.", null); return }
+        if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android composition export produced an empty output file.", null); return }
+        File(outputPath).delete()
+        if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated composition export output.", null); return }
+        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs, "width" to width, "height" to height, "frameRateCeiling" to frameRate))
+      }
+      override fun onError(errorComposition: Composition, result: ExportResult, exception: ExportException) {
+        handler.removeCallbacks(progressPoller); activeExportTransformers.remove(operationId); val cancelled = cancelledExportOperations.remove(operationId)
+        File(tempOutputPath).delete()
+        promise.reject(if (cancelled) "cancelled" else "export_failed", if (cancelled) "Native composition export was cancelled." else exception.message ?: "Android composition export failed.", exception)
+      }
+    }).build()
+    progressPoller = object : Runnable {
+      override fun run() {
+        val state = transformer.getProgress(progressHolder)
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
+      }
+    }
+    activeExportTransformers[operationId] = transformer
+    if (cancelledExportOperations.remove(operationId)) { activeExportTransformers.remove(operationId); promise.reject("cancelled", "Native composition export was cancelled.", null); return }
+    transformer.start(composition, tempOutputPath); handler.post(progressPoller)
+  }
+
   private fun requestedVideoBitrate(width: Int, height: Int, frameRate: Int, quality: String): Int {
     // Best-effort H.264 bitrate targets; device encoders may clamp these values.
     val bitsPerPixelFrame = when (quality) {
@@ -547,6 +696,204 @@ class AVIRAMediaCoreModule : Module() {
   }
 
   private fun cancelExport(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
+
+  /**
+   * Photo-editor render: bake rotation, center crop, and colour
+   * adjustments (mapped by features/photo/render.ts into exposure EV,
+   * brightness, contrast, saturation, temperature delta) into a
+   * full-resolution JPEG in durable storage. Colour runs in two explicit
+   * passes — saturation, then per-channel scale/offset for exposure,
+   * contrast, brightness, warmth — so the matrix order is unambiguous.
+   * Output is written to a temp sibling and renamed after validation,
+   * matching the export pipeline's atomicity rule.
+   */
+  private fun renderPhoto(request: Map<String, Any?>, promise: Promise) {
+    val context = appContext.reactContext
+    if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
+    val sourceUri = request["sourceUri"] as? String
+    val outputUri = request["outputUri"] as? String
+    if (sourceUri.isNullOrBlank() || outputUri.isNullOrBlank()) {
+      promise.reject("export_failed", "Photo render request is missing sourceUri or outputUri.", null); return
+    }
+    val outputPath = exportPath(context, outputUri)
+    if (outputPath == null) { promise.reject("export_failed", "Photo render requires a local file destination.", null); return }
+    val rotation = (request["rotationDeg"] as? Number)?.toFloat() ?: 0f
+    val cropX = (request["cropX"] as? Number)?.toDouble() ?: 0.0
+    val cropY = (request["cropY"] as? Number)?.toDouble() ?: 0.0
+    val cropWidth = (request["cropWidth"] as? Number)?.toDouble() ?: 0.0
+    val cropHeight = (request["cropHeight"] as? Number)?.toDouble() ?: 0.0
+    val outputWidth = (request["outputWidth"] as? Number)?.toInt() ?: 0
+    val outputHeight = (request["outputHeight"] as? Number)?.toInt() ?: 0
+    if (cropWidth < 1 || cropHeight < 1 || outputWidth < 1 || outputHeight < 1) {
+      promise.reject("export_failed", "Photo render request has invalid crop or output dimensions.", null); return
+    }
+    val params = request["params"] as? Map<*, *> ?: emptyMap<String, Any?>()
+    fun param(name: String, fallback: Double): Double = (params[name] as? Number)?.toDouble() ?: fallback
+    val exposureEv = param("exposureEv", 0.0)
+    val brightness = param("brightness", 0.0)
+    val contrast = param("contrast", 1.0)
+    val saturation = param("saturation", 1.0)
+    val temperatureDeltaK = param("temperatureDeltaK", 0.0)
+
+    Thread {
+      val owned = mutableListOf<Bitmap>()
+      try {
+        val uri = Uri.parse(sourceUri)
+        fun openSource() = when (uri.scheme) {
+          "local" -> exportPath(context, sourceUri)?.let { FileInputStream(File(it)) }
+          "content" -> context.contentResolver.openInputStream(uri)
+          "file" -> uri.path?.let { FileInputStream(File(it)) }
+          null -> FileInputStream(File(sourceUri))
+          else -> context.contentResolver.openInputStream(uri)
+        } ?: throw AVIRAMediaError("export_failed", true, "Android could not open the source photo.")
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openSource().use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+          throw AVIRAMediaError("export_failed", true, "Android could not read the source photo dimensions.")
+        }
+        // Decode at most ~2x the output's largest dimension; crop geometry
+        // is scaled from source pixels into decoded pixels by ratio.
+        val targetMax = maxOf(outputWidth, outputHeight) * 2
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= targetMax && bounds.outHeight / (sampleSize * 2) >= targetMax) {
+          sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        var current = openSource().use { BitmapFactory.decodeStream(it, null, options) }
+          ?: throw AVIRAMediaError("export_failed", true, "Android could not decode the source photo.")
+        owned.add(current)
+        val scaleX = current.width.toDouble() / bounds.outWidth
+        val scaleY = current.height.toDouble() / bounds.outHeight
+
+        if (rotation != 0f) {
+          val matrix = Matrix().apply { postRotate(rotation) }
+          val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+          owned.add(rotated)
+          current = rotated
+        }
+        // Crop rect is in the rotated frame at source scale; after a
+        // quarter turn the frame's axes swap relative to the decode.
+        val quarterTurn = ((rotation.roundToInt() % 360) + 360) % 360 == 90 || ((rotation.roundToInt() % 360) + 360) % 360 == 270
+        val frameScaleX = if (quarterTurn) scaleY else scaleX
+        val frameScaleY = if (quarterTurn) scaleX else scaleY
+        val cx = (cropX * frameScaleX).roundToInt().coerceIn(0, current.width - 1)
+        val cy = (cropY * frameScaleY).roundToInt().coerceIn(0, current.height - 1)
+        val cw = (cropWidth * frameScaleX).roundToInt().coerceIn(1, current.width - cx)
+        val ch = (cropHeight * frameScaleY).roundToInt().coerceIn(1, current.height - cy)
+        val cropped = Bitmap.createBitmap(current, cx, cy, cw, ch)
+        owned.add(cropped)
+        current = cropped
+        if (current.width != outputWidth || current.height != outputHeight) {
+          val scaled = Bitmap.createScaledBitmap(current, outputWidth, outputHeight, true)
+          owned.add(scaled)
+          current = scaled
+        }
+
+        if (saturation != 1.0) {
+          val cm = ColorMatrix().apply { setSaturation(saturation.toFloat()) }
+          val out = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
+          owned.add(out)
+          val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(cm) }
+          Canvas(out).drawBitmap(current, 0f, 0f, paint)
+          current = out
+        }
+        val warmth = (temperatureDeltaK / 2000.0).coerceIn(-1.0, 1.0)
+        val exposureMul = Math.pow(2.0, exposureEv)
+        val rMul = exposureMul * (1.0 + 0.2 * warmth)
+        val gMul = exposureMul * (1.0 + 0.05 * warmth)
+        val bMul = exposureMul * (1.0 - 0.2 * warmth)
+        if (exposureMul != 1.0 || contrast != 1.0 || brightness != 0.0 || warmth != 0.0) {
+          val offset = 127.5 * (1.0 - contrast) + brightness * 255.0
+          val array = floatArrayOf(
+            (rMul * contrast).toFloat(), 0f, 0f, 0f, offset.toFloat(),
+            0f, (gMul * contrast).toFloat(), 0f, 0f, offset.toFloat(),
+            0f, 0f, (bMul * contrast).toFloat(), 0f, offset.toFloat(),
+            0f, 0f, 0f, 1f, 0f,
+          )
+          val out = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
+          owned.add(out)
+          val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix(array)) }
+          Canvas(out).drawBitmap(current, 0f, 0f, paint)
+          current = out
+        }
+
+        val tempPath = "$outputPath.avira-tmp"
+        File(tempPath).delete()
+        FileOutputStream(tempPath).use { stream ->
+          if (!current.compress(Bitmap.CompressFormat.JPEG, 92, stream)) {
+            throw AVIRAMediaError("export_failed", true, "Android could not encode the edited photo.")
+          }
+        }
+        val tempFile = File(tempPath)
+        if (tempFile.length() <= 0L) {
+          tempFile.delete()
+          throw AVIRAMediaError("export_failed", true, "The edited photo is empty.")
+        }
+        val outputFile = File(outputPath)
+        outputFile.delete()
+        if (!tempFile.renameTo(outputFile)) {
+          tempFile.delete()
+          throw AVIRAMediaError("export_failed", true, "Android could not publish the edited photo.")
+        }
+        promise.resolve(mapOf("outputUri" to outputFile.toURI().toString(), "width" to outputWidth, "height" to outputHeight))
+      } catch (error: Throwable) {
+        val aviraError = error as? AVIRAMediaError
+        promise.reject(aviraError?.aviraCode ?: "export_failed", error.message ?: "Android photo rendering failed.", error)
+      } finally {
+        owned.forEach { if (!it.isRecycled) it.recycle() }
+      }
+    }.start()
+  }
+
+  /**
+   * Save a rendered image into the system gallery via MediaStore. On
+   * API 29+ inserting into the app's own MediaStore collection needs no
+   * storage permission; below 29 the platform requires WRITE_EXTERNAL_STORAGE,
+   * which AVIRA does not request, so the call reports unavailable honestly.
+   * There is no Android API for a regular app to set the system wallpaper
+   * directly either — the gallery copy is what the user picks from.
+   */
+  private fun saveToPhotoLibrary(request: Map<String, Any?>, promise: Promise) {
+    val context = appContext.reactContext
+    if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
+    val uri = request["uri"] as? String
+    if (uri.isNullOrBlank()) { promise.reject("storage", "Photo library save request is missing uri.", null); return }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      promise.reject("unavailable", "Saving to the gallery on Android 9 and below requires a storage permission AVIRA does not request.", null); return
+    }
+    val sourcePath = exportPath(context, uri)
+    val sourceFile = sourcePath?.let { File(it) }
+    if (sourceFile == null || !sourceFile.exists()) { promise.reject("storage", "The rendered file does not exist.", null); return }
+    Thread {
+      try {
+        val values = ContentValues().apply {
+          put(MediaStore.Images.Media.DISPLAY_NAME, sourceFile.name)
+          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+          put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AVIRA")
+          put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val itemUri = resolver.insert(collection, values)
+          ?: throw AVIRAMediaError("storage", true, "Android could not create the gallery entry.")
+        try {
+          resolver.openOutputStream(itemUri)?.use { out ->
+            FileInputStream(sourceFile).use { input -> input.copyTo(out) }
+          } ?: throw AVIRAMediaError("storage", true, "Android could not write the gallery copy.")
+          val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+          resolver.update(itemUri, done, null, null)
+        } catch (error: Throwable) {
+          resolver.delete(itemUri, null, null)
+          throw error
+        }
+        promise.resolve(mapOf("saved" to true))
+      } catch (error: Throwable) {
+        val aviraError = error as? AVIRAMediaError
+        promise.reject(aviraError?.aviraCode ?: "storage", error.message ?: "Android could not save the image to the gallery.", error)
+      }
+    }.start()
+  }
 
   private fun exportPath(context: android.content.Context, value: String): String? {
     val uri = Uri.parse(value)

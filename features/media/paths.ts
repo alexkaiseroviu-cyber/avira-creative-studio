@@ -31,6 +31,19 @@ export function createExportOutputUri(projectId: string, format: "mp4" | "mov"):
   return `local://avira/export/${projectId}.${format}`;
 }
 
+/** Durable destination for a rendered photo-editor output (full-resolution JPEG). */
+export function createPhotoRenderOutputUri(documentId: string): string {
+  assertSafeSegment(documentId, "photo document id");
+  return `local://avira/photos/${documentId}.jpg`;
+}
+
+/** Durable destination for a rendered wallpaper output (device-resolution JPEG). */
+export function createWallpaperOutputUri(documentId: string, device: string): string {
+  assertSafeSegment(documentId, "wallpaper document id");
+  assertSafeSegment(device, "wallpaper device");
+  return `local://avira/wallpapers/${documentId}-${device}.jpg`;
+}
+
 export function createBatchExportOutputUri(projectId: string, preset: string, format: "mp4" | "mov"): string {
   assertSafeSegment(projectId, "export project id");
   assertSafeSegment(preset, "export preset id");

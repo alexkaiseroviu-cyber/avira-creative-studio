@@ -469,7 +469,7 @@ function PreviewSurface({ clip, frameUri, playing, sourceTimeUs, onPlaybackTime,
   if (frameUri && !playing) return <Image source={{ uri: frameUri }} contentFit="contain" style={styles.mediaPreview} />;
   if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo clipId={clip.id} uri={clip.sourceUri} playing={playing} sourceTimeUs={sourceTimeUs} clipStartUs={clip.startUs} clipDurationUs={clip.durationUs} sourceStartUs={clip.sourceStartUs ?? 0} onPlaybackTime={onPlaybackTime} onPlaybackStop={onPlaybackStop} />;
   if (clip?.sourceUri) return <Image source={{ uri: clip.sourceUri }} contentFit="contain" style={styles.mediaPreview} />;
-  return <View style={styles.previewGlow}><View style={{ width: 54, height: 54 }} /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={styles.previewCaption}>CREATE BEYOND THE FRAME</Text></View>;
+  return <View style={styles.previewGlow}><AviraMicroMark size={54} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} sector="video" /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={styles.previewCaption}>CREATE BEYOND THE FRAME</Text></View>;
 }
 function AudioTransport({ clipId, uri, playing, sourceTimeUs }: { clipId?: string; uri?: string; playing: boolean; sourceTimeUs: number }) {
   const player = useAudioPlayer(uri ?? null, { updateInterval: 100 });

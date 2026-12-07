@@ -68,12 +68,8 @@ jobs:
         if: steps.runtime.outputs.native_changed == 'false'
         run: |
           npx --yes eas-cli@latest update \
-            --channel development \
-            --message "GitHub ${GITHUB_SHA} (development)" \
-            --non-interactive
-          npx --yes eas-cli@latest update \
             --channel preview \
-            --message "GitHub ${GITHUB_SHA} (preview)" \
+            --message "GitHub ${GITHUB_SHA}" \
             --non-interactive
 
       - name: Require a native build for native-runtime changes

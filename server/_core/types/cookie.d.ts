@@ -1,3 +1,3 @@
 declare module "cookie" {
-  export function parse(str: string, options?: Record<string, unknown>): Record<string, string>;
+  export function parseCookie(str: string, options?: Record<string, unknown>): Record<string, string>;
 }

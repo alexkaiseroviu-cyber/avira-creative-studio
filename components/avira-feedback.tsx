@@ -121,10 +121,11 @@ export function AviraFeedbackProvider({ children }: { children: React.ReactNode 
   const handleSoundReady = useCallback((playback: () => void) => {
     setPlaySound(() => playback);
   }, []);
+  const handleSoundDisposed = useCallback(() => setPlaySound(null), []);
 
   return (
     <FeedbackContext.Provider value={value}>
-      {Platform.OS === "web" ? null : <NativeFeedbackBridge volume={preferences.soundVolume} onReady={handleSoundReady} onDispose={() => setPlaySound(null)} />}
+      {Platform.OS === "web" ? null : <NativeFeedbackBridge volume={preferences.soundVolume} onReady={handleSoundReady} onDispose={handleSoundDisposed} />}
       {children}
     </FeedbackContext.Provider>
   );
@@ -145,7 +146,7 @@ function NativeFeedbackBridge({ volume, onReady, onDispose }: {
     onReady(() => {
       try {
         player.volume = volume;
-        void player.seekTo(0);
+        void player.seekTo(0).catch(() => undefined);
         player.play();
       } catch {
         // Audio feedback is best-effort; never interrupt the user's action.

@@ -15,12 +15,13 @@ import { registerMediaAsset } from "@/features/media/assets";
 import { registerCompletedExport } from "@/features/media/export-completion";
 import { appendImportedClip } from "@/features/media/import-routing";
 import { createBatchExportOutputUri, createExportOutputUri } from "@/features/media/paths";
-import { inspectDurableMediaFile, removeDurableMediaFile } from "@/features/media/storage";
+import { copyPickedMediaIntoDurableStorage, inspectDurableMediaFile, removeDurableMediaFile } from "@/features/media/storage";
 import { getMediaEngine } from "@/features/media/engine";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { batchExportReducer, createBatchExportId, getBatchSummary, type BatchExportItem, type BatchExportQueue } from "@/features/media/batch-export";
 import { MediaJobQueue, type MediaJobSnapshot } from "@/features/media/job-queue";
-import { getNativeExportBlockReason } from "@/features/media/native-engine";
+import { getMissingMediaExportBlockReason, getNativeExportBlockReason } from "@/features/media/native-engine";
+import { buildCompositionSpec, compileTimeline, resolveGraphAt } from "@/features/timeline/compiler";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const TRACK_WIDTH = 720;
@@ -40,6 +41,7 @@ export default function VideoEditorScreen() {
   const [previewFrameTimeUs, setPreviewFrameTimeUs] = useState<number | null>(null);
   const [previewFrameUri, setPreviewFrameUri] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
+  const [missingAssetIds, setMissingAssetIds] = useState<ReadonlySet<string>>(new Set());
   const feedback = useAviraFeedback();
   const mediaEngine = useMemo(() => getMediaEngine(), []);
   const mediaJobs = useMemo(() => new MediaJobQueue(), []);
@@ -68,26 +70,71 @@ export default function VideoEditorScreen() {
   const selectedVideo = activeVideo ?? (selected?.kind === "video" ? selected : videoTrack?.clips[0]);
   const activeVideoSourceTimeUs = selectedVideo ? getClipSourceTimeUs(selectedVideo, state.document.playheadUs) : 0;
   const localSelectedTime = selectedVideo ? Math.max(0, state.document.playheadUs - selectedVideo.startUs) : 0;
+  // Phase 1: the RenderGraph compiler is the single evaluator for preview
+  // resolution — the scrub preview reads the topmost active video clip and
+  // its keyframe-evaluated source time from the graph, not from ad-hoc
+  // first-track lookups.
+  const graph = useMemo(() => compileTimeline(state.document), [state.document]);
+  const resolution = useMemo(() => resolveGraphAt(graph, state.document.playheadUs), [graph, state.document.playheadUs]);
+  const previewResolved = resolution.videoStack[0];
+  const previewClip = useMemo(() => previewResolved ? state.document.tracks.flatMap((track) => track.clips).find((clip) => clip.id === previewResolved.clip.clipId) : undefined, [previewResolved, state.document.tracks]);
+  const previewAsset = previewClip?.assetId ? state.document.assets.find((asset) => asset.id === previewClip.assetId) : undefined;
+  const previewSourceUri = previewAsset?.proxyUri ?? previewClip?.sourceUri;
+  const previewSourceTimeUs = previewResolved?.sourceTimeUs ?? activeVideoSourceTimeUs;
+  const compositionSpec = useMemo(() => buildCompositionSpec(graph, state.document, "preview"), [graph, state.document]);
+  void compositionSpec;
+  // Native composition *playback* is not shipped in this build on either
+  // platform (see docs/PHASE1.md): multi-clip timelines keep the still-frame
+  // scrub preview plus the single-clip player, labelled honestly below.
+  const compositionPreviewUnavailable = graph.requiredFeatures.includes("multipleClips") || graph.requiredFeatures.includes("layers");
 
   useEffect(() => {
     let active = true;
-    loadLocalProject(requestedProjectId ?? SAMPLE_VIDEO_PROJECT.id).then((document) => {
+    loadLocalProject(requestedProjectId ?? SAMPLE_VIDEO_PROJECT.id).then(async (document) => {
       if (!active) return;
       if (document) {
+        // Phase 1 missing-media detection: assets whose durable file is gone
+        // are flagged `missing`; their clips still load and remain editable,
+        // and only exports referencing them are blocked.
+        const missing = new Set<string>();
+        for (const asset of document.assets) {
+          const target = asset.durableUri ?? asset.uri;
+          if (target.startsWith("file://")) {
+            const inspection = await inspectDurableMediaFile(target);
+            if (!inspection.exists) missing.add(asset.id);
+          }
+        }
+        if (!active) return;
+        setMissingAssetIds(missing);
+        const withMissing = missing.size ? { ...document, assets: document.assets.map((asset) => missing.has(asset.id) ? { ...asset, status: "missing" as const } : asset) } : document;
         // Phase 0: routed media APPENDS a new clip to the correct-kind track.
         // It must never overwrite the existing first clip (the old behaviour).
-        const imported = importedUri && importedKind ? appendImportedClip(document, {
-          uri: importedUri,
-          kind: importedKind,
-          name: typeof assetName === "string" ? assetName : "Imported media",
-          assetId: `asset-routed-${Date.now()}`,
-        }) : document;
+        // Phase 1: the picked file is first copied into durable app-owned
+        // storage; ph:// / content:// sources that cannot be copied keep
+        // their original reference (never silently claimed durable).
+        let imported = withMissing;
+        if (importedUri && importedKind) {
+          const assetId = `asset-routed-${Date.now()}`;
+          const copy = await copyPickedMediaIntoDurableStorage(importedUri, assetId, importedKind);
+          if (!active) return;
+          imported = appendImportedClip(withMissing, {
+            uri: copy.uri,
+            kind: importedKind,
+            name: typeof assetName === "string" ? assetName : "Imported media",
+            assetId,
+          });
+          const probe = await mediaEngine.probeMedia(copy.uri).catch(() => null);
+          if (!active) return;
+          if (probe) {
+            imported = { ...imported, assets: imported.assets.map((asset) => asset.id === assetId ? { ...asset, probe, originalUri: importedUri, durableUri: copy.durable ? copy.uri : undefined, status: "ready" as const, lastSeenAt: new Date().toISOString() } : asset) };
+          }
+        }
         dispatch({ type: "DOCUMENT_RESTORED", document: imported });
       }
       setRestored(true);
     });
     return () => { active = false; };
-  }, [assetName, importedKind, importedUri, requestedProjectId]);
+  }, [assetName, importedKind, importedUri, mediaEngine, requestedProjectId]);
 
   const lastSavedDocument = useRef<typeof state.document | null>(null);
   useEffect(() => {
@@ -114,13 +161,14 @@ export default function VideoEditorScreen() {
     const job = mediaJobs.enqueue("preview", async (_signal, report) => {
       report(0.2);
       await new Promise((resolve) => setTimeout(resolve, 45));
-      if (mediaEngine.capabilities.decoding && selectedVideo?.sourceUri && selectedVideo.sourceKind !== "photo") {
+      if (mediaEngine.capabilities.decoding && previewSourceUri && previewClip?.sourceKind !== "photo") {
         const frame = await mediaEngine.renderPreview({
           projectId: state.document.id,
-          sourceUri: selectedVideo.sourceUri,
+          sourceUri: previewSourceUri,
           // Preview decoders operate in source-media time, not timeline time.
-          // Account for the clip's in-point and timeline offset when scrubbing.
-          timeUs: activeVideoSourceTimeUs,
+          // The compiler resolution already accounts for the clip's in-point
+          // and timeline offset when scrubbing.
+          timeUs: previewSourceTimeUs,
           width: 720,
           height: 1280,
           quality: "preview",
@@ -141,7 +189,7 @@ export default function VideoEditorScreen() {
       active = false;
       job.cancel();
     };
-  }, [mediaEngine, mediaJobs, playing, restored, selectedVideo?.sourceKind, selectedVideo?.sourceUri, state.document.id, state.document.playheadUs, activeVideoSourceTimeUs]);
+  }, [mediaEngine, mediaJobs, playing, restored, previewClip?.sourceKind, previewSourceUri, state.document.id, state.document.playheadUs, previewSourceTimeUs]);
 
   const startExport = () => {
     if (exporting) {
@@ -156,6 +204,8 @@ export default function VideoEditorScreen() {
       const exportRequest = buildExportRequest(state.document, exportSettings, outputUri);
       const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, exportRequest, Platform.OS as "ios" | "android" | "web");
       if (blockReason) throw new Error(blockReason);
+      const missingReason = getMissingMediaExportBlockReason(state.document, missingAssetIds);
+      if (missingReason) throw new Error(missingReason);
       report(0.1);
       const result = await mediaEngine.exportProject(exportRequest, { signal, onProgress: report });
       report(1);
@@ -186,6 +236,8 @@ export default function VideoEditorScreen() {
         const request = buildExportRequest(state.document, settings, outputUri);
         const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
         if (blockReason) throw new Error(blockReason);
+        const missingReason = getMissingMediaExportBlockReason(state.document, missingAssetIds);
+        if (missingReason) throw new Error(missingReason);
         return mediaEngine.exportProject(request, { signal, onProgress: report });
       });
       batchJobMap.current.set(itemId, job.id);
@@ -215,6 +267,8 @@ export default function VideoEditorScreen() {
       const request = buildExportRequest(state.document, settings, outputUri);
       const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
       if (blockReason) throw new Error(blockReason);
+      const missingReason = getMissingMediaExportBlockReason(state.document, missingAssetIds);
+      if (missingReason) throw new Error(missingReason);
       return mediaEngine.exportProject(request, { signal, onProgress: report });
     });
     batchJobMap.current.set(item.id, job.id);
@@ -233,10 +287,10 @@ export default function VideoEditorScreen() {
       <View style={styles.exportSettings}><Text style={styles.exportSettingsLabel}>DELIVERY PROFILE</Text><View style={styles.exportPresetRow}>{(["draft", "social1080", "master4k"] as ExportPreset[]).map((preset) => <Pressable key={preset} onPress={() => dispatchExport({ type: "PRESET_SET", preset })} style={[styles.exportPreset, exportSettings.preset === preset && styles.exportPresetActive]}><Text style={[styles.exportPresetText, exportSettings.preset === preset && styles.exportPresetTextActive]}>{preset === "social1080" ? "Social 1080" : preset === "master4k" ? "Master 4K" : "Draft"}</Text></Pressable>)}</View><Text style={styles.exportSettingsMeta}>{getExportLabel(exportSettings)} · {exportSettings.quality} quality target · {exportSettings.includeAudio ? "audio on" : "audio off"}</Text><View style={styles.batchActions}><Pressable accessibilityRole="button" accessibilityLabel="Queue all export profiles" onPress={enqueueBatch} style={styles.batchButton}><Ionicons name="layers-outline" size={16} color={AVIRA_COLORS.surface} /><Text style={styles.batchButtonText}>Queue all profiles</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open export queue" onPress={() => setBatchOpen((value) => !value)} style={styles.queueButton}><Ionicons name="list-outline" size={16} color={AVIRA_COLORS.obsidian} /><Text style={styles.queueButtonText}>Queue {batchQueue.items.length ? `· ${batchQueue.items.length}` : ""}</Text></Pressable></View></View>
       {batchOpen ? <View style={styles.batchPanel}><View style={styles.batchPanelHeader}><View><Text style={styles.exportSettingsLabel}>BATCH QUEUE</Text><Text style={styles.batchPanelTitle}>{getBatchSummary(batchQueue).active ? "Processing exports" : "Export history"}</Text></View><Pressable onPress={() => dispatchBatch({ type: "CLEAR_FINISHED" })}><Text style={styles.clearQueue}>Clear finished</Text></Pressable></View>{batchQueue.items.length ? batchQueue.items.map((item) => <View key={item.id} style={styles.batchRow}><View style={styles.batchRowCopy}><Text style={styles.batchRowTitle}>{item.preset === "social1080" ? "Social 1080" : item.preset === "master4k" ? "Master 4K" : "Draft"}</Text><Text style={styles.batchRowMeta}>{item.settings.format.toUpperCase()} · {item.state.toUpperCase()} · {Math.round(item.progress * 100)}%</Text><View style={styles.batchProgress}><View style={[styles.batchProgressFill, { width: `${Math.round(item.progress * 100)}%` }]} /></View>{item.error ? <Text style={styles.batchError}>{item.errorCode ?? "export_failed"} · {item.error}</Text> : null}</View>{item.state === "queued" || item.state === "running" ? <Pressable accessibilityLabel={`Cancel ${item.preset} export`} onPress={() => cancelBatchItem(item)} style={styles.batchIconButton}><Ionicons name="close" size={16} color={AVIRA_COLORS.obsidian} /></Pressable> : item.state === "failed" ? <Pressable accessibilityLabel={`Retry ${item.preset} export`} onPress={() => retryBatchItem(item)} style={styles.retryButton}><Ionicons name="refresh-outline" size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.retryText}>Retry</Text></Pressable> : <Ionicons name={item.state === "completed" ? "checkmark-circle-outline" : "remove-circle-outline"} size={21} color={item.state === "completed" ? AVIRA_COLORS.success : AVIRA_COLORS.muted} />}</View>) : <Text style={styles.emptyQueue}>Queue multiple delivery profiles from this project. Work continues sequentially and remains local-first.</Text>}</View> : null}
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={styles.preview}><PreviewSurface clip={selectedVideo} frameUri={previewFrameUri} playing={playing} sourceTimeUs={activeVideoSourceTimeUs} onPlaybackTime={updatePlayheadFromPlayback} onPlaybackStop={stopPlayback} />{Platform.OS !== "web" ? <AudioTransport clipId={activeAudio?.id} uri={activeAudio?.sourceUri} playing={playing} sourceTimeUs={activeAudioSourceTimeUs} /> : null}<View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{exportSnapshot?.state === "failed" ? `${exportSnapshot.errorCode ?? "unknown"} · ${exportSnapshot.error ?? "Export failed"}` : exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
+      <View style={styles.preview}><PreviewSurface clip={selectedVideo} frameUri={previewFrameUri} playing={playing} sourceTimeUs={activeVideoSourceTimeUs} onPlaybackTime={updatePlayheadFromPlayback} onPlaybackStop={stopPlayback} />{Platform.OS !== "web" ? <AudioTransport clipId={activeAudio?.id} uri={activeAudio?.sourceUri} playing={playing} sourceTimeUs={activeAudioSourceTimeUs} /> : null}<View style={styles.previewMeta}><Text style={styles.time}>{formatTime(state.document.playheadUs)} / {formatTime(state.document.durationUs)}</Text><Text style={styles.previewState}>{compositionPreviewUnavailable ? "COMPOSITION PREVIEW UNAVAILABLE IN THIS BUILD · " : ""}{exportSnapshot?.state === "failed" ? `${exportSnapshot.errorCode ?? "unknown"} · ${exportSnapshot.error ?? "Export failed"}` : exporting ? "EXPORTING PREVIEW" : exported ? "EXPORT READY" : selectedVideo?.sourceUri ? "IMPORTED MEDIA · LOCAL" : previewSnapshot?.state === "running" ? "BUILDING FRAME" : previewFrameTimeUs !== null ? `FRAME READY · ${formatTime(previewFrameTimeUs)}` : mediaEngine.capabilities.decoding ? "PREVIEW · NATIVE ENGINE" : "PREVIEW · LOCAL FALLBACK"}</Text></View></View>
       <View style={styles.transport}><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: 0 })}><Ionicons name="play-skip-back" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Pressable style={styles.playButton} onPress={() => setPlaying((value) => !value)}><Ionicons name={playing ? "pause" : "play"} size={20} color={AVIRA_COLORS.surface} /></Pressable><Pressable onPress={() => dispatch({ type: "PLAYHEAD_SET", timeUs: state.document.playheadUs + 1_000_000 })}><Ionicons name="play-skip-forward" size={20} color={AVIRA_COLORS.obsidian} /></Pressable><Text style={styles.transportHint}>{playing ? "Playing timeline" : "Press play to preview"}</Text></View>
       <View style={styles.timelineHeader}><Text style={styles.sectionTitle}>Timeline</Text><Text style={styles.revision}>Revision {state.document.revision}</Text></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playheadPosition, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]}><AviraTimelinePlayhead height={120} /></View></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text></View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineScroll}><View style={[styles.timeline, { width: TRACK_WIDTH }]}><Pressable style={styles.ruler} onPress={(event) => selectAt((event.nativeEvent.locationX / PX_PER_SECOND) * 1_000_000)}>{[0, 2, 4, 6, 8, 10, 12].map((second) => <Text key={second} style={[styles.rulerLabel, { left: second * PX_PER_SECOND }]}>{`0:${String(second).padStart(2, "0")}`}</Text>)}<View style={[styles.playheadPosition, { left: state.document.playheadUs / 1_000_000 * PX_PER_SECOND }]}><AviraTimelinePlayhead height={120} /></View></Pressable>{state.document.tracks.map((track) => <View key={track.id} style={styles.trackRow}><View style={styles.trackLabel}><Text style={styles.trackName}>{track.name}</Text><Text style={styles.trackKind}>{track.kind}</Text>{track.kind === "audio" ? <Pressable onPress={() => dispatch({ type: "TRACK_FLAGS_SET", trackId: track.id, flags: { muted: !track.muted } })}><Text style={styles.trackKind}>{track.muted ? "UNMUTE" : "MUTE"}</Text></Pressable> : track.kind === "video" ? <Pressable onPress={() => dispatch({ type: "TRACK_FLAGS_SET", trackId: track.id, flags: { hidden: !track.hidden } })}><Text style={styles.trackKind}>{track.hidden ? "SHOW" : "HIDE"}</Text></Pressable> : null}</View><View style={styles.trackLane}>{track.clips.map((clip) => <Pressable key={clip.id} onPress={() => dispatch({ type: "CLIP_SELECTED", clipId: clip.id })} style={[styles.clip, { left: clip.startUs / 1_000_000 * PX_PER_SECOND, width: Math.max(42, clip.durationUs / 1_000_000 * PX_PER_SECOND), backgroundColor: clip.color }, selectedClipId === clip.id && styles.clipSelected]}><Text numberOfLines={1} style={styles.clipText}>{clip.name}</Text>{clip.keyframes.length ? <View style={styles.keyframeRow}>{clip.keyframes.map((keyframe) => <View key={keyframe.id} style={[styles.keyframe, { left: keyframe.timeUs / 1_000_000 * PX_PER_SECOND }]} />)}</View> : null}</Pressable>)}</View></View>)}</View></ScrollView>
       <View style={styles.selectionCard}><View style={styles.selectionTitleRow}><View><Text style={styles.selectionEyebrow}>SELECTED CLIP</Text><Text style={styles.selectionTitle}>{selected?.name ?? "Nothing selected"}</Text></View><Text style={styles.selectionTime}>{selected ? formatTime(selected.durationUs) : "—"}</Text></View>{selected?.kind === "text" ? <TextInput value={text} onChangeText={(value) => { setText(value); dispatch({ type: "TEXT_UPDATED", clipId: selected.id, text: value }); }} style={styles.textInput} placeholder="Edit title" placeholderTextColor={AVIRA_COLORS.muted} /> : null}<View style={styles.toolRow}><Tool label="Add Text" icon="add-circle-outline" onPress={addTextClip} /><Tool label="Move +1s" icon="arrow-forward-outline" onPress={() => selected && dispatch({ type: "CLIP_MOVED", clipId: selected.id, deltaUs: 1_000_000 })} /><Tool label="Remove" icon="trash-outline" onPress={() => selected && dispatch({ type: "CLIP_REMOVED", clipId: selected.id })} /></View><View style={styles.toolRow}><Tool label="Trim -0.5s" icon="cut-outline" onPress={() => selected && dispatch({ type: "CLIP_TRIMMED", clipId: selected.id, edge: "end", deltaUs: -500_000 })} /><Tool label="Split" icon="git-commit-outline" onPress={() => selected && dispatch({ type: "CLIP_SPLIT", clipId: selected.id, atUs: state.document.playheadUs })} /><Tool label="Keyframe" icon="diamond-outline" onPress={() => selected && dispatch({ type: "KEYFRAME_ADDED", clipId: selected.id, keyframe: { id: `kf-${Date.now()}`, parameter: "opacity", timeUs: localSelectedTime, value: 1 } })} /><Tool label="Undo" icon="arrow-undo-outline" onPress={() => dispatch({ type: "UNDO" })} /><Tool label="Redo" icon="arrow-redo-outline" onPress={() => dispatch({ type: "REDO" })} /></View></View>
       <Text style={styles.footerNote}>Non-destructive timeline · {restored ? "Autosaved locally" : "Restoring local project"} · Export {getExportLabel(exportSettings)} · A.V.I.R.A. Platinum Silver micro-mark</Text>
     </ScrollView>

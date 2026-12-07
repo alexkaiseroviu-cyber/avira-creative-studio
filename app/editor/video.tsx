@@ -155,7 +155,7 @@ export default function VideoEditorScreen() {
       if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · Export`));
       setExported(true);
       feedback.trigger("success");
-    }).catch(() => undefined);
+    }).catch(() => feedback.trigger("error"));
   };
 
   const enqueueBatch = () => {

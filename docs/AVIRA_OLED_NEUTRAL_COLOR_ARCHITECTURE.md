@@ -41,7 +41,7 @@ Semantic accents are UI-only. Never apply them as image overlays, color transfor
 
 - AVIRA editor chrome defaults to dark appearance; the wallpaper lockscreen preview is an independent preview surface and must not switch the app chrome.
 - theme.config.js is the shared source of truth for NativeWind and runtime theme tokens.
-- AVIRA_COLORS remains the compatibility layer for existing native screens and brand components.
+- AVIRA_COLORS remains the legacy brand compatibility layer. AVIRA_OLED_COLORS is applied to the wallpaper, photo, and video editing workspaces so unrelated brand/marketing surfaces are not unintentionally recolored.
 - Video timeline clip colors use the semantic video, audio, and typography roles. The playhead uses the recording/playhead red.
 - Keep media preview surfaces at true black where the matte is visible. Do not tint the media itself.
 - Preserve the source media's declared color space and transfer function. P3/HDR indicators are status signals, not color-management transforms.

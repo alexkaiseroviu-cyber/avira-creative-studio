@@ -19,7 +19,7 @@ nativeWindConfig.server = {
       ? expoRewriteRequestUrl(requestUrl)
       : requestUrl;
 
-    const isAbsoluteUrl = /^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(rewrittenUrl);
+    const isAbsoluteUrl = rewrittenUrl.startsWith("http://") || rewrittenUrl.startsWith("https://");
     const parsedUrl = new URL(rewrittenUrl, "http://metro.local");
 
     if (!parsedUrl.pathname.endsWith(".bundle")) {

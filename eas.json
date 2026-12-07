@@ -13,10 +13,7 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "development",
-      "env": {
-        "EXPO_PUBLIC_BUILD_PROFILE": "development"
-      }
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -26,10 +23,7 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "preview",
-      "env": {
-        "EXPO_PUBLIC_BUILD_PROFILE": "preview"
-      }
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,

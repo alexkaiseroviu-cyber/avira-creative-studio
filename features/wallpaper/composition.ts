@@ -141,7 +141,7 @@ export function wallpaperCompositionReducer(history: WallpaperEditorHistory, act
     }
     case "LAYER_UPDATE": {
       const index = document.layers.findIndex((layer) => layer.id === action.id);
-      if (index < 0 || document.layers[index].locked) return history;
+      if (index < 0 || (document.layers[index].locked && action.patch.locked !== false)) return history;
       const current = document.layers[index];
       const patch = action.patch as Partial<WallpaperLayer>;
       const updated = { ...current, ...patch, id: current.id, type: current.type } as WallpaperLayer;

@@ -111,6 +111,12 @@ const config: ExpoConfig = {
       },
     ],
   },
+  updates: {
+    url: "https://u.expo.dev/caa7fb62-139d-4d27-ad8e-16e4c99fcb0a",
+  },
+  runtimeVersion: {
+    policy: "appVersion",
+  },
   web: {
     bundler: "metro",
     output: "static",

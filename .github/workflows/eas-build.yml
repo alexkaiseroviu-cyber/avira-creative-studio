@@ -17,10 +17,11 @@ on:
         required: true
         type: choice
         options:
+          - development-simulator
           - preview
           - development
           - production
-        default: preview
+        default: development-simulator
 
 permissions:
   contents: read

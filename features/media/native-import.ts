@@ -59,6 +59,11 @@ export const expoNativeMediaImportAdapter: NativeMediaImportAdapter = {
   },
 };
 
+/** Phase 1: probe a picked/imported file through the native engine. */
+export async function probeMediaAsset(uri: string) {
+  return getMediaEngine().probeMedia(uri);
+}
+
 export async function captureMedia(): Promise<PickedMedia[]> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) return [];

@@ -10,6 +10,9 @@ import CoreGraphics
 #if canImport(ImageIO)
 import ImageIO
 #endif
+#if canImport(CoreAudio)
+import CoreAudio
+#endif
 
 /// Native iOS media adapter. The TypeScript fallback remains active until this
 /// module is compiled into an Expo/RN development build.
@@ -52,6 +55,30 @@ public final class AVIRAMediaCoreModule: Module {
       }
     }
     AsyncFunction("cancelExport") { (operationId: String) in self.cancelExport(operationId) }
+    AsyncFunction("probeMedia") { (request: [String: Any], promise: Promise) in
+      self.probeMedia(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("extractWaveformPeaks") { (request: [String: Any], promise: Promise) in
+      self.extractWaveformPeaks(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("buildComposition") { (request: [String: Any], promise: Promise) in
+      self.buildComposition(request) { result in
+        switch result {
+        case .success(let value): promise.resolve(value)
+        case .failure(let error): promise.reject(error)
+        }
+      }
+    }
   }
 
   func getCapabilities() -> [String: Bool] {
@@ -376,6 +403,234 @@ public final class AVIRAMediaCoreModule: Module {
     #endif
   }
 
+
+
+  // MARK: - Phase 1 probe, waveform peaks, composition building
+
+  private func gcdInt(_ a: Int, _ b: Int) -> Int {
+    var x = abs(a)
+    var y = abs(b)
+    while y != 0 { let t = x % y; x = y; y = t }
+    return max(1, x)
+  }
+
+  private func fourCharCodeString(_ code: UInt32) -> String {
+    var result = ""
+    for shift in [24, 16, 8, 0] {
+      let byte = UInt8((code >> UInt32(shift)) & 0xff)
+      if byte >= 32 && byte < 127, let scalar = UnicodeScalar(UInt32(byte)) {
+        result.append(Character(scalar))
+      }
+    }
+    return result
+  }
+
+  /// Phase 1 media probe. Reports only what AVFoundation actually exposes;
+  /// undeterminable fields are omitted (the TS normaliser maps them to null).
+  func probeMedia(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation)
+    guard let uri = request["uri"] as? String else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 130, message: "Probe request is missing uri.")))
+      return
+    }
+    let asset = AVURLAsset(url: mediaURL(uri))
+    var result: [String: Any] = [:]
+    let durationSeconds = CMTimeGetSeconds(asset.duration)
+    if durationSeconds.isFinite && durationSeconds > 0 {
+      result["durationUs"] = Int64(durationSeconds * 1_000_000)
+    }
+    if let videoTrack = asset.tracks(withMediaType: .video).first {
+      let oriented = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+      if oriented.width != 0 && oriented.height != 0 {
+        result["width"] = Int(abs(oriented.width))
+        result["height"] = Int(abs(oriented.height))
+      }
+      let transform = videoTrack.preferredTransform
+      let degrees = Int((atan2(transform.b, transform.a) * 180 / Double.pi).rounded())
+      result["rotation"] = ((degrees % 360) + 360) % 360
+      let fps = videoTrack.nominalFrameRate
+      if fps > 0 {
+        let num = Int((Double(fps) * 1000).rounded())
+        let divisor = gcdInt(num, 1000)
+        result["frameRate"] = ["num": num / divisor, "den": 1000 / divisor]
+      }
+      if let format = videoTrack.formatDescriptions.first {
+        let description = format as! CMFormatDescription
+        let codec = fourCharCodeString(CMFormatDescriptionGetMediaSubType(description))
+        if !codec.isEmpty { result["codec"] = codec }
+        if codec.hasPrefix("dvh") || codec.hasPrefix("dvhe") { result["hdrFormat"] = "dolby-vision" }
+        if let extensions = CMFormatDescriptionGetExtensions(description) as? [String: Any] {
+          if let primaries = extensions["ColorPrimaries"] as? String { result["colorPrimaries"] = primaries }
+          if let matrix = extensions["YCbCrMatrix"] as? String { result["colorMatrix"] = matrix }
+          if let transfer = extensions["TransferFunction"] as? String {
+            result["colorTransfer"] = transfer
+            if transfer.contains("ST_2084") || transfer.contains("PQ") { result["hdrFormat"] = "pq" }
+            if transfer.contains("HLG") { result["hdrFormat"] = "hlg" }
+          }
+        }
+      }
+    }
+    if let audioTrack = asset.tracks(withMediaType: .audio).first,
+       let format = audioTrack.formatDescriptions.first {
+      let description = format as! CMFormatDescription
+      if let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
+        if basic.mChannelsPerFrame > 0 { result["audioChannels"] = Int(basic.mChannelsPerFrame) }
+        if basic.mSampleRate > 0 { result["audioSampleRate"] = Int(basic.mSampleRate) }
+      }
+    }
+    completion(.success(result))
+    #else
+    completion(.failure(structuredError(code: "unavailable", nativeCode: 131, message: "AVFoundation probe support is unavailable in this build.")))
+    #endif
+  }
+
+  /// Phase 1 waveform peaks (iOS): decode PCM via AVAssetReader and reduce
+  /// to min/max buckets. Android returns a typed unsupported result instead
+  /// of fabricated peaks.
+  func extractWaveformPeaks(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation) && canImport(CoreAudio)
+    guard let uri = request["uri"] as? String else {
+      completion(.failure(structuredError(code: "unavailable", nativeCode: 132, message: "Waveform request is missing uri.")))
+      return
+    }
+    let bucketCount = min(4096, max(16, (request["bucketCount"] as? NSNumber)?.intValue ?? 512))
+    DispatchQueue.global(qos: .utility).async {
+      let asset = AVURLAsset(url: self.mediaURL(uri))
+      guard let track = asset.tracks(withMediaType: .audio).first else {
+        completion(.success(["supported": false, "reason": "The source has no audio track."]))
+        return
+      }
+      do {
+        let reader = try AVAssetReader(asset: asset)
+        let settings: [String: Any] = [
+          AVFormatIDKey: kAudioFormatLinearPCM,
+          AVLinearPCMBitDepthKey: 16,
+          AVLinearPCMIsBigEndianKey: false,
+          AVLinearPCMIsFloatKey: false,
+        ]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+          completion(.success(["supported": false, "reason": "iOS could not attach an audio reader output."]))
+          return
+        }
+        reader.add(output)
+        var sampleRate = 0
+        if let format = track.formatDescriptions.first {
+          let description = format as! CMFormatDescription
+          if let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
+            sampleRate = Int(basic.mSampleRate)
+          }
+        }
+        let durationSeconds = CMTimeGetSeconds(asset.duration)
+        let estimatedSamples = sampleRate > 0 && durationSeconds.isFinite ? max(1, Int(durationSeconds * Double(sampleRate))) : 0
+        let samplesPerBucket = max(1, estimatedSamples / bucketCount)
+        guard reader.startReading() else {
+          completion(.failure(self.structuredError(code: "unknown", nativeCode: 133, message: "iOS could not start reading audio samples.")))
+          return
+        }
+        var buckets: [[String: Double]] = []
+        var currentMin: Float = 1
+        var currentMax: Float = -1
+        var currentCount = 0
+        while reader.status == .reading, let buffer = output.copyNextSampleBuffer() {
+          guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+          let length = CMBlockBufferGetDataLength(block)
+          if length < 2 { continue }
+          var data = Data(count: length)
+          data.withUnsafeMutableBytes { pointer in
+            _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: pointer.baseAddress!)
+          }
+          data.withUnsafeBytes { (pointer: UnsafeRawBufferPointer) in
+            let samples = pointer.bindMemory(to: Int16.self)
+            for sample in samples {
+              let value = Float(sample) / 32768
+              if value < currentMin { currentMin = value }
+              if value > currentMax { currentMax = value }
+              currentCount += 1
+              if currentCount >= samplesPerBucket {
+                buckets.append(["min": Double(currentMin), "max": Double(currentMax)])
+                currentMin = 1
+                currentMax = -1
+                currentCount = 0
+              }
+            }
+          }
+        }
+        if currentCount > 0 { buckets.append(["min": Double(currentMin), "max": Double(currentMax)]) }
+        if reader.status == .failed {
+          completion(.failure(self.structuredError(code: "unknown", nativeCode: 134, message: reader.error?.localizedDescription ?? "iOS audio reading failed.")))
+          return
+        }
+        completion(.success(["supported": true, "sampleRate": sampleRate, "buckets": buckets]))
+      } catch {
+        completion(.failure(self.structuredError(code: "unknown", nativeCode: 135, message: error.localizedDescription)))
+      }
+    }
+    #else
+    completion(.success(["supported": false, "reason": "Waveform extraction requires AVFoundation/CoreAudio in this build."]))
+    #endif
+  }
+
+  /// Phase 1 composition building (iOS): construct an AVMutableComposition
+  /// (+ audio mix) from the compiled spec and report its shape. This
+  /// validates that the graph is buildable by AVFoundation; it does NOT
+  /// drive a player, so the compositing capability flag remains false.
+  func buildComposition(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    #if canImport(AVFoundation)
+    let composition = AVMutableComposition()
+    let audioMix = AVMutableAudioMix()
+    var audioParameters: [AVMutableAudioMixInputParameters] = []
+    var compositionTracks: [String: AVMutableCompositionTrack] = [:]
+    var videoTrackIds = Set<String>()
+    var audioTrackIds = Set<String>()
+
+    func compositionTrack(for key: String, mediaType: AVMediaType) -> AVMutableCompositionTrack? {
+      if let existing = compositionTracks[key] { return existing }
+      guard let track = composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+      compositionTracks[key] = track
+      return track
+    }
+
+    func insertClips(_ clips: [[String: Any]], mediaType: AVMediaType, trackIds: inout Set<String>) {
+      for clip in clips {
+        guard let uri = clip["uri"] as? String,
+              let trackId = clip["trackId"] as? String,
+              let startUs = (clip["startUs"] as? NSNumber)?.doubleValue,
+              let durationUs = (clip["durationUs"] as? NSNumber)?.doubleValue, durationUs > 0,
+              let sourceInUs = (clip["sourceInUs"] as? NSNumber)?.doubleValue else { continue }
+        let asset = AVURLAsset(url: self.mediaURL(uri))
+        guard let sourceTrack = asset.tracks(withMediaType: mediaType).first,
+              let target = compositionTrack(for: "\(mediaType.rawValue)-\(trackId)", mediaType: mediaType) else { continue }
+        let range = CMTimeRange(start: CMTime(value: Int64(sourceInUs), timescale: 1_000_000), duration: CMTime(value: Int64(durationUs), timescale: 1_000_000))
+        do {
+          try target.insertTimeRange(range, of: sourceTrack, at: CMTime(value: Int64(startUs), timescale: 1_000_000))
+          trackIds.insert(trackId)
+          if mediaType == .audio {
+            let parameters = AVMutableAudioMixInputParameters(track: target)
+            parameters.setVolume(Float((clip["gain"] as? NSNumber)?.doubleValue ?? 1), at: .zero)
+            audioParameters.append(parameters)
+          }
+        } catch {
+          continue
+        }
+      }
+    }
+
+    insertClips(request["videoClips"] as? [[String: Any]] ?? [], mediaType: .video, trackIds: &videoTrackIds)
+    insertClips(request["audioClips"] as? [[String: Any]] ?? [], mediaType: .audio, trackIds: &audioTrackIds)
+    if !audioParameters.isEmpty { audioMix.inputParameters = audioParameters }
+    let durationSeconds = CMTimeGetSeconds(composition.duration)
+    completion(.success([
+      "supported": true,
+      "durationUs": durationSeconds.isFinite ? Int64(durationSeconds * 1_000_000) : 0,
+      "videoTrackCount": videoTrackIds.count,
+      "audioTrackCount": audioTrackIds.count,
+    ]))
+    #else
+    completion(.success(["supported": false, "durationUs": 0, "videoTrackCount": 0, "audioTrackCount": 0, "reason": "AVFoundation is unavailable in this build."]))
+    #endif
+  }
 
   private func makeExportVideoComposition(asset: AVAsset, width: Int, height: Int, frameRate: Int) throws -> AVMutableVideoComposition {
     guard let track = asset.tracks(withMediaType: .video).first else {

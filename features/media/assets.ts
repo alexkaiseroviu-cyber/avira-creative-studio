@@ -1,7 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { MediaProbe } from "@/features/media/probe";
+
 export type MediaAssetKind = "photo" | "video" | "audio";
-export type MediaAssetStatus = "local" | "importing" | "proxying" | "ready" | "failed";
+export type MediaAssetStatus = "local" | "importing" | "proxying" | "ready" | "failed" | "missing";
 
 export type MediaAsset = {
   id: string;
@@ -17,7 +19,59 @@ export type MediaAsset = {
   proxyError?: string;
   createdAt: string;
   revision: number;
+  /**
+   * Phase 1 unified asset fields (merged timeline/library record).
+   * `uri` remains the canonical reference for existing callers.
+   */
+  originalUri?: string;
+  /** App-owned durable copy of the original, when copy-in succeeded. */
+  durableUri?: string;
+  /** Set when the source could not be copied into durable storage. */
+  durabilityWarning?: string;
+  waveformUri?: string;
+  probe?: MediaProbe | null;
+  sizeBytes?: number;
+  hash?: string;
+  lastSeenAt?: string;
 };
+
+/**
+ * Normalise a stored/legacy asset into the unified Phase 1 shape. Pure and
+ * idempotent; applied to every asset when the library loads so old records
+ * gain the merged fields without a storage migration.
+ */
+export function normalizeMediaAsset(asset: MediaAsset): MediaAsset {
+  return {
+    ...asset,
+    originalUri: asset.originalUri ?? asset.uri,
+    probe: asset.probe ?? null,
+  };
+}
+
+/**
+ * Phase 1 missing-media detection: given an existence check, return a new
+ * library document where assets whose file is gone are marked `missing`
+ * (their records and any clips referencing them are preserved for relink),
+ * and assets that exist again are restored from `missing` to `ready`.
+ */
+export async function markMissingAssets(document: MediaLibraryDocument, fileExists: (uri: string) => Promise<boolean>): Promise<MediaLibraryDocument> {
+  let changed = false;
+  const assets: MediaAsset[] = [];
+  for (const asset of document.assets) {
+    const target = asset.durableUri ?? asset.uri;
+    const exists = target.startsWith("local://") ? true : await fileExists(target);
+    if (!exists && asset.status !== "missing" && asset.status !== "importing") {
+      changed = true;
+      assets.push({ ...asset, status: "missing", revision: asset.revision + 1 });
+    } else if (exists && asset.status === "missing") {
+      changed = true;
+      assets.push({ ...asset, status: "ready", lastSeenAt: new Date().toISOString(), revision: asset.revision + 1 });
+    } else {
+      assets.push(asset);
+    }
+  }
+  return changed ? { ...document, assets, revision: document.revision + 1 } : document;
+}
 
 export type MediaLibraryDocument = {
   assets: MediaAsset[];
@@ -91,7 +145,7 @@ export async function loadMediaLibrary(): Promise<MediaLibraryDocument> {
     const parsed = JSON.parse(value) as Partial<MediaLibraryDocument>;
     if (!Array.isArray(parsed.assets)) return createMediaLibraryDocument();
     return {
-      assets: parsed.assets.filter((asset): asset is MediaAsset => Boolean(asset && typeof asset.id === "string" && typeof asset.uri === "string" && (asset.kind === "photo" || asset.kind === "video" || asset.kind === "audio"))),
+      assets: parsed.assets.filter((asset): asset is MediaAsset => Boolean(asset && typeof asset.id === "string" && typeof asset.uri === "string" && (asset.kind === "photo" || asset.kind === "video" || asset.kind === "audio"))).map(normalizeMediaAsset),
       selectedAssetId: typeof parsed.selectedAssetId === "string" ? parsed.selectedAssetId : undefined,
       revision: typeof parsed.revision === "number" ? parsed.revision : 0,
     };

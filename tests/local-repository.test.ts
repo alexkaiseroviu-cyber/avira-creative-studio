@@ -28,12 +28,26 @@ describe("A.V.I.R.A. local repository", () => {
 
     const migrated = migrateStoredProject(legacy);
 
-    expect(migrated?.schemaVersion).toBe(3);
+    expect(migrated?.schemaVersion).toBe(4);
     expect(migrated?.document.id).toBe(SAMPLE_VIDEO_PROJECT.id);
     expect(migrated?.document.tracks[0].clips[0]).toMatchObject({ positionX: 0.5, positionY: 0.5, opacity: 1, keyframes: [] });
     expect(migrated?.document.assets).toEqual([]);
     expect(migrated?.document.markers).toEqual([]);
-    expect(migrateStoredProject({ schemaVersion: 99, document: SAMPLE_VIDEO_PROJECT })).toBeNull();
+    // Phase 1: schema v4 adds the rational timebase, sequences, audio defaults.
+    expect(migrated?.document.settings?.timebase).toEqual({ num: 30, den: 1 });
+    expect(migrated?.document.settings?.workingColorSpace).toBe("rec709");
+    expect(migrated?.document.sequences?.[0]?.tracks).toHaveLength(3);
+    expect(migrated?.document.activeSequenceId).toBe("seq-main");
+  });
+
+  it("surfaces future schema versions as read-only recovery instead of dropping the project", () => {
+    const recovered = migrateStoredProject({ schemaVersion: 99, document: SAMPLE_VIDEO_PROJECT });
+    expect(recovered).not.toBeNull();
+    expect(recovered?.readOnly).toBe(true);
+    expect(recovered?.document.readOnly).toBe(true);
+    expect(recovered?.document.id).toBe(SAMPLE_VIDEO_PROJECT.id);
+    expect(migrateStoredProject({ schemaVersion: "99", document: SAMPLE_VIDEO_PROJECT })).toBeNull();
+    expect(migrateStoredProject({ document: SAMPLE_VIDEO_PROJECT })).toBeNull();
   });
 
   it("drains outbox entries sequentially and preserves entries after a sync failure", async () => {

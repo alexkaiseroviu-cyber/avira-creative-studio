@@ -7,7 +7,9 @@ describe("A.V.I.R.A. project factory", () => {
     expect(project.id).toMatch(/^project-/);
     expect(project.title).toBe("Launch film");
     expect(project.durationUs).toBe(18_000_000);
-    expect(project.settings).toEqual({ canvas: { width: 1920, height: 1080 }, frameRate: 60 });
+    expect(project.settings).toEqual({ canvas: { width: 1920, height: 1080 }, frameRate: 60, timebase: { num: 60, den: 1 }, workingColorSpace: "rec709", audioSampleRate: 48000, audioChannels: 2 });
+    expect(project.sequences?.[0]?.tracks).toBe(project.tracks);
+    expect(project.activeSequenceId).toBe("seq-main");
     expect(project.tracks.map((track) => track.kind)).toEqual(["text", "video", "audio"]);
     expect(project.assets).toEqual([]);
     expect(project.markers).toEqual([]);

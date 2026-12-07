@@ -7,6 +7,10 @@ extern "C" int64_t avira_frame_time_us(int64_t frame_index, int32_t frame_rate) 
   return avira::media::frame_time_us(frame_index, frame_rate);
 }
 
+extern "C" int64_t avira_frame_time_us_rational(int64_t frame_index, int32_t rate_num, int32_t rate_den) {
+  return avira::media::frame_time_us_rational(frame_index, rate_num, rate_den);
+}
+
 extern "C" double avira_interpolate_keyframes(const int64_t* times_us, const double* values, int32_t count, int64_t local_time_us, double fallback) {
   if (times_us == nullptr || values == nullptr || count <= 0) return fallback;
   std::vector<avira::media::KeyframePoint> points;

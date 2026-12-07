@@ -1,15 +1,23 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { TimelineDocument } from "@/features/timeline/model";
+import { migrateV3ToV4, toStoredV4Document } from "@/features/projects/migrations";
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 const LEGACY_SCHEMA_VERSION = 1;
 const PREVIOUS_SCHEMA_VERSION = 2;
+const V3_SCHEMA_VERSION = 3;
 const PREFIX = "avira.project";
 
 export type StoredProject = {
   schemaVersion: number;
   savedAt: string;
   document: TimelineDocument;
+  /**
+   * Phase 1: projects stored by a NEWER schema version than this build
+   * understands are surfaced read-only instead of being dropped, so the
+   * project never silently vanishes from the library.
+   */
+  readOnly?: boolean;
 };
 
 export type SyncOutboxEntry = {
@@ -35,8 +43,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function migrateDocument(value: unknown): TimelineDocument | null {
-  if (!isRecord(value) || typeof value.id !== "string" || !Array.isArray(value.tracks)) return null;
-  const tracks = value.tracks.filter(isRecord).map((track) => ({
+  // Schema v4 stores the track list inside sequences[0]; v1–v3 store it at
+  // the top level. Accept either so the chained migration can proceed.
+  const sequenceTracks = isRecord(value) && Array.isArray(value.sequences) && isRecord(value.sequences[0]) && Array.isArray(value.sequences[0].tracks) ? value.sequences[0].tracks : undefined;
+  if (!isRecord(value) || typeof value.id !== "string" || (!Array.isArray(value.tracks) && !sequenceTracks)) return null;
+  const rawTracks = Array.isArray(value.tracks) ? value.tracks : sequenceTracks!;
+  const tracks = rawTracks.filter(isRecord).map((track) => ({
     ...track,
     clips: Array.isArray(track.clips) ? track.clips.filter(isRecord).map((clip) => ({
       ...clip,
@@ -66,14 +78,22 @@ function migrateDocument(value: unknown): TimelineDocument | null {
 }
 
 export function migrateStoredProject(value: unknown): StoredProject | null {
-  if (!isRecord(value) || (value.schemaVersion !== LEGACY_SCHEMA_VERSION && value.schemaVersion !== PREVIOUS_SCHEMA_VERSION && value.schemaVersion !== CURRENT_SCHEMA_VERSION)) return null;
+  if (!isRecord(value) || typeof value.schemaVersion !== "number") return null;
   const document = migrateDocument(value.document);
   if (!document) return null;
-  return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    savedAt: typeof value.savedAt === "string" ? value.savedAt : new Date(0).toISOString(),
-    document,
-  };
+  const savedAt = typeof value.savedAt === "string" ? value.savedAt : new Date(0).toISOString();
+  if (value.schemaVersion > CURRENT_SCHEMA_VERSION) {
+    // Read-only recovery: a future-version project is preserved and flagged
+    // instead of returning null (the v3 behaviour, which made the project
+    // vanish from the library). The editor is not required to edit it.
+    return { schemaVersion: value.schemaVersion, savedAt, document: { ...document, readOnly: true }, readOnly: true };
+  }
+  if (value.schemaVersion !== LEGACY_SCHEMA_VERSION && value.schemaVersion !== PREVIOUS_SCHEMA_VERSION && value.schemaVersion !== V3_SCHEMA_VERSION && value.schemaVersion !== CURRENT_SCHEMA_VERSION) return null;
+  // Chained migration: legacy structural normalisation happened in
+  // migrateDocument (v1/v2 → v3 shape); the v3 → v4 step adds the rational
+  // timebase, sequences, and merged asset records.
+  const v4 = value.schemaVersion === CURRENT_SCHEMA_VERSION ? toStoredV4Document(document) : migrateV3ToV4(document);
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt, document: v4 };
 }
 
 function parseStored(value: string | null): StoredProject | null {
@@ -85,11 +105,15 @@ function parseStored(value: string | null): StoredProject | null {
   }
 }
 
-export async function loadLocalProject(projectId: string): Promise<TimelineDocument | null> {
+export async function loadStoredProject(projectId: string): Promise<StoredProject | null> {
   const [primary, recovery, pending] = await AsyncStorage.multiGet([projectKey(projectId), recoveryKey(projectId), tempKey(projectId)]);
   const candidates = [parseStored(primary[1]), parseStored(pending[1]), parseStored(recovery[1])].filter(Boolean) as StoredProject[];
   candidates.sort((a, b) => b.document.revision - a.document.revision || b.savedAt.localeCompare(a.savedAt));
-  return candidates[0]?.document ?? null;
+  return candidates[0] ?? null;
+}
+
+export async function loadLocalProject(projectId: string): Promise<TimelineDocument | null> {
+  return (await loadStoredProject(projectId))?.document ?? null;
 }
 
 export async function listLocalProjects(): Promise<StoredProject[]> {
@@ -132,8 +156,11 @@ export async function saveLocalProjectIfDurableChanged(previous: TimelineDocumen
 }
 
 export async function saveLocalProject(document: TimelineDocument): Promise<void> {
+  // Read-only recovery documents (future schema versions) must never be
+  // written back — saving would silently downgrade the stored project.
+  if (document.readOnly) return;
   const now = new Date().toISOString();
-  const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document };
+  const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document: toStoredV4Document(document) };
   const serialized = JSON.stringify(stored);
   await AsyncStorage.setItem(tempKey(document.id), serialized);
   await AsyncStorage.setItem(recoveryKey(document.id), serialized);

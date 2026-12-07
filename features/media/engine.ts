@@ -1,13 +1,17 @@
 import { requireNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
+import { validateProbeResult } from "@/features/media/probe";
+import type { CompositionSpec } from "@/features/timeline/compiler";
 import {
   unavailableNativeMediaEngine,
   type ExportRequest,
   type NativeMediaCapabilities,
   type NativeMediaEngine,
   type NativeMediaJobOptions,
+  type CompositionBuildResult,
   type NativeExportOperation,
   type NativeProxyOperation,
+  type WaveformPeaksResult,
   type PreviewRequest,
   type ProxyRequest,
   normalizeNativeMediaError,
@@ -24,6 +28,9 @@ type NativeMediaModule = {
   cancelProxy?: (operationId: string) => Promise<void>;
   exportProject?: (request: NativeExportOperation) => Promise<{ outputUri: string; durationUs: number }>;
   cancelExport?: (operationId: string) => Promise<void>;
+  probeMedia?: (request: { uri: string }) => Promise<unknown>;
+  extractWaveformPeaks?: (request: { uri: string; bucketCount: number }) => Promise<unknown>;
+  buildComposition?: (request: unknown) => Promise<unknown>;
   addListener?: (eventName: "onProxyProgress" | "onExportProgress", listener: (event: NativeMediaProgressEvent) => void) => NativeEventSubscription;
 };
 
@@ -94,6 +101,27 @@ export function getMediaEngine(): NativeMediaEngine {
     renderPreview: module.renderPreview,
     prepareProxy: (request, options) => nativeProxy(module, request, options),
     exportProject: (request, options) => nativeExport(module, request, options),
+    probeMedia: async (uri) => {
+      if (!module.probeMedia) return unavailableNativeMediaEngine.probeMedia(uri);
+      return validateProbeResult(await module.probeMedia({ uri }));
+    },
+    extractWaveformPeaks: async (uri, bucketCount): Promise<WaveformPeaksResult> => {
+      if (!module.extractWaveformPeaks) return unavailableNativeMediaEngine.extractWaveformPeaks(uri, bucketCount);
+      const raw = await module.extractWaveformPeaks({ uri, bucketCount }) as { supported?: boolean; sampleRate?: number; buckets?: { min: number; max: number }[]; reason?: string } | null;
+      if (!raw?.supported || !Array.isArray(raw.buckets)) return { supported: false, reason: raw?.reason ?? "Waveform extraction is unsupported on this platform." };
+      return { supported: true, sampleRate: typeof raw.sampleRate === "number" ? raw.sampleRate : 0, buckets: raw.buckets };
+    },
+    buildComposition: async (spec: CompositionSpec): Promise<CompositionBuildResult> => {
+      if (!module.buildComposition) return unavailableNativeMediaEngine.buildComposition(spec);
+      const raw = await module.buildComposition(spec) as Partial<CompositionBuildResult> | null;
+      return {
+        supported: Boolean(raw?.supported),
+        durationUs: typeof raw?.durationUs === "number" ? raw.durationUs : 0,
+        videoTrackCount: typeof raw?.videoTrackCount === "number" ? raw.videoTrackCount : 0,
+        audioTrackCount: typeof raw?.audioTrackCount === "number" ? raw.audioTrackCount : 0,
+        reason: typeof raw?.reason === "string" ? raw.reason : undefined,
+      };
+    },
   };
 }
 

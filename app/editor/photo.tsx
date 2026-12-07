@@ -176,7 +176,7 @@ export default function PhotoEditorScreen() {
     <ScreenContainer edges={["top", "left", "right", "bottom"]} style={styles.screen}>
       <View style={styles.header}>
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
-        <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} sector="photo" /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
+        <View style={styles.headerTitle}><View style={{ width: 22, height: 22 }} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
         <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
         <Pressable accessibilityLabel="Apply photo adjustments" disabled={renderState === "rendering"} style={styles.exportButton} onPress={() => { void apply(); }}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Apply"}</Text></Pressable>
       </View>

@@ -102,8 +102,8 @@ const styles = StyleSheet.create({
   iconBox: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.arctic },
   headingCopy: { flex: 1 },
   sectionTitle: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.obsidian, fontSize: 16 },
-  sectionDetail: { ...AVIRA_TYPE.bodySM, color: AVIRA_COLORS.muted, marginTop: 3 },
-  explainer: { ...AVIRA_TYPE.bodySM, color: AVIRA_COLORS.muted, lineHeight: 19, marginTop: 14 },
+  sectionDetail: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, marginTop: 3 },
+  explainer: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, lineHeight: 19, marginTop: 14 },
   testButton: { minHeight: 44, borderRadius: 13, borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.paper, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 15 },
   testButtonText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.obsidian },
   volumeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 18 },
@@ -114,5 +114,5 @@ const styles = StyleSheet.create({
   volumeTrack: { flex: 1, height: 6, borderRadius: 99, backgroundColor: AVIRA_COLORS.border, overflow: "hidden" },
   volumeFill: { height: "100%", borderRadius: 99, backgroundColor: AVIRA_COLORS.accentStart },
   note: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingHorizontal: 3, paddingTop: 7 },
-  noteText: { ...AVIRA_TYPE.bodySM, color: AVIRA_COLORS.muted, lineHeight: 18, flex: 1 },
+  noteText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, lineHeight: 18, flex: 1 },
 });

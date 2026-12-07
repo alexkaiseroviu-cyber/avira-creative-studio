@@ -70,7 +70,8 @@ jobs:
           npx --yes eas-cli@latest update \
             --channel preview \
             --no-bytecode \
-            --source-maps inline \
+            --clear-cache \
+            --upload-source-maps \
             --message "GitHub ${GITHUB_SHA}" \
             --non-interactive
 

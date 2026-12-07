@@ -1,1 +1,32 @@
-PLACEHOLDER
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+overrides:
+  esbuild: 0.28.1
+  minimatch: 11.0.8
+  qs: 6.16.1
+  shell-quote: 1.11.0
+  uuid: 11.1.1
+  cross-spawn: 7.1.1
+
+importers:
+
+  .:
+    dependencies:
+      cookie:
+        specifier: ^2.0.2
+        version: 2.0.2
+    devDependencies: {}
+
+packages:
+
+  cookie@2.0.2:
+    resolution: {integrity: sha512-SL0cVuEdETEp7pN0FuZb01toc3vnODEfVUCooxG1SJN0yIirh7JMb9X9bvfCFf0vzzbT68RdbKDHYTiWy7a7iw==}
+    engines: {node: '>=22'}
+
+snapshots:
+
+  cookie@2.0.2: {}

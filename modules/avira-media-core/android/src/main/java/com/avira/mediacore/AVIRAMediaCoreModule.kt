@@ -177,7 +177,11 @@ class AVIRAMediaCoreModule : Module() {
         maxWidth != null && maxWidth > 0 && maxHeight != null && maxHeight > 0 ->
           listOf(Presentation.createForWidthAndHeight(maxWidth, maxHeight, Presentation.LAYOUT_SCALE_TO_FIT))
         maxHeight != null && maxHeight > 0 -> listOf(Presentation.createForHeight(maxHeight))
-        maxWidth != null && maxWidth > 0 -> listOf(Presentation.createForWidth(maxWidth))
+        // Media3's Presentation has no width-only factory (only
+        // createForHeight, createForWidthAndHeight, createForAspectRatio and
+        // createForShortSide). Callers always pass both bounds (see
+        // proxyProfileForKind), so a width-only request falls through to no
+        // scaling rather than calling a non-existent API.
         else -> emptyList()
       }
     } else {

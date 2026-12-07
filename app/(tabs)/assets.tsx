@@ -116,6 +116,9 @@ export default function AssetsScreen() {
       const picked = await pick();
       await commitPicked(picked);
       if (picked.length) feedback.trigger("success");
+    } catch (error) {
+      feedback.trigger("error");
+      throw error;
     } finally {
       setImporting(false);
     }

@@ -11,6 +11,7 @@ import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { AviraFeedbackProvider } from "@/components/avira-feedback";
 import { AviraMicroMark } from "@/components/avira-brand";
+import { resolveAviraSector } from "@/constants/brand";
 import {
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
@@ -35,13 +36,7 @@ function AviraRouteIdentity() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const isEditor = pathname.startsWith("/editor/");
-  const sector = pathname.endsWith("/wallpaper")
-    ? "wallpaper"
-    : pathname.endsWith("/photo")
-      ? "photo"
-      : pathname.endsWith("/video")
-        ? "video"
-        : "studio";
+  const sector = resolveAviraSector(pathname);
 
   // This component lives above the route Stack and stays mounted while
   // switching editor routes, allowing one logo instance to morph in-place.
@@ -53,7 +48,8 @@ function AviraRouteIdentity() {
       style={{
         position: "absolute",
         top: insets.top + 16,
-        right: 20,
+        left: sector === "video" ? 56 : undefined,
+        right: sector === "video" ? undefined : 20,
         zIndex: 100,
         elevation: 10,
         opacity: isEditor ? 1 : 0,

@@ -39,6 +39,14 @@ Four offset corner brackets converge around a small negative-space diamond. This
 
 A single ribbon forms an abstract A/V prism with one deliberate break that communicates motion and transformation. This is the most expressive and fluid route.
 
+## Selected production direction — Kinetic Prism
+
+The selected production mark is a three-plane folded prism: three interlocking geometric faces resolve into a compact A/V-inspired volume. It replaces the rejected eye/aperture placeholder and is implemented as vector geometry in `AviraMicroMark`, so it remains crisp at navigation, launch, and icon-imprint sizes.
+
+The Wallpaper, Photo, and Video editors use sector-specific prism constructions through `AviraSectorMark`. Each sector keeps the same three-plane design language while changing the fold geometry and metallic face treatment. A 680 ms perspective reveal animates the sector identity when the editor mounts or the sector changes. The parent VECTRA SIGNAL remains separate and unchanged.
+
+The app-level launch, Home, Profile, and reusable icon imprints inherit the new prism through `AviraMicroMark`. Native launcher/adaptive icon PNGs and splash source artwork still require a separate binary-asset update and are not considered complete in this implementation pass.
+
 ## Current replacement concept batch
 
 The first replacement batch is exploring two routes as visual concepts:
@@ -50,7 +58,7 @@ Generated concepts are references for silhouette and lockup proportion only. The
 
 ## Approval rule
 
-The current production mark remains in the app only as a temporary identity placeholder. After one candidate is approved, the selected symbol will replace:
+The selected Kinetic Prism mark is now implemented in the shared in-app brand component and the three creative editor sectors. Remaining brand rollout targets are:
 
 - `AviraMicroMark`
 - launcher and splash assets

@@ -24,6 +24,7 @@ export default function WallpaperEditorScreen() {
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
   const [exportState, setExportState] = useState<"idle" | "rendering" | "done" | "error">("idle");
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [previewAppearance, setPreviewAppearance] = useState<"dark" | "light">("dark");
   const feedback = useAviraFeedback();
   const device = wallpaperDevices[document.device];
   const exportSize = getWallpaperExportSize(document);
@@ -123,16 +124,33 @@ export default function WallpaperEditorScreen() {
           <AviraMicroMark size={24} />
         </View>
 
-        <View style={styles.previewShell}>
+        <View style={styles.previewModeRow}>
+          <Text style={styles.previewModeLabel}>LOCKSCREEN PREVIEW</Text>
+          <View style={styles.previewModeControls}>
+            {(["dark", "light"] as const).map((mode) => (
+              <Pressable
+                key={mode}
+                accessibilityRole="button"
+                accessibilityState={{ selected: previewAppearance === mode }}
+                onPress={() => setPreviewAppearance(mode)}
+                style={[styles.previewModeButton, previewAppearance === mode && styles.previewModeButtonActive]}
+              >
+                <Ionicons color={previewAppearance === mode ? AVIRA_COLORS.accentStart : AVIRA_COLORS.mutedOnDark} name={mode === "dark" ? "moon-outline" : "sunny-outline"} size={14} />
+                <Text style={[styles.previewModeButtonText, previewAppearance === mode && styles.previewModeButtonTextActive]}>{mode === "dark" ? "Dark" : "Light"}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        <View style={[styles.previewShell, previewAppearance === "light" && styles.previewShellLight]}>
           <View style={[styles.wallpaper, { aspectRatio: device.width / device.height }]}>
             {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" style={styles.sourceImage} /> : <>
               <View style={styles.glow} />
               <View style={styles.orbitLarge} />
               <View style={styles.orbitSmall} />
             </>}
-            <View style={styles.previewText}><Text style={styles.time}>09:41</Text><Text style={styles.date}>FRIDAY · NOV 27</Text></View>
-            {document.showSafeZones ? <View pointerEvents="none" style={styles.safeZone}><Text style={styles.safeLabel}>SAFE ZONE</Text></View> : null}
-            {document.parallaxEnabled ? <View style={styles.parallaxBadge}><Ionicons color={AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={styles.badgeText}>PARALLAX OVERSCAN</Text></View> : null}
+            <View style={styles.previewText}><Text style={[styles.time, previewAppearance === "light" && styles.previewInk]}>09:41</Text><Text style={[styles.date, previewAppearance === "light" && styles.previewInk]}>FRIDAY · NOV 27</Text></View>
+            {document.showSafeZones ? <View pointerEvents="none" style={[styles.safeZone, previewAppearance === "light" && styles.safeZoneLight]}><Text style={[styles.safeLabel, previewAppearance === "light" && styles.previewInk]}>SAFE ZONE</Text></View> : null}
+            {document.parallaxEnabled ? <View style={[styles.parallaxBadge, previewAppearance === "light" && styles.parallaxBadgeLight]}><Ionicons color={previewAppearance === "light" ? AVIRA_COLORS.obsidian : AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={[styles.badgeText, previewAppearance === "light" && styles.previewInk]}>PARALLAX OVERSCAN</Text></View> : null}
           </View>
           <View style={styles.previewMeta}><Text style={styles.metaText}>{device.label} · {device.ratio} · EXPORT {exportSize.width}×{exportSize.height}</Text><Text style={styles.revision}>REV {document.revision}</Text></View>
         </View>
@@ -170,7 +188,15 @@ const styles = StyleSheet.create({
   titleGroup: { flex: 1 },
   kicker: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 10, letterSpacing: 1.4 },
   title: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.displayLG, fontSize: 25, marginTop: 3 },
+  previewModeRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  previewModeLabel: { color: AVIRA_COLORS.mutedOnDark, ...AVIRA_TYPE.monoMD, fontSize: 9, letterSpacing: 1.2 },
+  previewModeControls: { flexDirection: "row", backgroundColor: AVIRA_COLORS.carbonFiber, borderRadius: 999, padding: 3, gap: 3 },
+  previewModeButton: { alignItems: "center", borderColor: "transparent", borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 11, paddingVertical: 7 },
+  previewModeButtonActive: { backgroundColor: "rgba(56,189,248,0.10)", borderColor: AVIRA_COLORS.accentStart },
+  previewModeButtonText: { color: AVIRA_COLORS.mutedOnDark, ...AVIRA_TYPE.bodyMD, fontSize: 11 },
+  previewModeButtonTextActive: { color: AVIRA_COLORS.accentStart },
   previewShell: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 24, borderWidth: 1, padding: 12 },
+  previewShellLight: { backgroundColor: AVIRA_COLORS.wallpaperPreviewLight, borderColor: AVIRA_COLORS.wallpaperPreviewLight },
   wallpaper: { alignSelf: "center", backgroundColor: "#171B2B", borderRadius: 18, maxHeight: 500, maxWidth: 285, overflow: "hidden", width: "100%" },
   sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   exportMessage: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 12, lineHeight: 17 },
@@ -178,11 +204,14 @@ const styles = StyleSheet.create({
   orbitLarge: { borderColor: "#B4A5D8", borderRadius: 180, borderWidth: 1, height: 290, left: -100, opacity: 0.4, position: "absolute", top: 190, width: 290 },
   orbitSmall: { borderColor: AVIRA_COLORS.platinum, borderRadius: 100, borderWidth: 1, height: 170, opacity: 0.3, position: "absolute", right: -50, top: 300, width: 170 },
   previewText: { alignItems: "center", marginTop: 42 },
+  previewInk: { color: AVIRA_COLORS.obsidian },
   time: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.displayLG, fontSize: 52, letterSpacing: -2 },
   date: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.monoMD, fontSize: 9, letterSpacing: 1.4, marginTop: 5 },
   safeZone: { borderColor: AVIRA_COLORS.platinum, borderRadius: 12, borderStyle: "dashed", borderWidth: 1, bottom: 20, left: 16, position: "absolute", right: 16, top: 20 },
+  safeZoneLight: { borderColor: AVIRA_COLORS.obsidian },
   safeLabel: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 8, letterSpacing: 1, position: "absolute", right: 8, top: 8 },
   parallaxBadge: { alignItems: "center", backgroundColor: "#171B2BDD", borderRadius: 10, bottom: 12, flexDirection: "row", gap: 5, paddingHorizontal: 9, paddingVertical: 6, position: "absolute", right: 12 },
+  parallaxBadgeLight: { backgroundColor: AVIRA_COLORS.wallpaperPreviewLight },
   badgeText: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 8, letterSpacing: 0.8 },
   previewMeta: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 10 },
   metaText: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.monoMD, fontSize: 10 },

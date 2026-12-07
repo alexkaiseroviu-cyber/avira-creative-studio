@@ -1,36 +1,25 @@
 /**
  * Pure adjustment mathematics.
  * Deterministic, side-effect free, fully unit-testable.
- * Values are typically -100..100 unless noted.
  */
 
 import type { CurvePoint, HslChannel, ParametricCurve, ToneCurve } from "./types";
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-/** Linear interpolation */
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-/** Smoothstep */
 export function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-/**
- * Exposure in stops → linear multiplier.
- * +1 stop ≈ ×2, -1 ≈ ×0.5
- */
 export function exposureMultiplier(stops: number): number {
   return Math.pow(2, stops / 100);
 }
 
-/**
- * Contrast around midpoint 0.5 (normalised linear RGB).
- * amount -100..100
- */
 export function applyContrast(value: number, amount: number): number {
   const a = amount / 100;
   const factor = (259 * (a * 255 + 255)) / (255 * (259 - a * 255));
@@ -126,6 +115,7 @@ export function applySaturation(r: number, g: number, b: number, amount: number)
   return hslToRgb(h, newS, l);
 }
 
+/** Linear evaluation — preserves identity curves. */
 export function evaluateCurve(points: CurvePoint[], x: number): number {
   if (points.length === 0) return x;
   if (points.length === 1) return points[0].y;
@@ -137,9 +127,7 @@ export function evaluateCurve(points: CurvePoint[], x: number): number {
     const b = sorted[i + 1];
     if (x >= a.x && x <= b.x) {
       const t = (x - a.x) / (b.x - a.x || 1);
-      const t2 = t * t;
-      const t3 = t2 * t;
-      return a.y * (2 * t3 - 3 * t2 + 1) + b.y * (-2 * t3 + 3 * t2);
+      return a.y + (b.y - a.y) * t;
     }
   }
   return x;

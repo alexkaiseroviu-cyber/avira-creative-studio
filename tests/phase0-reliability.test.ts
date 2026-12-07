@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isEphemeralOnlyChange, readSyncOutbox, saveLocalProjectIfDurableChanged } from "../features/projects/local-repository";
+import { timelineReducer, type TimelineState } from "../features/timeline/model";
+import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
+import { appendImportedClip } from "../features/media/import-routing";
+import { registerCompletedExport, validateExportResult } from "../features/media/export-completion";
+import { applyProbeResults, summarizeCapabilities } from "../features/media/capabilities";
+import { unavailableNativeMediaEngine } from "../features/media/native-engine";
+import { expoNativeMediaImportAdapter } from "../features/media/native-import";
+import { createPendingAsset } from "../features/media/assets";
+
+
 const { store, requireNativeModule } = vi.hoisted(() => ({
   store: new Map<string, string>(),
   requireNativeModule: vi.fn(),
@@ -25,16 +36,6 @@ vi.mock("expo-image-picker", () => ({
 vi.mock("expo-document-picker", () => ({
   getDocumentAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
 }));
-
-import { isEphemeralOnlyChange, readSyncOutbox, saveLocalProjectIfDurableChanged } from "../features/projects/local-repository";
-import { timelineReducer, type TimelineState } from "../features/timeline/model";
-import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
-import { appendImportedClip } from "../features/media/import-routing";
-import { registerCompletedExport, validateExportResult } from "../features/media/export-completion";
-import { applyProbeResults, summarizeCapabilities } from "../features/media/capabilities";
-import { unavailableNativeMediaEngine } from "../features/media/native-engine";
-import { expoNativeMediaImportAdapter } from "../features/media/native-import";
-import { createPendingAsset } from "../features/media/assets";
 
 const initialState = (): TimelineState => ({ document: JSON.parse(JSON.stringify(SAMPLE_VIDEO_PROJECT)) as typeof SAMPLE_VIDEO_PROJECT, undo: [], redo: [] });
 

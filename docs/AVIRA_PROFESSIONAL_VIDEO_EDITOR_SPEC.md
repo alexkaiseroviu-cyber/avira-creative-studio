@@ -6,27 +6,47 @@ Product principle: precision, reliability, non-destructive editing, and output i
 
 ## 1. Current repository audit (verified against main)
 
-The current editor is a useful early foundation, not yet a professional nonlinear editor.
+The current editor is a substantial timeline and native-media foundation, but it is not yet a complete professional nonlinear editor. Capability must be described per platform and per feature.
 
 ### Present foundations
 - Expo Router video-editor screen with preview, playback controls, timeline UI, title insertion, export profiles, batch-export queue, and job cancellation/retry flows.
-- Timeline document model with video/audio/text clip kinds, tracks, clip selection, split, trim, move, delete, markers, and numeric keyframes for position X/Y and opacity.
-- Undo/redo reducer history (in-memory state history).
-- Local project persistence and media-asset registration.
-- Native Expo module boundary with preview-frame extraction, proxy preparation, cancellation, and export progress events.
+- Timeline document model with video/audio/text clip kinds, tracks, clip selection, split, trim, move, delete, markers, rational frame timebases, and keyframes for position, opacity, scale, rotation, and volume.
+- Undo/redo reducer history is in-memory; it is not a durable command-history system.
+- Local project persistence, media-asset registration, durable media copy, missing-media detection/relink, and export-job persistence.
+- Native Expo module boundary with preview-frame extraction, proxy preparation, cancellation, export progress, photo rendering, and photo-library save.
 - iOS AVFoundation and Android Media3 Transformer adapters.
-- Export profiles currently include Draft, Social 1080, and Master 4K; output format options are MP4/MOV in the TypeScript settings model.
+- Export profiles include Draft, Social 1080, and Master 4K; output format options are MP4/MOV in the TypeScript settings model.
+
+### Composition playback
+- iOS composition playback is implemented through AVPlayer + AVMutableComposition for eligible timelines.
+- The current iOS composition-preview eligibility is narrower than the full export capability: a single populated video track with no overlapping/layered video is eligible.
+- Android composition playback is deferred. The Android native adapter reports the composition-preview request as unsupported rather than pretending it is playable.
+
+### Composition export
+- The TypeScript feature matrix gates every required feature before composition export.
+- iOS composition export uses AVMutableComposition / AVMutableVideoComposition / AVMutableAudioMix for supported multi-clip and layered cases, transforms, opacity ramps, volume ramps, and cross-dissolve transitions.
+- Android Media3 composition export supports sequential video clips and audio-track sequences. It does not provide full layered compositing.
+- Android blocks layered/overlapping video, transitions, colour grades, non-unity per-clip gain, and keyframes.
+- Text composition export is blocked on both platforms. Video colour grades are carried by the model/compiler but are not rendered by either native composition exporter.
+- Unsupported timelines must remain blocked with explicit reasons; never silently drop titles, grades, transitions, or other requested edits.
 
 ### Verified limitations that must not be hidden
-- The timeline model currently supports only video, audio, and text clips; it does not yet model image, title/shape, adjustment, effect, nested-sequence, multicam, or compound-clip tracks as first-class editable layers.
-- Keyframes currently cover positionX, positionY, and opacity only.
-- The native exporter explicitly accepts exactly one source-backed video clip with no additional clips or layers. It blocks unsupported timelines rather than silently dropping edits.
-- Native capability flags currently report compositing=false and audioMixing=false.
-- The media-core README describes single-source export and states native compilation/device runtime validation are still required.
+- Image, effect, adjustment, nested-sequence, multicam, and compound-clip tracks are not yet first-class editable timeline types.
+- Android composition playback is not implemented.
+- Text rendering in composition export is not implemented on either platform.
+- Video colour-grade rendering is not implemented by either composition exporter.
+- Android composition export has materially narrower support than iOS.
 - The current TypeScript export settings expose MP4/MOV and 24/30/60 fps, not a complete codec/bitrate/color-space matrix.
-- Proxy support exists at the native boundary, but a complete user-facing proxy workflow and media library analysis pipeline are not established by this audit.
-- Current native export is not proof of ProRes, RAW, HDR, multicamera, effects, advanced audio mixing, or background-rendering support.
-- A stock Expo Go client cannot load a custom AVIRAMediaCore native module unless the capability is provided by that client; use an AVIRA development build for native-engine validation.
+- The current native export is not proof of ProRes, RAW, HDR mastering, multicamera, advanced effects, full audio post-production, or background-rendering support.
+- Android waveform peak extraction is explicitly unsupported in the current adapter.
+- A stock Expo Go client cannot load a custom AVIRAMediaCore native module unless that capability is provided by that client; use an AVIRA development build for native-engine validation.
+- Native source compilation is not physical-device validation. Playback sync, transform geometry, transitions, audio ramps, export integrity, thermal behavior, and long-form stability still require device tests.
+
+### Cross-cutting deferred work
+- Project bundle (.avira) import/export is deferred.
+- Loudness measurement is deferred.
+- Persistent command-based undo/redo and crash-safe history restore remain incomplete.
+- Physical-device validation of photo/wallpaper render and photo-library save, composition playback/export, relink, and job recovery remains outstanding.
 
 ## 2. Product requirements and acceptance criteria
 

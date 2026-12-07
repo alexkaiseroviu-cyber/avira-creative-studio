@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: eas-build-${{ github.ref }}-${{ github.event_name == 'push' && 'ios-development' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
+  group: eas-build-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
   cancel-in-progress: false
 
 jobs:

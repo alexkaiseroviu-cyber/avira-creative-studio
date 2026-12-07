@@ -1,20 +1,23 @@
 import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { AviraFeedbackProvider } from "@/components/avira-feedback";
+import { AviraMicroMark } from "@/components/avira-brand";
+import { resolveAviraSector } from "@/constants/brand";
 import {
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
   SafeAreaProvider,
   initialWindowMetrics,
+  useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 
@@ -27,6 +30,35 @@ const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 export const unstable_settings = {
   anchor: "(tabs)",
 };
+
+
+function AviraRouteIdentity() {
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const isEditor = pathname.startsWith("/editor/");
+  const sector = resolveAviraSector(pathname);
+
+  // This component lives above the route Stack and stays mounted while
+  // switching editor routes, allowing one logo instance to morph in-place.
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden={!isEditor}
+      importantForAccessibility={isEditor ? "auto" : "no-hide-descendants"}
+      style={{
+        position: "absolute",
+        top: insets.top + 16,
+        left: sector === "video" ? 56 : undefined,
+        right: sector === "video" ? undefined : 20,
+        zIndex: 100,
+        elevation: 10,
+        opacity: isEditor ? 1 : 0,
+      }}
+    >
+      <AviraMicroMark size={24} sector={sector} />
+    </View>
+  );
+}
 
 export default function RootLayout() {
   useFonts({
@@ -96,6 +128,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="oauth/callback" />
           </Stack>
+          <AviraRouteIdentity />
           <StatusBar style="auto" />
         </QueryClientProvider>
       </trpc.Provider>

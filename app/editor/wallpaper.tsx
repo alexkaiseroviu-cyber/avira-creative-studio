@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { AVIRA_COLORS } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
@@ -120,7 +120,7 @@ export default function WallpaperEditorScreen() {
             <Text style={styles.kicker}>CREATE / WALLPAPER</Text>
             <Text style={styles.title}>Wallpaper Studio</Text>
           </View>
-          <AviraMicroMark size={24} />
+          <View style={{ width: 24, height: 24 }} />
         </View>
 
         <View style={styles.previewShell}>

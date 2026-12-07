@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
@@ -9,8 +9,9 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
+import type { AviraSector } from "@/constants/brand";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
@@ -41,14 +42,148 @@ export function AviraAccentGradient({ style }: { style?: StyleProp<ViewStyle> })
   return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.accentStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-accent)" /></Svg></View>;
 }
 
-export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
+const SECTOR_ACCENTS: Record<AviraSector, string> = {
+  studio: AVIRA_COLORS.accentEnd,
+  wallpaper: "#38BDF8",
+  photo: "#EC4899",
+  video: "#2D6CDF",
+};
+
+/**
+ * One kinetic-prism identity, reconfigured for each creative workspace.
+ * The Y-axis hinge transition exposes the prism's extruded side before the
+ * new facet arrangement resolves; it is not a cross-fade between unrelated icons.
+ */
+export function AviraAdaptiveMark({
+  size = 28,
+  sector = "studio",
+  color = AVIRA_COLORS.obsidian,
+  pupil = AVIRA_COLORS.platinum,
+}: {
+  size?: number;
+  sector?: AviraSector;
+  color?: string;
+  pupil?: string;
+}) {
+  const [displayedSector, setDisplayedSector] = React.useState<AviraSector>(sector);
+  const hinge = useSharedValue(0);
+  const shimmer = useSharedValue(0);
+  const reducedMotion = useAviraReducedMotion();
+
+  useEffect(() => {
+    if (sector === displayedSector) return;
+    if (reducedMotion) {
+      hinge.value = 0;
+      return;
+    }
+    hinge.value = withTiming(88, { duration: 320, easing: Easing.in(Easing.cubic) }, (finished) => {
+      if (finished) {
+        runOnJS(setDisplayedSector)(sector);
+        hinge.value = withTiming(0, { duration: 520, easing: Easing.out(Easing.back(1.18)) });
+      }
+    });
+  }, [sector, displayedSector, reducedMotion, hinge]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      shimmer.value = 0;
+      return;
+    }
+    shimmer.value = withDelay(420, withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.cubic) }), -1, false));
+  }, [reducedMotion, shimmer]);
+
+  const prismStyle = useAnimatedStyle(() => ({
+    opacity: 1,
+    transform: [
+      { perspective: 720 },
+      { rotateY: `${hinge.value}deg` },
+      { rotateX: `${Math.sin((shimmer.value * Math.PI * 2)) * 1.4}deg` },
+      { rotateZ: `${Math.sin((shimmer.value * Math.PI * 2)) * 0.8}deg` },
+      { scale: 1 + Math.sin(shimmer.value * Math.PI * 2) * 0.012 },
+    ],
+  }));
+
+  // Reduced-motion mode renders the requested sector directly instead of
+  // synchronizing React state from an effect.
+  const activeSector = reducedMotion ? sector : displayedSector;
+  const accent = SECTOR_ACCENTS[activeSector];
   return (
-    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none" accessibilityLabel="A.V.I.R.A. mark">
-      <Path d="M8 48 21 16c2-5 8-5 10 0l13 32M14 37 24 24l10 13M10 39c13-16 31-16 44 0-13 16-31 16-44 0Z" stroke={color} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx="32" cy="39" r="3.5" fill={pupil} />
-      <Path d="M32 12V6M29 9h6" stroke={color} strokeWidth="3" strokeLinecap="round" />
-    </Svg>
+    <Animated.View
+      accessibilityRole="image"
+      accessibilityLabel={`A.V.I.R.A. ${activeSector} identity`}
+      style={[styles.prismStage, { width: size, height: size }, prismStyle]}
+    >
+      <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+        <Defs>
+          <LinearGradient id={`avira-prism-face-${activeSector}`} x1="8" y1="8" x2="56" y2="56">
+            <Stop offset="0" stopColor={pupil} />
+            <Stop offset="0.48" stopColor={color} />
+            <Stop offset="1" stopColor={color} />
+          </LinearGradient>
+        </Defs>
+        {activeSector === "wallpaper" ? (
+          <>
+            <Path d="M12 13 39 5 55 14 28 23Z" fill={pupil} opacity={0.82} />
+            <Path d="M12 13 28 23 28 31 12 21Z" fill={color} opacity={0.52} />
+            <Path d="M28 23 55 14 55 22 28 31Z" fill={color} opacity={0.82} />
+            <Path d="M8 28 35 20 56 32 29 41Z" fill={`url(#avira-prism-face-${activeSector})`} />
+            <Path d="M8 28 29 41 29 58 8 45Z" fill={color} opacity={0.72} />
+            <Path d="M29 41 56 32 56 49 29 58Z" fill={color} />
+            <Path d="M29 41 56 32" stroke={accent} strokeWidth="2.8" strokeLinecap="round" />
+          </>
+        ) : activeSector === "photo" ? (
+          <>
+            <Path d="M12 8 45 8 56 19 23 19Z" fill={pupil} opacity={0.92} />
+            <Path d="M12 8 23 19 23 55 12 44Z" fill={color} opacity={0.62} />
+            <Path d="M23 19 56 19 56 55 23 55Z" fill={color} opacity={0.9} />
+            <Path d="M19 16 42 16 50 24 27 24Z" fill={accent} opacity={0.95} />
+            <Path d="M19 16 27 24 27 47 19 39Z" fill={pupil} opacity={0.75} />
+            <Path d="M27 24 50 24 50 47 27 47Z" fill={color} />
+            <Path d="M27 24 50 24 50 47 27 47Z" stroke={pupil} strokeWidth="2" opacity={0.9} />
+            <Path d="M31 29 44 29 44 42 31 42Z" fill={accent} opacity={0.28} />
+          </>
+        ) : activeSector === "video" ? (
+          <>
+            <Path d="M8 13 39 5 55 14 24 22Z" fill={pupil} opacity={0.85} />
+            <Path d="M8 13 24 22 24 30 8 21Z" fill={color} opacity={0.62} />
+            <Path d="M24 22 55 14 55 22 24 30Z" fill={color} opacity={0.9} />
+            <Path d="M8 28 35 21 56 33 29 41Z" fill={color} opacity={0.9} />
+            <Path d="M8 28 29 41 29 49 8 36Z" fill={color} opacity={0.58} />
+            <Path d="M29 41 56 33 56 41 29 49Z" fill={pupil} opacity={0.72} />
+            <Path d="M8 43 35 36 56 48 29 56Z" fill={`url(#avira-prism-face-${activeSector})`} />
+            <Path d="M8 43 29 56 29 61 8 48Z" fill={color} opacity={0.68} />
+            <Path d="M29 56 56 48 56 53 29 61Z" fill={color} />
+            <Path d="m38 37 8 4-8 4Z" fill={accent} />
+          </>
+        ) : (
+          <>
+            <Path d="M10 18 32 6 54 18 32 30Z" fill={pupil} opacity={0.9} />
+            <Path d="M10 18 32 30 32 56 10 44Z" fill={color} opacity={0.64} />
+            <Path d="M32 30 54 18 54 44 32 56Z" fill={color} />
+            <Path d="M20 22 32 15 44 22 32 29Z" fill={accent} />
+            <Path d="M20 22 32 29 32 43 20 36Z" fill={pupil} opacity={0.7} />
+            <Path d="M32 29 44 22 44 36 32 43Z" fill={color} opacity={0.82} />
+          </>
+        )}
+        <Path d="M10 18 32 6 54 18 54 44 32 56 10 44Z" stroke={pupil} strokeWidth="1.2" opacity={0.42} />
+        <Path d="M32 30V56" stroke={accent} strokeWidth="1.8" opacity={0.85} />
+      </Svg>
+    </Animated.View>
   );
+}
+
+export function AviraMicroMark({
+  size = 28,
+  color = AVIRA_COLORS.obsidian,
+  pupil = AVIRA_COLORS.platinum,
+  sector = "studio",
+}: {
+  size?: number;
+  color?: string;
+  pupil?: string;
+  sector?: AviraSector;
+}) {
+  return <AviraAdaptiveMark size={size} sector={sector} color={color} pupil={pupil} />;
 }
 
 export function AviraWordmark({ size = 20, light = false }: { size?: number; light?: boolean }) {
@@ -123,6 +258,7 @@ export function BrandHeader({ onProfile, onVectra, dark = false }: { onProfile?:
 
 const styles = StyleSheet.create({
   gradientFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+  prismStage: { alignItems: "center", justifyContent: "center", overflow: "visible", backfaceVisibility: "visible" },
   wordmark: { ...AVIRA_TYPE.labelMD, fontWeight: "800", letterSpacing: 2.2 },
   launch: { ...StyleSheet.absoluteFill, zIndex: 20, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.paper },
   launchInner: { alignItems: "center", gap: 20, marginTop: -16 },

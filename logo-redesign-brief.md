@@ -1,62 +1,57 @@
-# A.V.I.R.A. Logo Redesign Brief
+# A.V.I.R.A. Kinetic Prism Identity
 
-## Why the current mark is being retired
+## Direction
 
-The previous Direction B eye/aperture emblem is explicitly rejected by the user and is being removed from consideration. It reads too literally as an eye and does not feel sufficiently distinctive for a modern creative operating system. It must not be refined or reused as the final symbol.
+The old flat eye/aperture-style mark is retired. It is not a source shape and must not be refined, traced, or reused.
 
-## New identity requirements
+The production identity is the A.V.I.R.A. Kinetic Prism: one architectural, folded-volume emblem built from three interlocking planes. Its silhouette is a compact abstract A/V construction with deliberate negative space. It communicates the transformation of still imagery, layered compositions, and moving frames without depicting an eye, camera lens, generic sparkle, or literal play button.
 
-The replacement mark must:
+## One identity, three live sector configurations
 
-- Work as a one-color silhouette at small app-icon sizes.
-- Feel modern, minimal, and premium rather than ornamental.
-- Suggest creation, framing, motion, or transformation without depicting an eye, camera lens, or generic sparkle.
-- Support a Platinum Silver micro-imprint without relying on gradients.
-- Remain recognizable in a 16–24 px navigation context and a large launch lockup.
-- Pair cleanly with the custom A.V.I.R.A. Display wordmark.
-- Preserve maximum canvas space and avoid visual noise in the app UI.
+The same emblem changes its internal plane arrangement according to the active editor route:
 
-## Identity rules that remain locked
+- Wallpaper: layered floating sheets / composed planes. The depth stack communicates spatial composition and a finished canvas.
+- Photo: a precision frame made from folded surfaces. The negative space and inset plane communicate framing, tonal control, and image refinement without a lens symbol.
+- Video: staggered, forward-moving frame planes. Their stepped arrangement communicates temporal progression and motion without reducing the logo to a generic play icon.
 
-- Core creative icons remain modern, compact, and dynamic.
-- Primary icon artwork uses Obsidian Black `#0B0F14`.
-- Every reusable icon carries a distinct Platinum Silver `#C8CDD4` A.V.I.R.A. logo micro-imprint.
-- The full A.V.I.R.A. name remains a metallic-black wordmark.
-- The wordmark receives a cinematic launch treatment: emblem resolution, controlled reveal, Platinum Silver light sweep, tagline appearance, and transition into Home.
-- The redesigned logo must work as both a full lockup and a small micro-imprint without losing recognition.
+The external silhouette, proportions, and AVIRA recognition cues remain consistent across all three states. Only the facet arrangement and sector edge-light change.
 
-## Candidate directions
+## Motion language
 
-### Direction C — Modular A/V planes
+- A persistent app-level identity instance observes editor-route changes; it must not remount between Wallpaper, Photo, and Video.
+- Sector changes use a cinematic 3D hinge: the prism rotates toward edge-on, its facet arrangement changes at the transition midpoint, then the new state resolves with a controlled overshoot.
+- Idle motion is extremely subtle: low-amplitude pitch/roll and a restrained metallic light response. It must never distract from editing.
+- The launch reveal uses the same mark geometry and wordmark lockup.
+- Reduced Motion must bypass continuous and transition animation and switch immediately to the correct static sector form.
+- Animation must not block touch, editor rendering, playback, export, or navigation.
 
-Three interlocking folded planes create an abstract A/V monogram. The construction should feel architectural and modular, with a strong negative-space silhouette and no literal eye shape.
+## Visual construction
 
-### Direction D — Kinetic frame
+- Three primary folded planes with visible front, side, and top facets.
+- Layer separation is expressed through extrusion, light direction, and negative space—not outlines around every face.
+- A restrained metallic highlight is allowed; the silhouette must remain recognizable in a single flat color.
+- Sector accents are edge-light/status cues only:
+  - Wallpaper: cyan #38BDF8
+  - Photo: LUT/color magenta #EC4899
+  - Video: clip blue #2D6CDF
+- The sector accents must never be applied to media pixels or color-processing output.
+- The identity must work at 16–24 px, app-icon scale, and large launch-lockup scale.
 
-Four offset corner brackets converge around a small negative-space diamond. This direction emphasizes editing, framing, cropping, and motion while staying extremely legible at small sizes.
+## Implementation status
 
-### Direction E — Continuous prism ribbon
+The first native implementation uses layered SVG facet geometry with React Native perspective transforms and Reanimated. This is a lightweight extruded-vector / 2.5D implementation, not a GLB mesh or a real-time 3D scene. It avoids adding a 3D rendering runtime to the editor's critical path. If a true mesh renderer is adopted later, it must preserve the same geometry, route behavior, reduced-motion rules, and silhouette.
 
-A single ribbon forms an abstract A/V prism with one deliberate break that communicates motion and transformation. This is the most expressive and fluid route.
+AviraMicroMark remains as a compatibility API and renders the new adaptive mark. The root layout owns the persistent editor identity so route changes animate in-place. resolveAviraSector maps the current Expo Router path to the sector and is unit-tested.
 
-## Current replacement concept batch
+## Acceptance criteria
 
-The first replacement batch is exploring two routes as visual concepts:
-
-- **Monolithic frame monogram:** two interlocking angular planes forming a strong, architectural frame silhouette.
-- **Split-plane A/V construction:** three offset planes forming an abstract A/V monogram that communicates layers and compositing.
-
-Generated concepts are references for silhouette and lockup proportion only. The final A.V.I.R.A. wordmark will be typeset with the app's actual display font in production rather than relying on generated lettering.
-
-## Approval rule
-
-The current production mark remains in the app only as a temporary identity placeholder. After one candidate is approved, the selected symbol will replace:
-
-- `AviraMicroMark`
-- launcher and splash assets
-- branded motion icons
-- timeline playhead imprint
-- Home and Profile identity surfaces
-- the launch animation emblem
-
-The wordmark and typography system remain reusable across all three routes.
+1. The previous eye-like mark is absent from production identity artwork.
+2. One emblem remains recognizable in all three sector states.
+3. Wallpaper, Photo, and Video route changes transform the same mounted logo instance.
+4. The transition is a perspective 3D hinge with a visible facet reconfiguration—not a cross-fade between three unrelated icons.
+5. Sector state is announced accessibly.
+6. Reduced Motion produces a stable, immediate state change.
+7. No additional 3D runtime or native dependency is required for this implementation.
+8. The logo remains independent of source media and export rendering.
+9. TypeScript, lint, unit tests, web export, Android native compile, and iOS simulator compile pass.
+10. Physical-device animation quality and performance are validated on iPhone and iPad before release.

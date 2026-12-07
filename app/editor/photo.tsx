@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AVIRA_COLORS, AviraChampagneGradient, AviraMicroMark } from "@/components/avira-brand";
+import { AVIRA_COLORS, AviraAccentGradient, AviraMicroMark } from "@/components/avira-brand";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
@@ -127,7 +127,7 @@ export default function PhotoEditorScreen() {
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
         <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
         <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
-        <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraChampagneGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
+        <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

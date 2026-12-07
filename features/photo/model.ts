@@ -1,70 +1,59 @@
-export type PhotoAdjustmentKey = "exposure" | "brightness" | "contrast" | "saturation" | "warmth";
+/**
+ * Public surface for the photo editor model.
+ * Re-exports the v2 document system while preserving names used by app/editor/photo.tsx.
+ *
+ * Migration note: old PhotoAdjustmentKey / PhotoCropPreset types are widened.
+ * Existing reducer consumers continue to work for the five original controls.
+ */
 
-export type PhotoAdjustments = Record<PhotoAdjustmentKey, number>;
+export {
+  createPhotoDocument,
+  photoReducer,
+  serializeDocument,
+  deserializeDocument,
+  DEFAULT_ADJUSTMENTS,
+  DEFAULT_CROP,
+  DEFAULT_HSL,
+  DEFAULT_TONE_CURVE,
+  DEFAULT_PARAMETRIC,
+} from "./document";
 
-export type PhotoCropPreset = "free" | "original" | "square" | "portrait" | "landscape";
+export type {
+  PhotoDocument,
+  PhotoAction,
+  PhotoAdjustments,
+  PhotoAdjustmentKey,
+  PhotoCrop,
+  CropPreset as PhotoCropPreset,
+  HslMixer,
+  ToneCurve,
+  ParametricCurve,
+  Mask,
+  PhotoLayer,
+  LocalAdjustment,
+  HistoryEntry,
+  Snapshot,
+  RenderRequest,
+  RenderResult,
+  ExportOptions,
+  ExportFormat,
+  RenderQuality,
+} from "./types";
 
-export type PhotoCrop = {
-  preset: PhotoCropPreset;
-  rotation: number;
-  zoom: number;
-};
-
-export type PhotoDocument = {
-  id: string;
-  title: string;
-  sourceUri?: string;
-  adjustments: PhotoAdjustments;
-  crop: PhotoCrop;
-  activePreset: PhotoPreset;
-  revision: number;
-};
-
-export type PhotoAction =
-  | { type: "ADJUSTMENT_SET"; key: PhotoAdjustmentKey; value: number }
-  | { type: "PRESET_APPLIED"; preset: PhotoPreset }
-  | { type: "CROP_PRESET_SET"; preset: PhotoCropPreset }
-  | { type: "CROP_ROTATE"; direction: "clockwise" | "counterclockwise" }
-  | { type: "CROP_ZOOM_SET"; value: number }
-  | { type: "RESET" }
-  | { type: "SOURCE_SELECTED"; uri: string }
-  | { type: "APPLY" };
-
+// Legacy preset helper kept for UI compatibility
 export type PhotoPreset = "original" | "cinema" | "mono" | "warm";
 
-export const DEFAULT_ADJUSTMENTS: PhotoAdjustments = { exposure: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0 };
-export const DEFAULT_CROP: PhotoCrop = { preset: "original", rotation: 0, zoom: 1 };
+import { DEFAULT_ADJUSTMENTS } from "./document";
+import type { PhotoAdjustments } from "./types";
 
-const PRESETS: Record<PhotoPreset, PhotoAdjustments> = {
-  original: DEFAULT_ADJUSTMENTS,
-  cinema: { exposure: -4, brightness: 2, contrast: 18, saturation: -4, warmth: -3 },
-  mono: { exposure: 0, brightness: 4, contrast: 22, saturation: -100, warmth: 0 },
-  warm: { exposure: 3, brightness: 5, contrast: 6, saturation: 12, warmth: 28 },
+const LEGACY_PRESETS: Record<PhotoPreset, Partial<PhotoAdjustments>> = {
+  original: {},
+  cinema: { exposure: -4, contrast: 18, saturation: -4, temperature: -8 },
+  mono: { saturation: -100, contrast: 22, brightness: 4 },
+  warm: { exposure: 3, brightness: 5, contrast: 6, saturation: 12, temperature: 28 },
 };
 
-export function createPhotoDocument(title = "Untitled photo"): PhotoDocument {
-  return {
-    id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    title: title.trim() || "Untitled photo",
-    adjustments: { ...DEFAULT_ADJUSTMENTS },
-    crop: { ...DEFAULT_CROP },
-    activePreset: "original",
-    revision: 0,
-  };
-}
-
-export function photoReducer(document: PhotoDocument, action: PhotoAction): PhotoDocument {
-  if (action.type === "SOURCE_SELECTED") return { ...document, sourceUri: action.uri, revision: document.revision + 1 };
-  if (action.type === "RESET") return { ...document, adjustments: { ...DEFAULT_ADJUSTMENTS }, crop: { ...DEFAULT_CROP }, activePreset: "original", revision: document.revision + 1 };
-  if (action.type === "PRESET_APPLIED") return { ...document, adjustments: { ...PRESETS[action.preset] }, activePreset: action.preset, revision: document.revision + 1 };
-  if (action.type === "CROP_PRESET_SET") return { ...document, crop: { ...document.crop, preset: action.preset }, revision: document.revision + 1 };
-  if (action.type === "CROP_ROTATE") return { ...document, crop: { ...document.crop, rotation: (document.crop.rotation + (action.direction === "clockwise" ? 90 : -90) + 360) % 360 }, revision: document.revision + 1 };
-  if (action.type === "CROP_ZOOM_SET") return { ...document, crop: { ...document.crop, zoom: Math.max(1, Math.min(2.5, Number(action.value.toFixed(2)))) }, revision: document.revision + 1 };
-  if (action.type === "APPLY") return { ...document, revision: document.revision + 1 };
-  const value = Math.max(-100, Math.min(100, Math.round(action.value)));
-  return { ...document, adjustments: { ...document.adjustments, [action.key]: value }, activePreset: "original", revision: document.revision + 1 };
-}
-
 export function getPresetAdjustments(preset: PhotoPreset): PhotoAdjustments {
-  return { ...PRESETS[preset] };
+  const base = { ...DEFAULT_ADJUSTMENTS };
+  return { ...base, ...LEGACY_PRESETS[preset] };
 }

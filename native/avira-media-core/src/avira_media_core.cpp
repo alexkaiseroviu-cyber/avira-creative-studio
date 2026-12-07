@@ -10,6 +10,16 @@ int64_t frame_time_us(int64_t frame_index, int32_t frame_rate) {
   return (frame_index * 1'000'000LL) / frame_rate;
 }
 
+int64_t frame_time_us_rational(int64_t frame_index, int32_t rate_num, int32_t rate_den) {
+  if (rate_num <= 0 || rate_den <= 0 || frame_index < 0) return 0;
+  // __int128 keeps frame_index * den * 1e6 exact for any realistic timeline.
+  // Ceiling, exactly like the TS twin: the frame start is the first whole
+  // microsecond belonging to the frame; truncation or round-to-nearest can
+  // land below the true boundary, inside the previous frame.
+  const __int128 numerator = static_cast<__int128>(frame_index) * rate_den * 1'000'000LL + (rate_num - 1);
+  return static_cast<int64_t>(numerator / rate_num);
+}
+
 double interpolate(const KeyframePoint* points, int32_t count, int64_t local_time_us, double fallback) {
   if (points == nullptr || count <= 0) return fallback;
   if (local_time_us <= points[0].time_us) return points[0].value;

@@ -10,15 +10,6 @@ on:
       - eas.json
       - modules/**
       - plugins/**
-  pull_request:
-    branches: [main]
-    paths:
-      - package.json
-      - pnpm-lock.yaml
-      - app.config.ts
-      - eas.json
-      - modules/**
-      - plugins/**
   workflow_dispatch:
     inputs:
       platform:

@@ -152,7 +152,7 @@ export default function WallpaperEditorScreen() {
             {document.showSafeZones ? <View pointerEvents="none" style={[styles.safeZone, previewAppearance === "light" && styles.safeZoneLight]}><Text style={[styles.safeLabel, previewAppearance === "light" && styles.previewInk]}>SAFE ZONE</Text></View> : null}
             {document.parallaxEnabled ? <View style={[styles.parallaxBadge, previewAppearance === "light" && styles.parallaxBadgeLight]}><Ionicons color={previewAppearance === "light" ? AVIRA_COLORS.obsidian : AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={[styles.badgeText, previewAppearance === "light" && styles.previewInk]}>PARALLAX OVERSCAN</Text></View> : null}
           </View>
-          <View style={styles.previewMeta}><Text style={styles.metaText}>{device.label} · {device.ratio} · EXPORT {exportSize.width}×{exportSize.height}</Text><Text style={styles.revision}>REV {document.revision}</Text></View>
+          <View style={styles.previewMeta}><Text style={[styles.metaText, previewAppearance === "light" && styles.previewInk]}>{device.label} · {device.ratio} · EXPORT {exportSize.width}×{exportSize.height}</Text><Text style={[styles.revision, previewAppearance === "light" && styles.previewInk]}>REV {document.revision}</Text></View>
         </View>
 
         <Text style={styles.sectionTitle}>CANVAS PRESET</Text>

@@ -8,19 +8,19 @@ on:
         required: true
         type: choice
         options:
+          - ios
           - all
           - android
-          - ios
-        default: all
+        default: ios
       profile:
         description: EAS build profile
         required: true
         type: choice
         options:
-          - preview
           - development
+          - preview
           - production
-        default: preview
+        default: development
 
 permissions:
   contents: read

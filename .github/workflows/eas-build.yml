@@ -1,6 +1,10 @@
 name: AVIRA EAS Cloud Builds
 
 on:
+  pull_request:
+    paths:
+      - eas.json
+      - .github/workflows/eas-build.yml
   workflow_dispatch:
     inputs:
       platform:
@@ -27,16 +31,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: eas-build-${{ github.ref }}-${{ inputs.platform }}-${{ inputs.profile }}
+  group: eas-build-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'ios' || inputs.platform }}-${{ github.event_name == 'pull_request' && 'development-simulator' || inputs.profile }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: EAS ${{ inputs.profile }} / ${{ inputs.platform }}
+    name: EAS ${{ github.event_name == 'pull_request' && 'development-simulator' || inputs.profile }} / ${{ github.event_name == 'pull_request' && 'ios' || inputs.platform }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PLATFORM: ${{ github.event_name == 'pull_request' && 'ios' || inputs.platform }}
+      EAS_PROFILE: ${{ github.event_name == 'pull_request' && 'development-simulator' || inputs.profile }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -66,7 +72,7 @@ jobs:
         shell: bash
         run: |
           npx --yes eas-cli@latest build \
-            --platform "${{ inputs.platform }}" \
-            --profile "${{ inputs.profile }}" \
+            --platform "${EAS_PLATFORM}" \
+            --profile "${EAS_PROFILE}" \
             --non-interactive \
             --wait

@@ -73,9 +73,16 @@ export type WallpaperCompositionDocument = {
   updatedAt: string;
 };
 
+export type WallpaperLayerPatch =
+  | Partial<Omit<WallpaperImageLayer, "id" | "type">>
+  | Partial<Omit<WallpaperTextLayer, "id" | "type">>
+  | Partial<Omit<WallpaperShapeLayer, "id" | "type">>
+  | Partial<Omit<WallpaperGradientLayer, "id" | "type">>
+  | Partial<Omit<WallpaperAdjustmentLayer, "id" | "type">>;
+
 export type WallpaperCompositionAction =
   | { type: "LAYER_ADD"; layer: WallpaperLayer }
-  | { type: "LAYER_UPDATE"; id: WallpaperLayerId; patch: Partial<Omit<WallpaperLayer, "id" | "type">> }
+  | { type: "LAYER_UPDATE"; id: WallpaperLayerId; patch: WallpaperLayerPatch }
   | { type: "LAYER_REMOVE"; id: WallpaperLayerId }
   | { type: "LAYER_DUPLICATE"; id: WallpaperLayerId; duplicateId: WallpaperLayerId }
   | { type: "LAYER_REORDER"; id: WallpaperLayerId; toIndex: number }

@@ -69,6 +69,8 @@ jobs:
         run: |
           npx --yes eas-cli@latest update \
             --channel preview \
+            --no-bytecode \
+            --source-maps inline \
             --message "GitHub ${GITHUB_SHA}" \
             --non-interactive
 

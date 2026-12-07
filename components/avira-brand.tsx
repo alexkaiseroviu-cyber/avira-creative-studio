@@ -15,28 +15,30 @@ import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
 export const AVIRA_COLORS = {
-  obsidian: "#0A0A0B",
-  carbonFiber: "#151A20",
-  graphite: "#252B33",
-  platinum: "#C8CDD4",
-  ivory: "#F4F0E8",
-  porcelain: "#F6F4EF",
-  pearl: "#FCFCFA",
-  arctic: "#F1F6FA",
-  paper: "#F6F4EF",
-  surface: "#FCFCFA",
-  muted: "#758091",
-  mutedOnDark: "#A8AFB9",
-  border: "#DEE3E8",
-  nightBorder: "#25272B",
-  champagneStart: "#B98B58",
-  champagneEnd: "#E5C79B",
-  violet: "#7C3AED",
-  success: "#16A34A",
+  obsidian: "#12212B",
+  carbonFiber: "#1B2E3A",
+  graphite: "#2B4350",
+  platinum: "#A8C1C8",
+  ivory: "#F3F8F7",
+  porcelain: "#F5FAFA",
+  pearl: "#FFFFFF",
+  arctic: "#EAF1F3",
+  paper: "#F3F7F8",
+  surface: "#FFFFFF",
+  muted: "#687C86",
+  mutedOnDark: "#A8BBC2",
+  border: "#D9E4E8",
+  nightBorder: "#2D424C",
+  accentStart: "#0F8585",
+  accentEnd: "#49B9AD",
+  violet: "#6977C8",
+  success: "#238568",
+  warning: "#C9853D",
+  error: "#C94F58",
 } as const;
 
-export function AviraChampagneGradient({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-champagne" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.champagneStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.champagneEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.champagneStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-champagne)" /></Svg></View>;
+export function AviraAccentGradient({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.champagneStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-champagne)" /></Svg></View>;
 }
 
 export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
@@ -60,11 +62,11 @@ export function AviraMetallicWordmark({ size = 38, light = false }: { size?: num
     <Svg width={width} height={height} viewBox="0 0 232 52" accessibilityLabel="A.V.I.R.A. metallic wordmark">
       <Defs>
         <LinearGradient id="avira-metal" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={light ? "#FFFFFF" : "#39424D"} />
-          <Stop offset="0.28" stopColor={light ? "#AEB5BE" : "#0A0A0B"} />
-          <Stop offset="0.58" stopColor={light ? "#F4F0E8" : "#111820"} />
-          <Stop offset="0.82" stopColor={light ? "#7B838D" : "#000000"} />
-          <Stop offset="1" stopColor={light ? "#E5E9ED" : "#2A323B"} />
+          <Stop offset="0" stopColor={light ? "#F1FAF9" : "#0F5961"} />
+          <Stop offset="0.28" stopColor={light ? "#B8E4DF" : "#0D7C7D"} />
+          <Stop offset="0.58" stopColor={light ? "#FFFFFF" : "#163B48"} />
+          <Stop offset="0.82" stopColor={light ? "#8CCFC7" : "#0A4B57"} />
+          <Stop offset="1" stopColor={light ? "#E5F5F2" : "#1B5360"} />
         </LinearGradient>
       </Defs>
       <SvgText x="116" y="38" textAnchor="middle" fill="url(#avira-metal)" fontFamily="AVIRADisplayPrototype" fontSize="34" letterSpacing="4">A.V.I.R.A.</SvgText>
@@ -100,7 +102,7 @@ export function LaunchIntro({ onFinished }: { onFinished: () => void }) {
       <View style={styles.launchInner}>
         <Animated.View style={markStyle}><AviraMicroMark size={94} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /></Animated.View>
         <Animated.View style={[styles.wordmarkStage, wordStyle]}>
-          <AviraMetallicWordmark size={38} light />
+          <AviraMetallicWordmark size={38} />
           {!reducedMotion ? <Animated.View pointerEvents="none" style={[styles.wordmarkSweep, shimmerStyle]} /> : null}
         </Animated.View>
         <Animated.Text style={[styles.tagline, wordStyle]}>CREATE BEYOND THE FRAME</Animated.Text>
@@ -125,7 +127,7 @@ const styles = StyleSheet.create({
   launch: { ...StyleSheet.absoluteFill, zIndex: 20, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.paper },
   launchInner: { alignItems: "center", gap: 20, marginTop: -16 },
   wordmarkStage: { overflow: "hidden", height: 54, width: 238, alignItems: "center", justifyContent: "center" },
-  wordmarkSweep: { position: "absolute", width: 22, height: 74, backgroundColor: AVIRA_COLORS.platinum, left: 108, top: -10 },
+  wordmarkSweep: { position: "absolute", width: 22, height: 74, backgroundColor: AVIRA_COLORS.accentEnd, left: 108, top: -10 },
   tagline: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, fontWeight: "800", letterSpacing: 3.2 },
   launchCaption: { position: "absolute", bottom: 30, alignItems: "center", gap: 5 },
   launchCaptionDetail: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, letterSpacing: 1.1 },

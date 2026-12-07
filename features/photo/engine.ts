@@ -86,14 +86,11 @@ export async function referenceRender(
   _document: PhotoDocument,
   _quality: RenderQuality,
 ): Promise<RenderResult> {
-  return {
-    uri: "memory://reference-placeholder",
-    width: 0,
-    height: 0,
-    colorSpace: "srgb",
-    bytes: 0,
-    durationMs: 0,
-  };
+  // Honest: no pixel pipeline in pure JS for production previews.
+  // Callers must treat this as unsupported and show the source image + status.
+  throw new Error(
+    "Photo preview requires a development build that includes the extended AVIRAMediaCore native module (Core Image / ColorMatrix).",
+  );
 }
 
 export function createPhotoEngine(): PhotoEngine {
@@ -150,7 +147,10 @@ export function createPhotoEngine(): PhotoEngine {
 
       const native = await getNativePhotoModule();
       if (!native) {
-        return referenceRender(request.document, request.quality);
+        // Explicit unsupported — do not return a fake success URI.
+        throw new Error(
+          "Photo preview requires a development build that includes the extended AVIRAMediaCore native module.",
+        );
       }
 
       const start = Date.now();

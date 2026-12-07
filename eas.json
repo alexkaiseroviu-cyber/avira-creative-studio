@@ -12,6 +12,10 @@
       },
       "android": {
         "buildType": "apk"
+      },
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "development"
       }
     },
     "preview": {
@@ -21,6 +25,10 @@
       },
       "android": {
         "buildType": "apk"
+      },
+      "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "preview"
       }
     },
     "production": {
@@ -30,7 +38,8 @@
       },
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

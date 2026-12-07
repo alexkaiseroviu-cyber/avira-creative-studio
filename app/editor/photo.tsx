@@ -185,7 +185,7 @@ export default function PhotoEditorScreen() {
         <View style={styles.contextRow}><View><Text style={styles.eyebrow}>PHOTO STUDIO / LOCAL</Text><Text style={styles.title}>Shape the light.</Text></View><VectraProductStamp compact light /></View>
 
         <View style={styles.canvasShell}>
-          <View style={[styles.canvas, { backgroundColor: previewTone, aspectRatio: previewRatio }]}>
+          <View style={[styles.canvas, { backgroundColor: document.sourceUri ? AVIRA_COLORS.mediaCanvas : previewTone, aspectRatio: previewRatio }]}>
             {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
               <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
               <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />

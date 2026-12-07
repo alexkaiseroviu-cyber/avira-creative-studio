@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
 import { AviraTimelinePlayhead } from "@/components/avira-icons";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { ScreenContainer } from "@/components/screen-container";

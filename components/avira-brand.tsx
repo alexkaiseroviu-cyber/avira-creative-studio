@@ -25,9 +25,10 @@ export const AVIRA_COLORS = {
   ivory: "#F2F4F7",
   porcelain: "#F2F4F7",
   pearl: "#FFFFFF",
-  arctic: "#2A2A32",
+  arctic: "#1A1A1F",
   paper: "#09090B",
-  surface: "#121215",
+  // Legacy surface is used as on-surface/foreground ink in existing screens.
+  surface: "#F2F4F7",
   muted: "#646B75",
   mutedOnDark: "#9CA3AF",
   border: "#2A2A32",

@@ -41,7 +41,7 @@ export function AviraTimelinePlayhead({ height = 120 }: { height?: number }) {
     pulse.value = reducedMotion ? 0 : withSequence(withTiming(1, { duration: 900 }), withTiming(0, { duration: 900 }));
   }, [pulse, reducedMotion]);
   const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pulse.value * 0.12 }] }));
-  return <Animated.View pointerEvents="none" accessibilityLabel="A.V.I.R.A. timeline playhead" style={[styles.playheadRoot, { height }, markStyle]}><AviraMicroMark size={18} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.platinum} /><View style={styles.playheadLine} /></Animated.View>;
+  return <Animated.View pointerEvents="none" accessibilityLabel="A.V.I.R.A. timeline playhead" style={[styles.playheadRoot, { height }, markStyle]}><AviraMicroMark size={18} color={AVIRA_COLORS.playhead} pupil={AVIRA_COLORS.playhead} /><View style={styles.playheadLine} /></Animated.View>;
 }
 
 function CropGlyph({ size, color }: { size: number; color: string }) {
@@ -60,5 +60,5 @@ const styles = StyleSheet.create({
   icon: { backgroundColor: AVIRA_COLORS.paper, alignItems: "center", justifyContent: "center", position: "relative" },
   imprint: { position: "absolute" },
   playheadRoot: { position: "absolute", top: -2, width: 22, alignItems: "center", zIndex: 5 },
-  playheadLine: { position: "absolute", top: 15, bottom: 0, width: 2, borderRadius: 1, backgroundColor: AVIRA_COLORS.platinum },
+  playheadLine: { position: "absolute", top: 15, bottom: 0, width: 2, borderRadius: 1, backgroundColor: AVIRA_COLORS.playhead },
 });

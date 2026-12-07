@@ -1,7 +1,11 @@
-import { readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 const root = path.resolve("dist");
+const vercelConfig = JSON.parse(await readFile("vercel.json", "utf8"));
+if (vercelConfig.cleanUrls !== true) {
+  throw new Error("Vercel cleanUrls must be enabled so Expo .html route documents resolve at extensionless paths.");
+}
 const expectedRoutes = [
   "/",
   "/assets",

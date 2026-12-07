@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AviraChampagneGradient, BrandHeader, LaunchIntro, AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { AviraAccentGradient, BrandHeader, LaunchIntro, AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { listLocalProjects, type StoredProject } from "@/features/projects/local-repository";
 
@@ -38,7 +38,7 @@ export default function HomeScreen() {
         <Text style={styles.subtitle}>A focused studio for images, motion, and worlds you can carry with you.</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Create a new project" style={styles.createCard} onPress={() => router.push("/(tabs)/create")}>
-        <AviraChampagneGradient style={styles.createGradient} />
+        <AviraAccentGradient style={styles.createGradient} />
         <View style={styles.createCopy}><Text style={styles.createEyebrow}>START FROM A BLANK FRAME</Text><Text style={styles.createTitle}>Create something new</Text><Text style={styles.createBody}>Photo, video, wallpaper, or canvas.</Text></View>
         <View style={styles.createArrow}><Text style={styles.createArrowText}>↗</Text></View>
       </Pressable>
@@ -81,11 +81,11 @@ const styles = StyleSheet.create({
   createCopy: { zIndex: 1 },
   createEyebrow: { color: AVIRA_COLORS.obsidian, fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
   createTitle: { color: AVIRA_COLORS.obsidian, fontSize: 22, fontWeight: "900", marginTop: 9 },
-  createBody: { color: "#45382C", fontSize: 12, fontWeight: "700", marginTop: 5 },
-  createArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(10,10,11,0.88)", alignItems: "center", justifyContent: "center", zIndex: 1 },
+  createBody: { color: "#17464A", fontSize: 12, fontWeight: "700", marginTop: 5 },
+  createArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(13,49,57,0.94)", alignItems: "center", justifyContent: "center", zIndex: 1 },
   createArrowText: { color: AVIRA_COLORS.ivory, fontSize: 24, marginTop: -3 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 24 },
-  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: AVIRA_COLORS.champagneEnd },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: AVIRA_COLORS.accentEnd },
   statusText: { color: AVIRA_COLORS.ivory, fontSize: 9, fontWeight: "900", letterSpacing: 1.1 },
   statusRule: { flex: 1, height: 1, backgroundColor: AVIRA_COLORS.nightBorder, marginHorizontal: 3 },
   statusDetail: { color: AVIRA_COLORS.mutedOnDark, fontSize: 10 },
@@ -95,9 +95,9 @@ const styles = StyleSheet.create({
   link: { color: AVIRA_COLORS.platinum, fontSize: 11, fontWeight: "800", paddingVertical: 8 },
   projectList: { gap: 9 },
   projectCard: { minHeight: 88, borderRadius: 18, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, flexDirection: "row", alignItems: "center", gap: 12, padding: 10 },
-  projectThumb: { width: 66, height: 66, borderRadius: 13, backgroundColor: "#25231F", alignItems: "center", justifyContent: "center", position: "relative" },
-  projectThumbAlt: { backgroundColor: "#22262B" },
-  projectThumbThird: { backgroundColor: "#1D2225" },
+  projectThumb: { width: 66, height: 66, borderRadius: 13, backgroundColor: "#24444B", alignItems: "center", justifyContent: "center", position: "relative" },
+  projectThumbAlt: { backgroundColor: "#243D4A" },
+  projectThumbThird: { backgroundColor: "#203540" },
   thumbIndex: { position: "absolute", right: 6, bottom: 5, color: AVIRA_COLORS.platinum, fontSize: 8, fontWeight: "800" },
   projectCopy: { flex: 1, minWidth: 0 },
   cardLabel: { color: AVIRA_COLORS.ivory, fontSize: 14, fontWeight: "800" },

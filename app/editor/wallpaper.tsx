@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
@@ -15,6 +16,7 @@ export default function WallpaperEditorScreen() {
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
   const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const feedback = useAviraFeedback();
   const device = wallpaperDevices[document.device];
 
   useEffect(() => {
@@ -74,7 +76,7 @@ export default function WallpaperEditorScreen() {
 
         <Text style={styles.sectionTitle}>CANVAS PRESET</Text>
         <View style={styles.deviceRow}>
-          {devices.map((key) => <Pressable key={key} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "DEVICE_SET", device: key })} style={[styles.deviceChip, document.device === key && styles.deviceChipActive]}><Text style={[styles.deviceLabel, document.device === key && styles.deviceLabelActive]}>{wallpaperDevices[key].label}</Text><Text style={styles.deviceRatio}>{wallpaperDevices[key].ratio}</Text></Pressable>)}
+          {devices.map((key) => <Pressable key={key} disabled={restoreStatus !== "ready"} onPress={() => { feedback.trigger("select"); dispatch({ type: "DEVICE_SET", device: key }); }} style={[styles.deviceChip, document.device === key && styles.deviceChipActive]}><Text style={[styles.deviceLabel, document.device === key && styles.deviceLabelActive]}>{wallpaperDevices[key].label}</Text><Text style={styles.deviceRatio}>{wallpaperDevices[key].ratio}</Text></Pressable>)}
         </View>
 
         <Text style={styles.sectionTitle}>DESIGN TOOLS</Text>
@@ -85,7 +87,7 @@ export default function WallpaperEditorScreen() {
           <ToolButton icon="sparkles-outline" label="Live ready" active={document.liveWallpaperEnabled} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "LIVE_WALLPAPER_TOGGLED" })} />
         </View>
 
-        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.champagneStart : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages."}</Text></View></View>
+        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Image composition and device-ready export remain separate implementation stages."}</Text></View></View>
         <VectraProductStamp compact />
       </ScrollView>
     </ScreenContainer>
@@ -93,7 +95,8 @@ export default function WallpaperEditorScreen() {
 }
 
 function ToolButton({ icon, label, active, disabled, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; active?: boolean; disabled?: boolean; onPress: () => void }) {
-  return <Pressable disabled={disabled} onPress={onPress} style={[styles.toolButton, active && styles.toolButtonActive, disabled && styles.toolButtonDisabled]}><Ionicons color={active ? AVIRA_COLORS.platinum : AVIRA_COLORS.pearl} name={icon} size={21} /><Text style={styles.toolLabel}>{label}</Text>{active ? <View style={styles.activeDot} /> : null}</Pressable>;
+  const feedback = useAviraFeedback();
+  return <Pressable disabled={disabled} onPress={() => { feedback.trigger("select"); onPress(); }} style={[styles.toolButton, active && styles.toolButtonActive, disabled && styles.toolButtonDisabled]}><Ionicons color={active ? AVIRA_COLORS.platinum : AVIRA_COLORS.pearl} name={icon} size={21} /><Text style={styles.toolLabel}>{label}</Text>{active ? <View style={styles.activeDot} /> : null}</Pressable>;
 }
 
 const styles = StyleSheet.create({

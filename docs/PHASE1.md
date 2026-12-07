@@ -170,7 +170,8 @@ Phase 0 device checklist in `docs/PHASE0.md` is still outstanding.
 - CI lint command `pnpm exec eslint . --max-warnings=20` — **passes** with
   16 warnings (the pre-existing baseline; this PR adds none).
 - `pnpm build` (server bundle) — **passes**.
-- `pnpm test:web` — see the PR body for the environment result.
+- `pnpm test:web` (`expo export --platform web` + verify script) —
+  **passes**: "Web export smoke test passed: 9 routes, 20 HTML documents."
 - C++ conformance harness — **27/27 vectors passed**.
 
 ## Native build status

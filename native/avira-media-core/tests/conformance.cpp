@@ -38,8 +38,54 @@ static const Vector kVectors[] = {
     {24, 24, 1, 1000000},         {86400, 24, 1, 3600000000LL},
 };
 
+struct BezierVector {
+  double x;
+  double x1, y1, x2, y2;
+  double expected;
+};
+
+// Expected values produced by the TypeScript cubicBezierEasing
+// (features/timeline/model.ts) — the two implementations must agree.
+static const BezierVector kBezierVectors[] = {
+    {0.1, 0.25, 0.1, 0.25, 1, 0.094795},
+    {0.25, 0.25, 0.1, 0.25, 1, 0.408511},
+    {0.5, 0.25, 0.1, 0.25, 1, 0.802403},
+    {0.75, 0.25, 0.1, 0.25, 1, 0.960459},
+    {0.9, 0.25, 0.1, 0.25, 1, 0.994316},
+    {0.1, 0.42, 0, 0.58, 1, 0.019722},
+    {0.25, 0.42, 0, 0.58, 1, 0.129162},
+    {0.5, 0.42, 0, 0.58, 1, 0.500000},
+    {0.75, 0.42, 0, 0.58, 1, 0.870838},
+    {0.9, 0.42, 0, 0.58, 1, 0.980278},
+    {0.1, 0, 0, 1, 1, 0.100000},
+    {0.25, 0, 0, 1, 1, 0.250000},
+    {0.5, 0, 0, 1, 1, 0.500000},
+    {0.75, 0, 0, 1, 1, 0.750000},
+    {0.9, 0, 0, 1, 1, 0.900000},
+    {0.1, 0.7, 0, 0.3, 1, 0.007733},
+    {0.25, 0.7, 0, 0.3, 1, 0.061867},
+    {0.5, 0.7, 0, 0.3, 1, 0.500000},
+    {0.75, 0.7, 0, 0.3, 1, 0.938133},
+    {0.9, 0.7, 0, 0.3, 1, 0.992267},
+};
+
 int main() {
   int failures = 0;
+  for (const auto& vector : kBezierVectors) {
+    const double actual = avira::media::cubic_bezier_easing(
+        vector.x, vector.x1, vector.y1, vector.x2, vector.y2);
+    double diff = actual - vector.expected;
+    if (diff < 0) diff = -diff;
+    if (diff > 1e-4) {
+      std::printf("FAIL bezier x=%.2f cp=(%.2f,%.2f,%.2f,%.2f) expected=%.6f actual=%.6f\n",
+                  vector.x, vector.x1, vector.y1, vector.x2, vector.y2,
+                  vector.expected, actual);
+      ++failures;
+    }
+  }
+  const int bezier_total = static_cast<int>(sizeof(kBezierVectors) / sizeof(kBezierVectors[0]));
+  std::printf("%s: %d/%d bezier vectors passed\n", failures == 0 ? "PASS" : "FAIL",
+              bezier_total - failures, bezier_total);
   for (const auto& vector : kVectors) {
     const int64_t actual = avira::media::frame_time_us_rational(
         vector.frame_index, vector.rate_num, vector.rate_den);

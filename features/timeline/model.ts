@@ -58,11 +58,41 @@ export function snapToFrameUs(us: number, timebase: Rational): TimeUs {
   return frameIndexToUs(index, timebase);
 }
 
+export type KeyframeParameter = "positionX" | "positionY" | "opacity" | "scale" | "rotation" | "volume";
+
+/**
+ * Segment interpolation, stored on the keyframe that STARTS the segment:
+ * - "linear" (default): straight interpolation to the next keyframe.
+ * - "hold": keep this value until the next keyframe.
+ * - "bezier": ease the segment with a cubic Bézier whose control points
+ *   are in segment-normalized coordinates (x: 0..1 time, y: value
+ *   fraction); see cubicBezierEasing.
+ */
+export type KeyframeInterpolation = "linear" | "hold" | "bezier";
+
 export type Keyframe = {
   id: Id;
-  parameter: "positionX" | "positionY" | "opacity";
+  parameter: KeyframeParameter;
   timeUs: TimeUs;
   value: number;
+  interpolation?: KeyframeInterpolation;
+  /** [x1, y1, x2, y2] for interpolation: "bezier". */
+  controlPoints?: [number, number, number, number];
+};
+
+/** Per-clip colour grade, in the same -100..100 units as the photo editor. */
+export type ClipColorGrade = {
+  exposure: number;
+  contrast: number;
+  saturation: number;
+  temperature: number;
+};
+
+export const IDENTITY_COLOR_GRADE: ClipColorGrade = { exposure: 0, contrast: 0, saturation: 0, temperature: 0 };
+
+export type ClipTransition = {
+  type: "crossDissolve";
+  durationUs: TimeUs;
 };
 
 export type TimelineClip = {
@@ -80,6 +110,16 @@ export type TimelineClip = {
   positionX: number;
   positionY: number;
   opacity: number;
+  /** Uniform scale multiplier (1 = native size). Keyframeable. */
+  scale?: number;
+  /** Rotation in degrees, clockwise. Keyframeable. */
+  rotation?: number;
+  /** Audio gain for audio clips (1 = unity). Keyframeable. */
+  volume?: number;
+  /** Non-destructive colour grade; absent means identity. */
+  colorGrade?: ClipColorGrade;
+  transitionIn?: ClipTransition;
+  transitionOut?: ClipTransition;
   keyframes: Keyframe[];
 };
 
@@ -185,6 +225,9 @@ export type TimelineAction =
   | { type: "CLIP_TRIMMED"; clipId: Id; edge: "start" | "end"; deltaUs: TimeUs }
   | { type: "TEXT_UPDATED"; clipId: Id; text: string }
   | { type: "KEYFRAME_ADDED"; clipId: Id; keyframe: Keyframe }
+  | { type: "CLIP_PROPERTIES_SET"; clipId: Id; scale?: number; rotation?: number; volume?: number }
+  | { type: "CLIP_GRADE_SET"; clipId: Id; grade: Partial<ClipColorGrade> }
+  | { type: "CLIP_TRANSITION_SET"; clipId: Id; edge: "in" | "out"; transition: ClipTransition | null }
   | { type: "KEYFRAME_MOVED"; clipId: Id; keyframeId: Id; timeUs: TimeUs }
   | { type: "TRACK_FLAGS_SET"; trackId: Id; flags: TrackFlags }
   | { type: "UNDO" }
@@ -250,16 +293,68 @@ export function getClipSourceTimeUs(clip: TimelineClip, timelineTimeUs: TimeUs):
   return Math.max(0, timelineTimeUs - clip.startUs + (clip.sourceStartUs ?? 0));
 }
 
-export function evaluateKeyframes(clip: TimelineClip, parameter: Keyframe["parameter"], localTimeUs: number): number {
+const KEYFRAME_BASE_DEFAULTS: Record<KeyframeParameter, number> = {
+  positionX: 0.5,
+  positionY: 0.5,
+  opacity: 1,
+  scale: 1,
+  rotation: 0,
+  volume: 1,
+};
+
+export function getKeyframeBaseValue(clip: TimelineClip, parameter: KeyframeParameter): number {
+  return clip[parameter] ?? KEYFRAME_BASE_DEFAULTS[parameter];
+}
+
+/**
+ * Cubic Bézier easing over a segment: given normalized time x and the
+ * control points (x1, y1, x2, y2) — endpoints are fixed at (0,0) and
+ * (1,1) — solve the curve parameter for x (Newton iterations with a
+ * bisection fallback) and return the eased fraction y. The C++ core
+ * implements the same math; conformance vectors run both.
+ */
+export function cubicBezierEasing(x: number, controlPoints: [number, number, number, number]): number {
+  const [x1, y1, x2, y2] = controlPoints;
+  const clampedX = Math.max(0, Math.min(1, x));
+  if (clampedX === 0 || clampedX === 1) return clampedX;
+  const sampleX = (t: number) => 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+  const sampleY = (t: number) => 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+  const sampleDerivativeX = (t: number) => 3 * (1 - t) * (1 - t) * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t * t * (1 - x2);
+  let t = clampedX;
+  for (let i = 0; i < 8; i += 1) {
+    const error = sampleX(t) - clampedX;
+    if (Math.abs(error) < 1e-6) return sampleY(t);
+    const derivative = sampleDerivativeX(t);
+    if (Math.abs(derivative) < 1e-6) break;
+    t -= error / derivative;
+    if (t < 0 || t > 1) break;
+  }
+  // Bisection fallback for curves Newton could not solve.
+  let low = 0;
+  let high = 1;
+  t = clampedX;
+  for (let i = 0; i < 24; i += 1) {
+    const value = sampleX(t);
+    if (Math.abs(value - clampedX) < 1e-6) break;
+    if (value < clampedX) low = t;
+    else high = t;
+    t = (low + high) / 2;
+  }
+  return sampleY(t);
+}
+
+export function evaluateKeyframes(clip: TimelineClip, parameter: KeyframeParameter, localTimeUs: number): number {
   const frames = clip.keyframes.filter((frame) => frame.parameter === parameter).sort((a, b) => a.timeUs - b.timeUs);
-  if (!frames.length) return clip[parameter];
+  if (!frames.length) return getKeyframeBaseValue(clip, parameter);
   if (localTimeUs <= frames[0].timeUs) return frames[0].value;
   if (localTimeUs >= frames[frames.length - 1].timeUs) return frames[frames.length - 1].value;
   const rightIndex = frames.findIndex((frame) => frame.timeUs >= localTimeUs);
   const left = frames[rightIndex - 1];
   const right = frames[rightIndex];
   const t = (localTimeUs - left.timeUs) / (right.timeUs - left.timeUs);
-  return left.value + (right.value - left.value) * t;
+  if (left.interpolation === "hold") return left.value;
+  const eased = left.interpolation === "bezier" && left.controlPoints ? cubicBezierEasing(t, left.controlPoints) : t;
+  return left.value + (right.value - left.value) * eased;
 }
 
 export function cloneDocument(document: TimelineDocument): TimelineDocument {
@@ -360,6 +455,41 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
       const track = findClipTrack(document, action.clipId);
       if (!track || track.locked) return state;
       return withRevision(state, updateClip(document, action.clipId, (clip) => ({ ...clip, keyframes: clip.keyframes.map((frame) => frame.id === action.keyframeId ? { ...frame, timeUs: Math.max(0, Math.min(action.timeUs, clip.durationUs)) } : frame) })));
+    }
+    case "CLIP_PROPERTIES_SET": {
+      const track = findClipTrack(document, action.clipId);
+      if (!track || track.locked) return state;
+      return withRevision(state, updateClip(document, action.clipId, (clip) => ({
+        ...clip,
+        scale: action.scale !== undefined ? Math.max(0.05, Math.min(8, action.scale)) : clip.scale,
+        rotation: action.rotation !== undefined ? ((action.rotation % 360) + 360) % 360 : clip.rotation,
+        volume: action.volume !== undefined ? Math.max(0, Math.min(2, action.volume)) : clip.volume,
+      })));
+    }
+    case "CLIP_GRADE_SET": {
+      const track = findClipTrack(document, action.clipId);
+      if (!track || track.locked) return state;
+      const clampGrade = (value: number) => Math.max(-100, Math.min(100, Math.round(value)));
+      return withRevision(state, updateClip(document, action.clipId, (clip) => {
+        const grade = { ...(clip.colorGrade ?? IDENTITY_COLOR_GRADE) };
+        if (action.grade.exposure !== undefined) grade.exposure = clampGrade(action.grade.exposure);
+        if (action.grade.contrast !== undefined) grade.contrast = clampGrade(action.grade.contrast);
+        if (action.grade.saturation !== undefined) grade.saturation = clampGrade(action.grade.saturation);
+        if (action.grade.temperature !== undefined) grade.temperature = clampGrade(action.grade.temperature);
+        return { ...clip, colorGrade: grade };
+      }));
+    }
+    case "CLIP_TRANSITION_SET": {
+      const track = findClipTrack(document, action.clipId);
+      if (!track || track.locked) return state;
+      return withRevision(state, updateClip(document, action.clipId, (clip) => {
+        if (!action.transition) {
+          return action.edge === "in" ? { ...clip, transitionIn: undefined } : { ...clip, transitionOut: undefined };
+        }
+        // A transition can never be longer than the clip it belongs to.
+        const transition = { ...action.transition, durationUs: Math.max(0, Math.min(action.transition.durationUs, clip.durationUs)) };
+        return action.edge === "in" ? { ...clip, transitionIn: transition } : { ...clip, transitionOut: transition };
+      }));
     }
     case "TRACK_FLAGS_SET": {
       const track = document.tracks.find((candidate) => candidate.id === action.trackId);

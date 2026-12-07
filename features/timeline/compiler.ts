@@ -1,8 +1,11 @@
 import {
   evaluateKeyframes,
   getProjectTimebase,
+  IDENTITY_COLOR_GRADE,
   isTrackAudible,
   isTrackVisible,
+  type ClipColorGrade,
+  type ClipTransition,
   type Keyframe,
   type Rational,
   type TimelineClip,
@@ -38,8 +41,13 @@ export type GraphClip = {
   positionX: number;
   positionY: number;
   opacity: number;
+  scale: number;
+  rotation: number;
   /** Base audio gain (1 = unity). Mute/solo is applied at resolve time. */
   gain: number;
+  colorGrade: ClipColorGrade;
+  transitionIn?: ClipTransition;
+  transitionOut?: ClipTransition;
   text?: string;
   keyframes: Keyframe[];
 };
@@ -73,6 +81,8 @@ export type ResolvedClip = {
   opacity: number;
   positionX: number;
   positionY: number;
+  scale: number;
+  rotation: number;
   /** Effective audio gain after mute/solo (audio clips only). */
   gain: number;
   sourceTimeUs: TimeUs;
@@ -93,10 +103,23 @@ function requiredFeatures(document: TimelineDocument): string[] {
   if (allClips.length > 1) features.add("multipleClips");
   if (allClips.length === 1) features.add("singleClip");
   const videoClips = allClips.filter((clip) => clip.kind === "video");
-  if (videoClips.length > 1) features.add("layers");
+  // "layers" means simultaneous video: clips on more than one video
+  // track, or overlapping in time. Sequential clips on a single track
+  // are just "multipleClips" — renderers that can only composite one
+  // video stream (Android Transformer) handle those fine, and the
+  // export gate must not block them as if they were layers.
+  const populatedVideoTracks = document.tracks.filter((track) => track.kind === "video" && track.clips.some((clip) => clip.kind === "video"));
+  const overlaps = videoClips.some((a, index) => videoClips.slice(index + 1).some((b) => a.startUs < b.startUs + b.durationUs && b.startUs < a.startUs + a.durationUs));
+  if (populatedVideoTracks.length > 1 || overlaps) features.add("layers");
   if (allClips.some((clip) => clip.kind === "text")) features.add("text");
   if (allClips.some((clip) => clip.kind === "audio")) features.add("audio");
   if (allClips.some((clip) => clip.keyframes.length > 0)) features.add("keyframes");
+  if (allClips.some((clip) => clip.keyframes.some((frame) => frame.parameter === "opacity"))) features.add("opacityKeyframes");
+  if (allClips.some((clip) => clip.keyframes.some((frame) => frame.parameter === "volume"))) features.add("audioAutomation");
+  if (allClips.some((clip) => clip.keyframes.some((frame) => ["positionX", "positionY", "scale", "rotation"].includes(frame.parameter)))) features.add("transformKeyframes");
+  if (allClips.some((clip) => clip.keyframes.some((frame) => frame.interpolation === "bezier"))) features.add("bezierEasing");
+  if (allClips.some((clip) => clip.transitionIn || clip.transitionOut)) features.add("transitions");
+  if (allClips.some((clip) => clip.colorGrade && (clip.colorGrade.exposure !== 0 || clip.colorGrade.contrast !== 0 || clip.colorGrade.saturation !== 0 || clip.colorGrade.temperature !== 0))) features.add("colorGrade");
   // Overlap between video clips on different tracks requires compositing.
   const videoTracks = document.tracks.filter((track) => track.kind === "video" && track.clips.length > 0);
   if (videoTracks.length > 1) features.add("compositing");
@@ -127,7 +150,12 @@ export function compileTimeline(document: TimelineDocument): RenderGraph {
       positionX: clip.positionX,
       positionY: clip.positionY,
       opacity: clip.opacity,
-      gain: 1,
+      scale: clip.scale ?? 1,
+      rotation: clip.rotation ?? 0,
+      gain: clip.volume ?? 1,
+      colorGrade: clip.colorGrade ?? IDENTITY_COLOR_GRADE,
+      transitionIn: clip.transitionIn,
+      transitionOut: clip.transitionOut,
       text: clip.text,
       keyframes: [...clip.keyframes].sort((a, b) => a.timeUs - b.timeUs),
     })),
@@ -144,9 +172,8 @@ export function compileTimeline(document: TimelineDocument): RenderGraph {
   };
 }
 
-function resolveClip(clip: GraphClip, timeUs: TimeUs, gain: number): ResolvedClip {
-  const localTimeUs = timeUs - clip.startUs;
-  const timelineClip = {
+function timelineClipFromGraph(clip: GraphClip): TimelineClip {
+  return {
     id: clip.clipId,
     kind: clip.kind,
     name: clip.name,
@@ -156,14 +183,58 @@ function resolveClip(clip: GraphClip, timeUs: TimeUs, gain: number): ResolvedCli
     positionX: clip.positionX,
     positionY: clip.positionY,
     opacity: clip.opacity,
+    scale: clip.scale,
+    rotation: clip.rotation,
+    volume: clip.gain,
     keyframes: clip.keyframes,
   } satisfies TimelineClip;
+}
+
+/**
+ * Sample a keyframed parameter into (timeline time, value) points for
+ * native renderers, which apply them as linear ramps. Keyframe times are
+ * sampled exactly; Bézier segments get a midpoint sample and hold
+ * segments get a step point, so the polyline stays close to the exact
+ * TS evaluation without pretending native ramps are curves.
+ */
+export function buildKeyframeRamp(clip: GraphClip, parameter: "opacity" | "volume"): { timeUs: TimeUs; value: number }[] {
+  const frames = clip.keyframes.filter((frame) => frame.parameter === parameter).sort((a, b) => a.timeUs - b.timeUs);
+  if (!frames.length) return [];
+  const timelineClip = timelineClipFromGraph(clip);
+  const localTimes = new Set<number>([0, clip.durationUs]);
+  frames.forEach((frame, index) => {
+    localTimes.add(frame.timeUs);
+    const next = frames[index + 1];
+    if (next) {
+      if (frame.interpolation === "hold" && next.timeUs > frame.timeUs + 1) localTimes.add(next.timeUs - 1);
+      if (frame.interpolation === "bezier") localTimes.add(Math.round((frame.timeUs + next.timeUs) / 2));
+    }
+  });
+  return [...localTimes]
+    .filter((time) => time >= 0 && time <= clip.durationUs)
+    .sort((a, b) => a - b)
+    .map((localTimeUs) => ({ timeUs: clip.startUs + localTimeUs, value: evaluateKeyframes(timelineClip, parameter, localTimeUs) }));
+}
+
+function resolveClip(clip: GraphClip, timeUs: TimeUs, gain: number): ResolvedClip {
+  const localTimeUs = timeUs - clip.startUs;
+  const timelineClip = timelineClipFromGraph(clip);
+  // Cross-dissolve in: the clip fades in over its transition window on
+  // top of whatever precedes/underlies it. Native renderers implement
+  // the same ramp, so preview and export agree.
+  const dissolveIn = clip.transitionIn?.type === "crossDissolve" && clip.transitionIn.durationUs > 0 && localTimeUs < clip.transitionIn.durationUs
+    ? localTimeUs / clip.transitionIn.durationUs
+    : 1;
   return {
     clip,
-    opacity: evaluateKeyframes(timelineClip, "opacity", localTimeUs),
+    opacity: evaluateKeyframes(timelineClip, "opacity", localTimeUs) * dissolveIn,
     positionX: evaluateKeyframes(timelineClip, "positionX", localTimeUs),
     positionY: evaluateKeyframes(timelineClip, "positionY", localTimeUs),
-    gain,
+    scale: evaluateKeyframes(timelineClip, "scale", localTimeUs),
+    rotation: evaluateKeyframes(timelineClip, "rotation", localTimeUs),
+    // Audio gain is the keyframe-evaluated volume; non-audio callers pass
+    // their own gain through unchanged.
+    gain: clip.kind === "audio" ? evaluateKeyframes(timelineClip, "volume", localTimeUs) : gain,
     sourceTimeUs: clip.sourceInUs + localTimeUs,
   };
 }
@@ -212,6 +283,14 @@ export type CompositionSpecClip = {
   sourceOutUs: TimeUs;
   opacity: number;
   gain: number;
+  scale: number;
+  rotation: number;
+  colorGrade: ClipColorGrade;
+  transitionIn?: ClipTransition;
+  transitionOut?: ClipTransition;
+  /** Timeline-time ramps sampled from keyframes (empty = static value). */
+  opacityRamp: { timeUs: TimeUs; value: number }[];
+  volumeRamp: { timeUs: TimeUs; value: number }[];
   text?: string;
 };
 
@@ -245,6 +324,13 @@ export function buildCompositionSpec(graph: RenderGraph, document: TimelineDocum
       sourceOutUs: clip.sourceOutUs,
       opacity: clip.opacity,
       gain: clip.gain,
+      scale: clip.scale,
+      rotation: clip.rotation,
+      colorGrade: clip.colorGrade,
+      transitionIn: clip.transitionIn,
+      transitionOut: clip.transitionOut,
+      opacityRamp: buildKeyframeRamp(clip, "opacity"),
+      volumeRamp: buildKeyframeRamp(clip, "volume"),
       text: clip.text,
     };
   };

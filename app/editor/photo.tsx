@@ -16,6 +16,9 @@ import {
   type PhotoCropPreset,
   type PhotoPreset,
 } from "@/features/photo/model";
+import { buildPhotoRenderRequest, renderPhotoToFile } from "@/features/photo/render";
+import { createPhotoRenderOutputUri } from "@/features/media/paths";
+import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 
 type PhotoTool = "adjust" | "filters" | "crop";
 
@@ -91,6 +94,9 @@ export default function PhotoEditorScreen() {
   const [document, dispatch] = useReducer(photoReducer, undefined, () => createPhotoDocument());
   const [tool, setTool] = useState<PhotoTool>("adjust");
   const [applied, setApplied] = useState(false);
+  const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
+  const [renderState, setRenderState] = useState<"idle" | "rendering" | "done" | "error">("idle");
+  const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const feedback = useAviraFeedback();
 
   const adjust = (key: PhotoAdjustmentKey, delta: number) => {
@@ -116,18 +122,51 @@ export default function PhotoEditorScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
       if (result.canceled || !result.assets[0]?.uri) return;
-      dispatch({ type: "SOURCE_SELECTED", uri: result.assets[0].uri });
+      const asset = result.assets[0];
+      dispatch({ type: "SOURCE_SELECTED", uri: asset.uri });
+      setSourceSize(asset.width && asset.height ? { width: asset.width, height: asset.height } : null);
       setApplied(false);
+      setRenderState("idle");
+      setRenderMessage(null);
       feedback.trigger("success");
     } catch {
       feedback.trigger("error");
     }
   };
 
-  const apply = () => {
-    dispatch({ type: "APPLY" });
-    feedback.trigger("success");
-    setApplied(true);
+  /**
+   * Apply is a real render: the document's non-destructive edits are baked
+   * into a full-resolution JPEG in durable app storage by the native
+   * renderer, then offered to the system photo library. Any failure is
+   * reported as-is — the button never claims success without a file.
+   */
+  const apply = async () => {
+    if (!document.sourceUri || !sourceSize) {
+      setRenderState("error");
+      setRenderMessage("Import a photo first — there is nothing to render yet.");
+      feedback.trigger("error");
+      return;
+    }
+    setRenderState("rendering");
+    setRenderMessage(null);
+    try {
+      const request = buildPhotoRenderRequest(document, sourceSize, createPhotoRenderOutputUri(document.id));
+      const rendered = await renderPhotoToFile(request);
+      dispatch({ type: "APPLY" });
+      const library = await saveImageToPhotoLibrary(rendered.outputUri);
+      setApplied(true);
+      setRenderState("done");
+      setRenderMessage(
+        library.status === "saved"
+          ? `Rendered ${rendered.width}×${rendered.height} JPEG to app storage and saved a copy to your photo library. The original is untouched.`
+          : `Rendered ${rendered.width}×${rendered.height} JPEG to app storage. Photo library: ${library.reason}`,
+      );
+      feedback.trigger("success");
+    } catch (error) {
+      setRenderState("error");
+      setRenderMessage(error instanceof Error ? error.message : "Photo rendering failed.");
+      feedback.trigger("error");
+    }
   };
 
   const previewTone = document.activePreset === "mono" ? "#7D8185" : document.activePreset === "warm" ? "#C39A70" : document.activePreset === "cinema" ? "#415467" : "#8EA3B7";
@@ -139,7 +178,7 @@ export default function PhotoEditorScreen() {
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
         <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
         <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
-        <Pressable accessibilityLabel="Apply photo adjustments" style={styles.exportButton} onPress={apply}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{applied ? "Applied" : "Apply"}</Text></Pressable>
+        <Pressable accessibilityLabel="Apply photo adjustments" disabled={renderState === "rendering"} style={styles.exportButton} onPress={() => { void apply(); }}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Apply"}</Text></Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -153,7 +192,7 @@ export default function PhotoEditorScreen() {
               <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />
             </>}
             <View style={styles.focusFrame}><View style={styles.focusCornerTL} /><View style={styles.focusCornerTR} /><View style={styles.focusCornerBL} /><View style={styles.focusCornerBR} /></View>
-            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "ADJUSTMENTS APPLIED / SESSION" : "ILLUSTRATIVE PREVIEW / IMPORT A PHOTO"}</Text></View>
+            <View style={styles.canvasMeta}><Text style={styles.canvasTitle}>A.V.I.R.A.</Text><Text style={styles.canvasSub}>{applied ? "RENDERED / FULL-RESOLUTION JPEG SAVED" : "PREVIEW / IMPORT A PHOTO"}</Text></View>
           </View>
           <View style={styles.canvasRail}><Text style={styles.railLabel}>{document.crop.preset.toUpperCase()}</Text><Text style={styles.railValue}>{document.crop.rotation}° · {document.crop.zoom.toFixed(1)}×</Text></View>
         </View>
@@ -175,16 +214,18 @@ export default function PhotoEditorScreen() {
         {tool === "filters" ? <View style={styles.panel}>
           <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
-          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Photo import and image preview are active. Tone and filter values are stored as editable settings; pixel-level filter rendering and file export are not connected yet.</Text></View>
+          <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Looks are non-destructive settings until you Apply — Apply renders them into a full-resolution JPEG in app storage and offers it to your photo library. The original photo is never modified.</Text></View>
         </View> : null}
 
         {tool === "crop" ? <View style={styles.panel}>
           <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
-          <Text style={styles.panelIntro}>Crop framing is applied to the imported image preview. Permanent crop rendering and file export are not implemented yet.</Text>
+          <Text style={styles.panelIntro}>Crop, rotation and zoom are framed here and baked into the rendered JPEG when you Apply. The imported original stays untouched.</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET_SET", preset: preset.key }); }}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
           <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" }); }}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "clockwise" }); }}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
           <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 }); }}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 }); }}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
         </View> : null}
+
+        {renderMessage ? <View style={styles.note}><Ionicons name={renderState === "error" ? "alert-circle-outline" : "checkmark-circle-outline"} size={16} color={renderState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} /><Text style={styles.noteText}>{renderMessage}</Text></View> : null}
 
         <View style={styles.footerRow}><Text style={styles.footer}>REVISION {String(document.revision).padStart(2, "0")} · OFFLINE-FIRST PHOTO EDITING</Text><Text style={styles.footer}>VECTRA SIGNAL</Text></View>
       </ScrollView>

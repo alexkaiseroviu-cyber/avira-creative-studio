@@ -16,7 +16,8 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "qr": "node scripts/generate_qr.mjs"
+    "qr": "node scripts/generate_qr.mjs",
+    "test:web": "expo export --platform web && node scripts/verify-web-export.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",

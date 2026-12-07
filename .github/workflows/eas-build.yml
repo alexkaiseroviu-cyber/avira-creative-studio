@@ -10,6 +10,15 @@ on:
       - eas.json
       - modules/**
       - plugins/**
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - app.config.ts
+      - eas.json
+      - modules/**
+      - plugins/**
   workflow_dispatch:
     inputs:
       platform:
@@ -29,12 +38,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: eas-build-${{ github.ref }}-${{ github.event_name == 'push' && 'ios-development' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }}
+  group: eas-build-${{ github.ref }}-${{ github.event_name == 'push' && 'ios-development' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: EAS ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }} / ${{ github.event_name == 'push' && 'ios' || inputs.platform || 'ios' }}
+    name: EAS ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }} / ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:

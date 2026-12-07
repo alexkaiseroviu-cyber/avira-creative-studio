@@ -1,17 +1,13 @@
 name: AVIRA EAS Cloud Builds
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - package.json
-      - pnpm-lock.yaml
-      - app.config.ts
-      - eas.json
-      - modules/**
-      - plugins/**
   workflow_dispatch:
     inputs:
+      confirm_build:
+        description: Explicitly authorize starting an EAS cloud build (uses build quota)
+        required: true
+        type: boolean
+        default: false
       platform:
         description: Target platform
         required: true
@@ -34,6 +30,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_build == true
     name: EAS ${{ github.event_name == 'push' && 'development-simulator' || inputs.profile || 'development' }} / ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360

@@ -139,12 +139,9 @@ function NativeFeedbackBridge({ volume, onReady, onDispose }: {
   const player = useAudioPlayer(tapSound, { updateInterval: 0 });
 
   useEffect(() => {
-    player.volume = volume;
-  }, [player, volume]);
-
-  useEffect(() => {
     onReady(() => {
       try {
+        // expo-audio exposes volume as a writable AudioPlayer property.
         player.volume = volume;
         void player.seekTo(0).catch(() => undefined);
         player.play();

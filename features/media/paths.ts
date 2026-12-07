@@ -6,13 +6,43 @@ const PROXY_EXTENSIONS: Record<MediaAssetKind, string> = {
   audio: "m4a",
 };
 
+function assertSafeSegment(value: string, label: string): void {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value)) {
+    throw new Error(`Invalid ${label}`);
+  }
+}
+
 /**
- * Resolve proxy output inside the app-owned cache directory on both platforms.
- * Native adapters map local://avira/... to their sandbox cache directories.
+ * Phase 0 durable-storage contract.
+ *
+ * `local://avira/...` is a virtual, app-owned media path. Native adapters must
+ * resolve it into durable app-owned storage — the iOS documents directory and
+ * the Android internal files directory — never the OS cache directory, which
+ * the system may purge under storage pressure. Exports and proxies written to
+ * these destinations survive until the app or the user removes them.
  */
 export function createProxyOutputUri(assetId: string, kind: MediaAssetKind): string {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(assetId)) {
-    throw new Error("Invalid proxy asset id");
-  }
+  assertSafeSegment(assetId, "proxy asset id");
   return `local://avira/proxies/${assetId}.${PROXY_EXTENSIONS[kind]}`;
+}
+
+export function createExportOutputUri(projectId: string, format: "mp4" | "mov"): string {
+  assertSafeSegment(projectId, "export project id");
+  return `local://avira/export/${projectId}.${format}`;
+}
+
+export function createBatchExportOutputUri(projectId: string, preset: string, format: "mp4" | "mov"): string {
+  assertSafeSegment(projectId, "export project id");
+  assertSafeSegment(preset, "export preset id");
+  return `local://avira/batch/${projectId}-${preset}.${format}`;
+}
+
+/** True when a URI names durable app-owned media (virtual local:// or a file). */
+export function isDurableMediaUri(uri: string): boolean {
+  return uri.startsWith("local://avira/") || uri.startsWith("file://");
+}
+
+/** True when a URI points at purgeable cache/temp storage and must not be registered as a finished asset. */
+export function isCacheMediaUri(uri: string): boolean {
+  return uri.includes("/Caches/") || uri.includes("/cache/") || uri.includes("/tmp/") || uri.includes("/TemporaryItems/");
 }

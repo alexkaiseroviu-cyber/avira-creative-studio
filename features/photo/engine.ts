@@ -1,23 +1,9 @@
-/**
- * Photo processing engine contract and TypeScript fallback.
- *
- * Architecture:
- * - Document is pure data (non-destructive).
- * - Preview path: native module when available (Core Image / Android equivalent),
- *   otherwise a pure-JS reference renderer for small images / tests.
- * - Full-resolution / export path always prefers native.
- * - Caching keyed by documentContentHash + quality + region.
- *
- * This file does not claim GPU acceleration on platforms where the native
- * module has not been extended.
- */
-
 import type {
+  ExportOptions,
   PhotoDocument,
   RenderQuality,
   RenderRequest,
   RenderResult,
-  ExportOptions,
 } from "./types";
 import { documentContentHash, serializeDocument } from "./document";
 import { hasEdits, stagesRequired } from "./processing-order";
@@ -47,6 +33,14 @@ export type PhotoEngine = {
   cancel(operationId: string): Promise<void>;
 };
 
+type NativePhotoModule = {
+  renderPhotoPreview: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  renderPhotoFull: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  exportPhoto: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  getPhotoCapabilities: () => Promise<Record<string, boolean>>;
+  cancelPhoto: (id: string) => Promise<void>;
+};
+
 const PREVIEW_CACHE_MAX = 12;
 const previewCache = new Map<string, RenderResult>();
 
@@ -54,30 +48,50 @@ function cacheKey(doc: PhotoDocument, quality: RenderQuality, maxDim?: number, r
   return `${documentContentHash(doc)}|${quality}|${maxDim ?? "full"}|${region ?? "all"}`;
 }
 
-function putCache(key: string, result: RenderResult) {
+function putCache(key: string, result: RenderResult): void {
   if (previewCache.size >= PREVIEW_CACHE_MAX) {
-    const first = previewCache.keys().next().value;
-    if (first) previewCache.delete(first);
+    const oldest = previewCache.keys().next().value;
+    if (oldest !== undefined) previewCache.delete(oldest);
   }
   previewCache.set(key, result);
 }
 
-async function getNativePhotoModule(): Promise<{
-  renderPhotoPreview: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  renderPhotoFull: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  exportPhoto: (req: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  getPhotoCapabilities: () => Promise<Record<string, boolean>>;
-  cancelPhoto: (id: string) => Promise<void>;
-} | null> {
+/** Validate native responses at the boundary: never convert missing values to "undefined" or NaN. */
+export function normalizeRenderResult(
+  raw: Record<string, unknown>,
+  fallbackColorSpace = "srgb",
+  durationMs = 0,
+): RenderResult {
+  const uri = typeof raw.uri === "string" ? raw.uri.trim() : "";
+  const width = Number(raw.width);
+  const height = Number(raw.height);
+  const bytes = Number(raw.bytes ?? 0);
+  if (!uri || !Number.isFinite(width) || !Number.isInteger(width) || width <= 0 ||
+      !Number.isFinite(height) || !Number.isInteger(height) || height <= 0 ||
+      !Number.isFinite(bytes) || bytes < 0) {
+    throw new Error("Native photo renderer returned an invalid output (expected a URI, positive dimensions, and a valid byte count).");
+  }
+  return {
+    uri,
+    width,
+    height,
+    bytes,
+    colorSpace: typeof raw.colorSpace === "string" && raw.colorSpace.length > 0 ? raw.colorSpace : fallbackColorSpace,
+    durationMs,
+  };
+}
+
+async function getNativePhotoModule(): Promise<NativePhotoModule | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { requireNativeModule } = require("expo-modules-core");
-    const mod = requireNativeModule("AVIRAMediaCore");
-    if (mod && typeof mod.renderPhotoPreview === "function") {
-      return mod;
+    const mod = requireNativeModule("AVIRAMediaCore") as Partial<NativePhotoModule> | null;
+    if (mod && ["renderPhotoPreview", "renderPhotoFull", "exportPhoto", "getPhotoCapabilities", "cancelPhoto"]
+      .every((name) => typeof mod[name as keyof NativePhotoModule] === "function")) {
+      return mod as NativePhotoModule;
     }
   } catch {
-    // Module unavailable
+    // Expo Go, web, and builds without the native module are explicitly unsupported.
   }
   return null;
 }
@@ -86,29 +100,27 @@ export async function referenceRender(
   _document: PhotoDocument,
   _quality: RenderQuality,
 ): Promise<RenderResult> {
-  // Honest: no pixel pipeline in pure JS for production previews.
-  // Callers must treat this as unsupported and show the source image + status.
   throw new Error(
-    "Photo preview requires a development build that includes the extended AVIRAMediaCore native module (Core Image / ColorMatrix).",
+    "Photo preview requires a development build that includes the AVIRAMediaCore native photo pipeline.",
   );
 }
 
 export function createPhotoEngine(): PhotoEngine {
+  const unavailable = (): PhotoEngineCapabilities => ({
+    preview: false,
+    fullResolution: false,
+    gpu: false,
+    rawDecode: false,
+    highBitDepth: false,
+    displayP3: false,
+    selective: false,
+    layers: false,
+  });
+
   return {
     async getCapabilities() {
       const native = await getNativePhotoModule();
-      if (!native) {
-        return {
-          preview: false,
-          fullResolution: false,
-          gpu: false,
-          rawDecode: false,
-          highBitDepth: false,
-          displayP3: false,
-          selective: false,
-          layers: false,
-        };
-      }
+      if (!native) return unavailable();
       try {
         const c = await native.getPhotoCapabilities();
         return {
@@ -122,16 +134,7 @@ export function createPhotoEngine(): PhotoEngine {
           layers: Boolean(c.layers),
         };
       } catch {
-        return {
-          preview: false,
-          fullResolution: false,
-          gpu: false,
-          rawDecode: false,
-          highBitDepth: false,
-          displayP3: false,
-          selective: false,
-          layers: false,
-        };
+        return unavailable();
       }
     },
 
@@ -144,70 +147,39 @@ export function createPhotoEngine(): PhotoEngine {
       );
       const hit = previewCache.get(key);
       if (hit) return hit;
-
+      if (request.signal?.aborted) throw Object.assign(new Error("Preview cancelled"), { code: "cancelled" });
       const native = await getNativePhotoModule();
-      if (!native) {
-        // Explicit unsupported — do not return a fake success URI.
-        throw new Error(
-          "Photo preview requires a development build that includes the extended AVIRAMediaCore native module.",
-        );
-      }
-
-      const start = Date.now();
-      const payload = {
+      if (!native) throw new Error("Photo preview requires a development build that includes AVIRAMediaCore.");
+      const started = Date.now();
+      const raw = await native.renderPhotoPreview({
         documentJson: serializeDocument(request.document),
         quality: request.quality,
         maxDimension: request.maxDimension ?? 2048,
         region: request.region,
-      };
-
-      const raw = await native.renderPhotoPreview(payload);
-      const result: RenderResult = {
-        uri: String(raw.uri),
-        width: Number(raw.width),
-        height: Number(raw.height),
-        colorSpace: String(raw.colorSpace ?? "srgb"),
-        bytes: Number(raw.bytes ?? 0),
-        durationMs: Date.now() - start,
-      };
+      });
+      if (request.signal?.aborted) throw Object.assign(new Error("Preview cancelled"), { code: "cancelled" });
+      const result = normalizeRenderResult(raw, "srgb", Date.now() - started);
       putCache(key, result);
       return result;
     },
 
     async renderFull(request) {
+      if (request.signal?.aborted) throw Object.assign(new Error("Render cancelled"), { code: "cancelled" });
       const native = await getNativePhotoModule();
-      if (!native) {
-        throw new Error(
-          "Full-resolution photo render requires a development build that includes the extended AVIRAMediaCore module.",
-        );
-      }
-      const start = Date.now();
-      const raw = await native.renderPhotoFull({
-        documentJson: serializeDocument(request.document),
-        quality: "final",
-      });
-      return {
-        uri: String(raw.uri),
-        width: Number(raw.width),
-        height: Number(raw.height),
-        colorSpace: String(raw.colorSpace ?? "srgb"),
-        bytes: Number(raw.bytes ?? 0),
-        durationMs: Date.now() - start,
-      };
+      if (!native) throw new Error("Full-resolution photo render requires a development build that includes AVIRAMediaCore.");
+      const started = Date.now();
+      const raw = await native.renderPhotoFull({ documentJson: serializeDocument(request.document), quality: "final" });
+      if (request.signal?.aborted) throw Object.assign(new Error("Render cancelled"), { code: "cancelled" });
+      return normalizeRenderResult(raw, "srgb", Date.now() - started);
     },
 
     async exportImage(document, options, outputUri, signal, onProgress) {
+      if (signal?.aborted) throw Object.assign(new Error("Export cancelled"), { code: "cancelled" });
       const native = await getNativePhotoModule();
-      if (!native) {
-        throw new Error(
-          "Photo export requires a development build that includes the extended AVIRAMediaCore module.",
-        );
-      }
-      if (signal?.aborted) {
-        throw Object.assign(new Error("Export cancelled"), { code: "cancelled" });
-      }
-      const start = Date.now();
-      onProgress?.(0.05);
+      if (!native) throw new Error("Photo export requires a development build that includes AVIRAMediaCore.");
+      if (!outputUri.trim()) throw new Error("Photo export requires an output destination.");
+      const started = Date.now();
+      onProgress?.(0);
       const raw = await native.exportPhoto({
         documentJson: serializeDocument(document),
         format: options.format,
@@ -217,15 +189,10 @@ export function createPhotoEngine(): PhotoEngine {
         sharpen: options.sharpen ?? 0,
         outputUri,
       });
+      if (signal?.aborted) throw Object.assign(new Error("Export cancelled"), { code: "cancelled" });
+      const result = normalizeRenderResult({ ...raw, uri: raw.uri ?? outputUri }, options.colorSpace, Date.now() - started);
       onProgress?.(1);
-      return {
-        uri: String(raw.uri ?? outputUri),
-        width: Number(raw.width),
-        height: Number(raw.height),
-        colorSpace: String(raw.colorSpace ?? options.colorSpace),
-        bytes: Number(raw.bytes ?? 0),
-        durationMs: Date.now() - start,
-      };
+      return result;
     },
 
     async cancel(operationId) {
@@ -236,7 +203,6 @@ export function createPhotoEngine(): PhotoEngine {
 }
 
 let engineInstance: PhotoEngine | null = null;
-
 export function getPhotoEngine(): PhotoEngine {
   if (!engineInstance) engineInstance = createPhotoEngine();
   return engineInstance;

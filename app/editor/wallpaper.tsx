@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
+import { AVIRA_COLORS } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";

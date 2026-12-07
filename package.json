@@ -16,7 +16,10 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "qr": "node scripts/generate_qr.mjs"
+    "qr": "node scripts/generate_qr.mjs",
+    "web:export": "expo export --platform web",
+    "eas:build:ios:development": "eas build --platform ios --profile development",
+    "eas:update:development": "eas update --channel development"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -57,7 +60,7 @@
     "mysql2": "^3.26.1",
     "nativewind": "^4.2.7",
     "react": "19.3.1",
-    "react-dom": "19.3.0",
+    "react-dom": "19.3.1",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.5.1",
     "react-native-reanimated": "4.7.1",

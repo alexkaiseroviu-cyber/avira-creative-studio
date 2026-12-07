@@ -1,41 +1,46 @@
 name: AVIRA EAS Cloud Builds
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - app.config.ts
+      - eas.json
+      - modules/**
+      - plugins/**
   workflow_dispatch:
     inputs:
       platform:
         description: Target platform
         required: true
         type: choice
-        options:
-          - all
-          - android
-          - ios
-        default: all
+        options: [ios, android, all]
+        default: ios
       profile:
         description: EAS build profile
         required: true
         type: choice
-        options:
-          - preview
-          - development
-          - production
-        default: preview
+        options: [development, preview, production]
+        default: development
 
 permissions:
   contents: read
 
 concurrency:
-  group: eas-build-${{ github.ref }}-${{ inputs.platform }}-${{ inputs.profile }}
+  group: eas-build-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}-${{ github.event_name == 'push' && 'preview' || github.event_name == 'pull_request' && 'development' || inputs.profile || 'development' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: EAS ${{ inputs.profile }} / ${{ inputs.platform }}
+    name: EAS ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }} / ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'ios' || inputs.platform || 'ios' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PLATFORM: ${{ github.event_name == 'push' && 'ios' || inputs.platform || 'ios' }}
+      EAS_PROFILE: ${{ github.event_name == 'push' && 'preview' || inputs.profile || 'development' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -61,11 +66,14 @@ jobs:
             exit 1
           fi
 
+      - name: Validate Expo project configuration
+        run: npx --yes eas-cli@latest project:info --non-interactive
+
       - name: Run EAS cloud build
         shell: bash
         run: |
           npx --yes eas-cli@latest build \
-            --platform "${{ inputs.platform }}" \
-            --profile "${{ inputs.profile }}" \
+            --platform "${EAS_PLATFORM}" \
+            --profile "${EAS_PROFILE}" \
             --non-interactive \
             --wait

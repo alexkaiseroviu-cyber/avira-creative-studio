@@ -401,7 +401,7 @@ export default function VideoEditorScreen() {
 
   const addTextClip = () => {
     const durationUs = 3_000_000;
-    dispatch({ type: "CLIP_ADDED", trackId: "track-text", clip: { id: `clip-title-${Date.now()}`, kind: "text", name: "New title", startUs: clampTime(state.document.playheadUs, state.document.durationUs - durationUs), durationUs, color: AVIRA_COLORS.platinum, text: "NEW TITLE", positionX: 0.5, positionY: 0.76, opacity: 1, keyframes: [] } });
+    dispatch({ type: "CLIP_ADDED", trackId: "track-text", clip: { id: `clip-title-${Date.now()}`, kind: "text", name: "New title", startUs: clampTime(state.document.playheadUs, state.document.durationUs - durationUs), durationUs, color: AVIRA_COLORS.typeOverlay, text: "NEW TITLE", positionX: 0.5, positionY: 0.76, opacity: 1, keyframes: [] } });
     setText("NEW TITLE");
   };
 

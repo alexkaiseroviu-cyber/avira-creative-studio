@@ -70,7 +70,7 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "velvetcircuit",
   version: "1.0.0",
-  runtimeVersion: { policy: "appVersion" },
+  runtimeVersion: { policy: "fingerprint" },
   updates: {
     url: "https://u.expo.dev/caa7fb62-139d-4d27-ad8e-16e4c99fcb0a",
   },

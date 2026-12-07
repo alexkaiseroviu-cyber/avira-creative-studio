@@ -120,7 +120,7 @@ export default function WallpaperEditorScreen() {
             <Text style={styles.kicker}>CREATE / WALLPAPER</Text>
             <Text style={styles.title}>Wallpaper Studio</Text>
           </View>
-          <AviraMicroMark size={24} sector="wallpaper" />
+          <View style={{ width: 24, height: 24 }} />
         </View>
 
         <View style={styles.previewShell}>

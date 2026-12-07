@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AVIRA_COLORS, AviraAccentGradient, AviraMicroMark } from "@/components/avira-brand";
+import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraOledAccentGradient, AviraMicroMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
@@ -178,14 +178,14 @@ export default function PhotoEditorScreen() {
         <Pressable accessibilityLabel="Close photo editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
         <View style={styles.headerTitle}><AviraMicroMark size={22} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / PHOTO</Text><Text style={styles.headerDocument}>{document.title}</Text></View></View>
         <Pressable accessibilityLabel="Import photo" style={styles.importButton} onPress={importPhoto}><Ionicons name="image-outline" size={15} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{document.sourceUri ? "Replace" : "Import"}</Text></Pressable>
-        <Pressable accessibilityLabel="Apply photo adjustments" disabled={renderState === "rendering"} style={styles.exportButton} onPress={() => { void apply(); }}><AviraAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Apply"}</Text></Pressable>
+        <Pressable accessibilityLabel="Apply photo adjustments" disabled={renderState === "rendering"} style={styles.exportButton} onPress={() => { void apply(); }}><AviraOledAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Apply"}</Text></Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.contextRow}><View><Text style={styles.eyebrow}>PHOTO STUDIO / LOCAL</Text><Text style={styles.title}>Shape the light.</Text></View><VectraProductStamp compact light /></View>
 
         <View style={styles.canvasShell}>
-          <View style={[styles.canvas, { backgroundColor: previewTone, aspectRatio: previewRatio }]}>
+          <View style={[styles.canvas, { backgroundColor: document.sourceUri ? AVIRA_COLORS.mediaCanvas : previewTone, aspectRatio: previewRatio }]}>
             {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
               <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
               <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />

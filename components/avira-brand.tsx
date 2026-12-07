@@ -37,8 +37,52 @@ export const AVIRA_COLORS = {
   error: "#C94F58",
 } as const;
 
+export const AVIRA_OLED_COLORS = {
+  // OLED-native, color-neutral editor surfaces.
+  obsidian: "#09090B",
+  carbonFiber: "#121215",
+  graphite: "#1A1A1F",
+  mediaCanvas: "#000000",
+  surfaceFloating: "#1A1A1F",
+  platinum: "#9CA3AF",
+  ivory: "#F2F4F7",
+  porcelain: "#F2F4F7",
+  pearl: "#FFFFFF",
+  arctic: "#1A1A1F",
+  paper: "#09090B",
+  // Legacy editor screens use surface as foreground ink.
+  surface: "#F2F4F7",
+  muted: "#646B75",
+  mutedOnDark: "#9CA3AF",
+  border: "#2A2A32",
+  nightBorder: "#2A2A32",
+  accentStart: "#38BDF8",
+  accentEnd: "#38BDF8",
+  violet: "#8B5CF6",
+  aiMask: "#8B5CF6",
+  videoClip: "#2D6CDF",
+  audioBeat: "#10B981",
+  lutLayer: "#EC4899",
+  typeOverlay: "#F59E0B",
+  playhead: "#FF453A",
+  p3Hdr: "#38BDF8",
+  rec709: "#22C55E",
+  hdrPeak: "#F59E0B",
+  clipping: "#EF4444",
+  wallpaperPreviewLight: "#F8FAFC",
+  success: "#22C55E",
+  warning: "#F59E0B",
+  error: "#EF4444",
+} as const;
+
 export function AviraAccentGradient({ style }: { style?: StyleProp<ViewStyle> }) {
   return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.accentStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-accent)" /></Svg></View>;
+}
+
+
+
+export function AviraOledAccentGradient({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-oled-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_OLED_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_OLED_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_OLED_COLORS.accentStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-oled-accent)" /></Svg></View>;
 }
 
 export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {

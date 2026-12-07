@@ -1,4 +1,6 @@
 import type { TimelineDocument } from "../timeline/model";
+import type { MediaProbe } from "./probe";
+import type { CompositionSpec } from "../timeline/compiler";
 
 export type NativeMediaCapabilities = {
   decoding: boolean;
@@ -157,12 +159,52 @@ export type ExportRequest = {
   timeline: Readonly<TimelineDocument>;
 };
 
+export type WaveformPeaksResult =
+  | { supported: true; sampleRate: number; buckets: { min: number; max: number }[] }
+  | { supported: false; reason: string };
+
+export type CompositionBuildResult = {
+  supported: boolean;
+  durationUs: number;
+  videoTrackCount: number;
+  audioTrackCount: number;
+  reason?: string;
+};
+
 export type NativeMediaEngine = {
   capabilities: NativeMediaCapabilities;
   renderPreview: (request: PreviewRequest) => Promise<{ frameUri: string; timeUs: number }>;
   prepareProxy: (request: ProxyRequest, options?: NativeMediaJobOptions) => Promise<{ proxyUri: string }>;
   exportProject: (request: ExportRequest, options?: NativeMediaJobOptions) => Promise<{ outputUri: string; durationUs: number }>;
+  /** Phase 1: native media probe (fields the platform cannot determine are null). */
+  probeMedia: (uri: string) => Promise<MediaProbe>;
+  /** Phase 1: native waveform peak extraction; unsupported platforms return a typed result. */
+  extractWaveformPeaks: (uri: string, bucketCount: number) => Promise<WaveformPeaksResult>;
+  /**
+   * Phase 1: build (and thereby validate) a native composition from the
+   * compiled spec. This does NOT drive a player yet — composition *playback*
+   * remains unavailable until a native player view ships, and the
+   * `compositing` capability flag stays false until it does.
+   */
+  buildComposition: (spec: CompositionSpec) => Promise<CompositionBuildResult>;
 };
+
+/**
+ * Phase 1 missing-media gate extension: an export is blocked only when a
+ * clip in the timeline actually references a missing asset — a missing
+ * asset sitting unused in the library does not block exports.
+ */
+export function getMissingMediaExportBlockReason(document: TimelineDocument, missingAssetIds: ReadonlySet<string>): string | null {
+  if (missingAssetIds.size === 0) return null;
+  const missingUris = new Set(document.assets.filter((asset) => missingAssetIds.has(asset.id)).map((asset) => asset.uri));
+  for (const track of document.tracks) {
+    for (const clip of track.clips) {
+      if (clip.assetId && missingAssetIds.has(clip.assetId)) return `Media for "${clip.name}" is missing. Relink it before exporting.`;
+      if (clip.sourceUri && missingUris.has(clip.sourceUri)) return `Media for "${clip.name}" is missing. Relink it before exporting.`;
+    }
+  }
+  return null;
+}
 
 /**
  * Phase 1 fallback. The TypeScript editor remains fully usable while the
@@ -178,5 +220,14 @@ export const unavailableNativeMediaEngine: NativeMediaEngine = {
   },
   async exportProject(request) {
     throw new Error(`Native export engine unavailable for ${request.projectId}`);
+  },
+  async probeMedia() {
+    throw new Error("Native media probe unavailable in this build");
+  },
+  async extractWaveformPeaks() {
+    return { supported: false, reason: "Waveform extraction is unavailable in this build." };
+  },
+  async buildComposition() {
+    return { supported: false, durationUs: 0, videoTrackCount: 0, audioTrackCount: 0, reason: "Native composition building is unavailable in this build." };
   },
 };

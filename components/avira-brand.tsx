@@ -73,7 +73,6 @@ export function AviraAdaptiveMark({
   useEffect(() => {
     if (sector === displayedSector) return;
     if (reducedMotion) {
-      setDisplayedSector(sector);
       hinge.value = 0;
       return;
     }
@@ -104,32 +103,35 @@ export function AviraAdaptiveMark({
     ],
   }));
 
-  const accent = SECTOR_ACCENTS[displayedSector];
+  // Reduced-motion mode renders the requested sector directly instead of
+  // synchronizing React state from an effect.
+  const activeSector = reducedMotion ? sector : displayedSector;
+  const accent = SECTOR_ACCENTS[activeSector];
   return (
     <Animated.View
       accessibilityRole="image"
-      accessibilityLabel={`A.V.I.R.A. ${displayedSector} identity`}
+      accessibilityLabel={`A.V.I.R.A. ${activeSector} identity`}
       style={[styles.prismStage, { width: size, height: size }, prismStyle]}
     >
       <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
         <Defs>
-          <LinearGradient id={`avira-prism-face-${displayedSector}`} x1="8" y1="8" x2="56" y2="56">
+          <LinearGradient id={`avira-prism-face-${activeSector}`} x1="8" y1="8" x2="56" y2="56">
             <Stop offset="0" stopColor={pupil} />
             <Stop offset="0.48" stopColor={color} />
             <Stop offset="1" stopColor={color} />
           </LinearGradient>
         </Defs>
-        {displayedSector === "wallpaper" ? (
+        {activeSector === "wallpaper" ? (
           <>
             <Path d="M12 13 39 5 55 14 28 23Z" fill={pupil} opacity={0.82} />
             <Path d="M12 13 28 23 28 31 12 21Z" fill={color} opacity={0.52} />
             <Path d="M28 23 55 14 55 22 28 31Z" fill={color} opacity={0.82} />
-            <Path d="M8 28 35 20 56 32 29 41Z" fill={`url(#avira-prism-face-${displayedSector})`} />
+            <Path d="M8 28 35 20 56 32 29 41Z" fill={`url(#avira-prism-face-${activeSector})`} />
             <Path d="M8 28 29 41 29 58 8 45Z" fill={color} opacity={0.72} />
             <Path d="M29 41 56 32 56 49 29 58Z" fill={color} />
             <Path d="M29 41 56 32" stroke={accent} strokeWidth="2.8" strokeLinecap="round" />
           </>
-        ) : displayedSector === "photo" ? (
+        ) : activeSector === "photo" ? (
           <>
             <Path d="M12 8 45 8 56 19 23 19Z" fill={pupil} opacity={0.92} />
             <Path d="M12 8 23 19 23 55 12 44Z" fill={color} opacity={0.62} />
@@ -140,7 +142,7 @@ export function AviraAdaptiveMark({
             <Path d="M27 24 50 24 50 47 27 47Z" stroke={pupil} strokeWidth="2" opacity={0.9} />
             <Path d="M31 29 44 29 44 42 31 42Z" fill={accent} opacity={0.28} />
           </>
-        ) : displayedSector === "video" ? (
+        ) : activeSector === "video" ? (
           <>
             <Path d="M8 13 39 5 55 14 24 22Z" fill={pupil} opacity={0.85} />
             <Path d="M8 13 24 22 24 30 8 21Z" fill={color} opacity={0.62} />
@@ -148,7 +150,7 @@ export function AviraAdaptiveMark({
             <Path d="M8 28 35 21 56 33 29 41Z" fill={color} opacity={0.9} />
             <Path d="M8 28 29 41 29 49 8 36Z" fill={color} opacity={0.58} />
             <Path d="M29 41 56 33 56 41 29 49Z" fill={pupil} opacity={0.72} />
-            <Path d="M8 43 35 36 56 48 29 56Z" fill={`url(#avira-prism-face-${displayedSector})`} />
+            <Path d="M8 43 35 36 56 48 29 56Z" fill={`url(#avira-prism-face-${activeSector})`} />
             <Path d="M8 43 29 56 29 61 8 48Z" fill={color} opacity={0.68} />
             <Path d="M29 56 56 48 56 53 29 61Z" fill={color} />
             <Path d="m38 37 8 4-8 4Z" fill={accent} />

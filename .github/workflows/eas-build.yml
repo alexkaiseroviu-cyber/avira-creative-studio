@@ -71,6 +71,8 @@ jobs:
 
       - name: Run EAS cloud build
         shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           npx --yes eas-cli@latest build \
             --platform "${EAS_PLATFORM}" \

@@ -70,6 +70,10 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   owner: "velvetcircuit",
   version: "1.0.0",
+  runtimeVersion: { policy: "appVersion" },
+  updates: {
+    url: "https://u.expo.dev/caa7fb62-139d-4d27-ad8e-16e4c99fcb0a",
+  },
   extra: {
     ...publicRuntime,
     eas: {
@@ -117,6 +121,7 @@ const config: ExpoConfig = {
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
+    "expo-updates",
     "expo-asset",
     "expo-router",
     [

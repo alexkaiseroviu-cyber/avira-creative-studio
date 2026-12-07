@@ -99,6 +99,38 @@ export async function listLocalProjects(): Promise<StoredProject[]> {
   return stored.map(([, value]) => parseStored(value)).filter(Boolean).sort((a, b) => b!.savedAt.localeCompare(a!.savedAt)) as StoredProject[];
 }
 
+/**
+ * Phase 0: playhead position and selection are ephemeral playback/UI state,
+ * not durable document content. They live on TimelineDocument for the
+ * reducer's convenience, but they must never decide whether a project is
+ * persisted or queued for sync — during playback the playhead changes many
+ * times per second.
+ */
+export function stripEphemeralState(document: TimelineDocument): TimelineDocument {
+  return { ...document, playheadUs: 0, selection: { clipIds: [], trackIds: [] } };
+}
+
+export function durableFingerprint(document: TimelineDocument): string {
+  return JSON.stringify(stripEphemeralState(document));
+}
+
+/** True when two documents differ only in playhead/selection state. */
+export function isEphemeralOnlyChange(previous: TimelineDocument, next: TimelineDocument): boolean {
+  return previous.id === next.id && durableFingerprint(previous) === durableFingerprint(next);
+}
+
+/**
+ * Persist `document` only when its durable content changed relative to
+ * `previous`. Returns true when a save (and its sync-outbox write) happened.
+ * Playback-driven updates — PLAYHEAD_SET / CLIP_SELECTED only — return false
+ * and perform no storage writes at all.
+ */
+export async function saveLocalProjectIfDurableChanged(previous: TimelineDocument | null, document: TimelineDocument): Promise<boolean> {
+  if (previous && isEphemeralOnlyChange(previous, document)) return false;
+  await saveLocalProject(document);
+  return true;
+}
+
 export async function saveLocalProject(document: TimelineDocument): Promise<void> {
   const now = new Date().toISOString();
   const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document };

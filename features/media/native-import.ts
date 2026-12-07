@@ -1,6 +1,19 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import type { MediaAsset, NativeMediaImportAdapter } from "@/features/media/assets";
+import { getMediaEngine } from "@/features/media/engine";
+import { MediaJobQueue } from "@/features/media/job-queue";
+import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
+import { createProxyOutputUri } from "@/features/media/paths";
+
+/**
+ * Shared queue for adapter-level proxy jobs. Callers that already own a queue
+ * (the assets screen) enqueue through the engine directly; this queue exists
+ * so the adapter contract itself is real, not a throwing stub. Resolving or
+ * rejecting the returned promise is what lets callers dispatch
+ * PROXY_READY / PROXY_FAILED in the media library reducer.
+ */
+export const proxyJobQueue = new MediaJobQueue();
 
 type PickedMedia = Pick<MediaAsset, "kind" | "name" | "uri" | "mimeType" | "durationMs" | "width" | "height">;
 
@@ -20,10 +33,29 @@ export const expoNativeMediaImportAdapter: NativeMediaImportAdapter = {
       height: asset.height || undefined,
     }));
   },
-  async createProxy(asset) {
-    throw new Error(
-      `Native proxy generation is unavailable for this ${asset.kind} in the current build. The original media remains available for editing.`,
-    );
+  async createProxy(asset, onProgress) {
+    const engine = getMediaEngine();
+    if (!engine.capabilities.proxyGeneration) {
+      throw new Error(
+        `Native proxy generation is unavailable for this ${asset.kind} in the current build. The original media remains available for editing.`,
+      );
+    }
+    const request = validateProxyRequest({
+      assetId: asset.id,
+      inputUri: asset.uri,
+      outputUri: createProxyOutputUri(asset.id, asset.kind),
+      kind: asset.kind,
+      width: asset.width,
+      height: asset.height,
+      ...proxyProfileForKind(asset.kind),
+      quality: "preview",
+    });
+    const job = proxyJobQueue.enqueue("proxy", async (signal, report) => {
+      const progress = (value: number) => { report(value); onProgress?.(value); };
+      const result = await engine.prepareProxy(request, { signal, onProgress: progress });
+      return result.proxyUri;
+    });
+    return job.promise;
   },
 };
 

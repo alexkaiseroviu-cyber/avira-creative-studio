@@ -37,6 +37,32 @@ describe("A.V.I.R.A. media job queue", () => {
     expect(queue.getSnapshot(active.id)?.state).toBe("cancelled");
   });
 
+  it("cancelling a proxy job does not cancel an export job (Phase 0 domain isolation)", async () => {
+    const queue = new MediaJobQueue();
+    const proxy = queue.enqueue("proxy", (signal) => new Promise<string>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    }));
+    const exported = queue.enqueue("export", async () => "export-result");
+    await tick();
+    expect(queue.getSnapshot(proxy.id)?.state).toBe("running");
+    proxy.cancel();
+    await expect(proxy.promise).rejects.toThrow("cancelled");
+    await expect(exported.promise).resolves.toBe("export-result");
+    expect(queue.getSnapshot(exported.id)?.state).toBe("completed");
+  });
+
+  it("cancelling an export job does not cancel a queued proxy job (Phase 0 domain isolation)", async () => {
+    const queue = new MediaJobQueue();
+    const blocker = queue.enqueue("preview", async () => { await tick(); return "done"; });
+    const cancelledExport = queue.enqueue("export", async () => "should not run");
+    const proxy = queue.enqueue("proxy", async () => "proxy-result");
+    cancelledExport.cancel();
+    await expect(cancelledExport.promise).rejects.toThrow("cancelled");
+    await expect(blocker.promise).resolves.toBe("done");
+    await expect(proxy.promise).resolves.toBe("proxy-result");
+    expect(queue.getSnapshot(proxy.id)?.state).toBe("completed");
+  });
+
   it("records structured native export failures", async () => {
     const queue = new MediaJobQueue();
     const failed = queue.enqueue("export", async () => { throw new MediaJobError("native_export_failed", "Encoder rejected the output settings"); });

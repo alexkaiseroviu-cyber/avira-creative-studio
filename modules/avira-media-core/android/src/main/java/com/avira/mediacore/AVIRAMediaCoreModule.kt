@@ -35,8 +35,13 @@ import expo.modules.kotlin.modules.ModuleDefinition
  */
 @OptIn(UnstableApi::class)
 class AVIRAMediaCoreModule : Module() {
-  private val activeTransformers = ConcurrentHashMap<String, Transformer>()
-  private val cancelledOperations = ConcurrentHashMap.newKeySet<String>()
+  // Phase 0: proxy and export operations use separate registries and
+  // cancellation sets, so cancelling an operation in one domain can never
+  // cancel an operation that happens to share its identifier in the other.
+  private val activeProxyTransformers = ConcurrentHashMap<String, Transformer>()
+  private val activeExportTransformers = ConcurrentHashMap<String, Transformer>()
+  private val cancelledProxyOperations = ConcurrentHashMap.newKeySet<String>()
+  private val cancelledExportOperations = ConcurrentHashMap.newKeySet<String>()
 
   override fun definition() = ModuleDefinition {
     Name("AVIRAMediaCore")
@@ -137,6 +142,7 @@ class AVIRAMediaCoreModule : Module() {
       return
     }
 
+    val maxWidth = (request["maxWidth"] as? Number)?.toInt()
     val maxHeight = (request["maxHeight"] as? Number)?.toInt()
     val context = appContext.reactContext
       ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
@@ -146,6 +152,10 @@ class AVIRAMediaCoreModule : Module() {
       return
     }
     File(outputPath).delete()
+    // Atomic output: Transformer renders into a temp sibling; the final file
+    // is published by rename only after a validated completion.
+    val tempOutputPath = "$outputPath.avira-tmp"
+    File(tempOutputPath).delete()
     if (kind == "photo") {
       preparePhotoProxy(
         context = context,
@@ -160,8 +170,16 @@ class AVIRAMediaCoreModule : Module() {
       return
     }
     val mediaItem = MediaItem.fromUri(inputUri)
-    val videoEffects = if (kind == "video" && maxHeight != null && maxHeight > 0) {
-      listOf(Presentation.createForHeight(maxHeight))
+    // Honour both requested bounds: fit the source inside the max width and
+    // height instead of constraining height alone.
+    val videoEffects = if (kind == "video") {
+      when {
+        maxWidth != null && maxWidth > 0 && maxHeight != null && maxHeight > 0 ->
+          listOf(Presentation.createForWidthAndHeight(maxWidth, maxHeight, Presentation.LAYOUT_SCALE_TO_FIT))
+        maxHeight != null && maxHeight > 0 -> listOf(Presentation.createForHeight(maxHeight))
+        maxWidth != null && maxWidth > 0 -> listOf(Presentation.createForWidth(maxWidth))
+        else -> emptyList()
+      }
     } else {
       emptyList()
     }
@@ -178,11 +196,20 @@ class AVIRAMediaCoreModule : Module() {
       .addListener(object : Transformer.Listener {
         override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
           handler.removeCallbacks(progressPoller)
-          activeTransformers.remove(operationId)
-          if (cancelledOperations.remove(operationId)) {
-            File(outputPath).delete()
+          activeProxyTransformers.remove(operationId)
+          if (cancelledProxyOperations.remove(operationId)) {
+            File(tempOutputPath).delete()
             completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
+          } else if (File(tempOutputPath).length() <= 0L) {
+            File(tempOutputPath).delete()
+            completion(Result.failure(AVIRAMediaError("proxy_failed", true, "Android proxy export produced an empty output file.")))
           } else {
+            File(outputPath).delete()
+            if (!File(tempOutputPath).renameTo(File(outputPath))) {
+              File(tempOutputPath).delete()
+              completion(Result.failure(AVIRAMediaError("storage", true, "Android could not publish the validated proxy output.")))
+              return
+            }
             onProgress(1f)
             sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
             completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
@@ -195,9 +222,9 @@ class AVIRAMediaCoreModule : Module() {
           exception: ExportException,
         ) {
           handler.removeCallbacks(progressPoller)
-          activeTransformers.remove(operationId)
-          val cancelled = cancelledOperations.remove(operationId)
-          File(outputPath).delete()
+          activeProxyTransformers.remove(operationId)
+          val cancelled = cancelledProxyOperations.remove(operationId)
+          File(tempOutputPath).delete()
           completion(Result.failure(AVIRAMediaError(if (cancelled) "cancelled" else "proxy_failed", true, if (cancelled) "Native proxy preparation was cancelled." else exception.message ?: "Android proxy export failed.")))
         }
       })
@@ -215,13 +242,13 @@ class AVIRAMediaCoreModule : Module() {
       }
     }
 
-    activeTransformers[operationId] = transformer
-    if (cancelledOperations.remove(operationId)) {
-      activeTransformers.remove(operationId)
+    activeProxyTransformers[operationId] = transformer
+    if (cancelledProxyOperations.remove(operationId)) {
+      activeProxyTransformers.remove(operationId)
       completion(Result.failure(AVIRAMediaError("cancelled", true, "Native proxy preparation was cancelled.")))
       return
     }
-    transformer.start(editedMediaItem, outputPath)
+    transformer.start(editedMediaItem, tempOutputPath)
     handler.post(progressPoller)
   }
 
@@ -241,7 +268,7 @@ class AVIRAMediaCoreModule : Module() {
       var resized: Bitmap? = null
       try {
         fun checkCancelled() {
-          if (cancelledOperations.remove(operationId)) {
+          if (cancelledProxyOperations.remove(operationId)) {
             throw AVIRAMediaError("cancelled", true, "Native photo proxy preparation was cancelled.")
           }
         }
@@ -307,8 +334,8 @@ class AVIRAMediaCoreModule : Module() {
   }
 
   private fun cancelProxy(operationId: String) {
-    cancelledOperations.add(operationId)
-    activeTransformers[operationId]?.cancel()
+    cancelledProxyOperations.add(operationId)
+    activeProxyTransformers[operationId]?.cancel()
   }
 
   private fun exportProject(request: Map<String, Any?>, promise: Promise) {
@@ -325,6 +352,11 @@ class AVIRAMediaCoreModule : Module() {
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) { promise.reject("export_failed", "Android production export requires a local file destination.", null); return }
+    // Atomic output: Transformer renders into a temp sibling; the final file
+    // is published by rename only after a validated completion, and the temp
+    // file is deleted on failure or cancellation.
+    val tempOutputPath = "$outputPath.avira-tmp"
+    File(tempOutputPath).delete()
     val sourceStartUs = (request["sourceStartUs"] as? Number)?.toLong() ?: 0L
     val sourceEndUs = (request["sourceEndUs"] as? Number)?.toLong()
     val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -356,8 +388,11 @@ class AVIRAMediaCoreModule : Module() {
     lateinit var progressPoller: Runnable
     val transformer = Transformer.Builder(context).setEncoderFactory(encoderFactory).setAudioMimeType(MimeTypes.AUDIO_AAC).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
       override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
-        handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId)
-        if (cancelledOperations.remove(operationId)) { File(outputPath).delete(); promise.reject("cancelled", "Native production export was cancelled.", null); return }
+        handler.removeCallbacks(progressPoller); activeExportTransformers.remove(operationId)
+        if (cancelledExportOperations.remove(operationId)) { File(tempOutputPath).delete(); promise.reject("cancelled", "Native production export was cancelled.", null); return }
+        if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android production export produced an empty output file.", null); return }
+        File(outputPath).delete()
+        if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated export output.", null); return }
         sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
@@ -365,8 +400,8 @@ class AVIRAMediaCoreModule : Module() {
         promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs, "width" to width, "height" to height, "frameRateCeiling" to frameRate))
       }
       override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
-        handler.removeCallbacks(progressPoller); activeTransformers.remove(operationId); val cancelled = cancelledOperations.remove(operationId)
-        File(outputPath).delete()
+        handler.removeCallbacks(progressPoller); activeExportTransformers.remove(operationId); val cancelled = cancelledExportOperations.remove(operationId)
+        File(tempOutputPath).delete()
         promise.reject(if (cancelled) "cancelled" else "export_failed", if (cancelled) "Native production export was cancelled." else exception.message ?: "Android production export failed.", exception)
       }
     }).build()
@@ -377,9 +412,9 @@ class AVIRAMediaCoreModule : Module() {
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
-    activeTransformers[operationId] = transformer
-    if (cancelledOperations.remove(operationId)) { activeTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
-    transformer.start(editedMediaItem, outputPath); handler.post(progressPoller)
+    activeExportTransformers[operationId] = transformer
+    if (cancelledExportOperations.remove(operationId)) { activeExportTransformers.remove(operationId); promise.reject("cancelled", "Native production export was cancelled.", null); return }
+    transformer.start(editedMediaItem, tempOutputPath); handler.post(progressPoller)
   }
 
   private fun requestedVideoBitrate(width: Int, height: Int, frameRate: Int, quality: String): Int {
@@ -395,14 +430,16 @@ class AVIRAMediaCoreModule : Module() {
       .toInt()
   }
 
-  private fun cancelExport(operationId: String) { cancelledOperations.add(operationId); activeTransformers[operationId]?.cancel() }
+  private fun cancelExport(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
 
   private fun exportPath(context: android.content.Context, value: String): String? {
     val uri = Uri.parse(value)
     val path = when (uri.scheme) {
       null -> value
       "file" -> uri.path
-      "local" -> File(context.cacheDir, "${uri.host ?: "avira"}/${uri.path.orEmpty().trimStart('/')}" ).path
+      // Phase 0: local:// media resolves to durable internal app storage
+      // (filesDir), never the purgeable cache directory.
+      "local" -> File(context.filesDir, "${uri.host ?: "avira"}/${uri.path.orEmpty().trimStart('/')}" ).path
       else -> null
     } ?: return null
     val file = File(path)

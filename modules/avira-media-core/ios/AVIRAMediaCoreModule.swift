@@ -14,7 +14,10 @@ import ImageIO
 /// Native iOS media adapter. The TypeScript fallback remains active until this
 /// module is compiled into an Expo/RN development build.
 public final class AVIRAMediaCoreModule: Module {
-  private var activeExporters: [String: AVAssetExportSession] = [:]
+  // Phase 0: proxy and production-export sessions live in separate
+  // registries so cancelling one domain can never cancel the other.
+  private var activeProxyExporters: [String: AVAssetExportSession] = [:]
+  private var activeExportExporters: [String: AVAssetExportSession] = [:]
   private let exporterLock = NSLock()
 
   public func definition() -> ModuleDefinition {
@@ -92,7 +95,7 @@ public final class AVIRAMediaCoreModule: Module {
         let requestedTime = CMTime(value: Int64(max(0, timeUs)), timescale: 1_000_000)
         var actualTime = CMTime.zero
         let image = try generator.copyCGImage(at: requestedTime, actualTime: &actualTime)
-        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("avira-preview-\(UUID().uuidString).jpg")
+        let outputURL = self.previewCacheDirectory().appendingPathComponent("avira-preview-\(UUID().uuidString).jpg")
         guard let destination = CGImageDestinationCreateWithURL(outputURL as CFURL, "public.jpeg" as CFString, 1, nil) else {
           throw self.structuredError(code: "preview_failed", nativeCode: 113, message: "iOS could not encode the preview frame.")
         }
@@ -100,6 +103,7 @@ public final class AVIRAMediaCoreModule: Module {
         guard CGImageDestinationFinalize(destination) else {
           throw self.structuredError(code: "preview_failed", nativeCode: 114, message: "iOS could not finalize the preview frame.")
         }
+        self.prunePreviewCache()
         completion(.success(["frameUri": outputURL.absoluteString, "timeUs": CMTimeGetSeconds(actualTime) * 1_000_000]))
       } catch {
         completion(.failure(self.structuredError(code: "preview_failed", nativeCode: 115, message: error.localizedDescription)))
@@ -121,7 +125,10 @@ public final class AVIRAMediaCoreModule: Module {
     }
 
     let inputURL = mediaURL(inputUri)
-    let outputURL = exportURL(outputUri)
+    let finalOutputURL = exportURL(outputUri)
+    // Photo proxies are written synchronously by ImageIO; AVAssetExportSession
+    // proxies render into a temp sibling and are renamed on completion below.
+    let outputURL = kind == "photo" ? finalOutputURL : temporarySibling(of: finalOutputURL)
     try? FileManager.default.removeItem(at: outputURL)
 
     if kind == "photo" {
@@ -151,10 +158,26 @@ public final class AVIRAMediaCoreModule: Module {
     }
 
     exporter.outputURL = outputURL
-    exporter.outputFileType = kind == "audio" ? .m4a : (outputURL.pathExtension.lowercased() == "mov" ? .mov : .mp4)
+    exporter.outputFileType = kind == "audio" ? .m4a : (finalOutputURL.pathExtension.lowercased() == "mov" ? .mov : .mp4)
     exporter.shouldOptimizeForNetworkUse = false
+    if kind == "video",
+       let maxWidth = request["maxWidth"] as? Double, maxWidth > 0,
+       let maxHeight = request["maxHeight"] as? Double, maxHeight > 0,
+       let videoTrack = asset.tracks(withMediaType: .video).first {
+      // Honour the requested proxy bounds as closely as AVAssetExportSession
+      // allows: fit-scale the source into the max box via a video composition.
+      let natural = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
+      let sourceWidth = max(1, abs(natural.width))
+      let sourceHeight = max(1, abs(natural.height))
+      let scale = min(1.0, min(maxWidth / sourceWidth, maxHeight / sourceHeight))
+      let targetWidth = max(2, Int((sourceWidth * scale) / 2) * 2)
+      let targetHeight = max(2, Int((sourceHeight * scale) / 2) * 2)
+      if let composition = try? makeExportVideoComposition(asset: asset, width: targetWidth, height: targetHeight, frameRate: 30) {
+        exporter.videoComposition = composition
+      }
+    }
     exporterLock.lock()
-    activeExporters[operationId] = exporter
+    activeProxyExporters[operationId] = exporter
     exporterLock.unlock()
 
     let progressTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
@@ -168,12 +191,26 @@ public final class AVIRAMediaCoreModule: Module {
     exporter.exportAsynchronously {
       progressTimer.cancel()
       self.exporterLock.lock()
-      self.activeExporters.removeValue(forKey: operationId)
+      self.activeProxyExporters.removeValue(forKey: operationId)
       self.exporterLock.unlock()
       switch exporter.status {
       case .completed:
+        let size = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0 else {
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "proxy_failed", nativeCode: 128, message: "iOS proxy export produced an empty output file.")))
+          return
+        }
+        do {
+          try? FileManager.default.removeItem(at: finalOutputURL)
+          try FileManager.default.moveItem(at: outputURL, to: finalOutputURL)
+        } catch {
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "storage", nativeCode: 129, message: "iOS could not publish the validated proxy output.")))
+          return
+        }
         self.sendEvent("onProxyProgress", ["operationId": operationId, "progress": 1.0])
-        completion(.success(["proxyUri": outputURL.absoluteString]))
+        completion(.success(["proxyUri": finalOutputURL.absoluteString]))
       case .cancelled:
         try? FileManager.default.removeItem(at: outputURL)
         completion(.failure(self.structuredError(code: "cancelled", nativeCode: 105, message: "Native proxy preparation was cancelled.")))
@@ -190,7 +227,7 @@ public final class AVIRAMediaCoreModule: Module {
 
   private func cancelProxy(_ operationId: String) {
     exporterLock.lock()
-    let exporter = activeExporters[operationId]
+    let exporter = activeProxyExporters[operationId]
     exporterLock.unlock()
     exporter?.cancelExport()
   }
@@ -212,7 +249,8 @@ public final class AVIRAMediaCoreModule: Module {
     }
 
     let inputURL = mediaURL(sourceUri)
-    let outputURL = exportURL(outputUri)
+    let finalOutputURL = exportURL(outputUri)
+    let outputURL = temporarySibling(of: finalOutputURL)
     guard inputURL.isFileURL, outputURL.isFileURL else {
       completion(.failure(structuredError(code: "export_failed", nativeCode: 118, message: "iOS export requires local file URLs.")))
       return
@@ -269,14 +307,14 @@ public final class AVIRAMediaCoreModule: Module {
     }
 
     exporterLock.lock()
-    activeExporters[operationId] = exporter
+    activeExportExporters[operationId] = exporter
     exporterLock.unlock()
 
     do {
       exporter.videoComposition = try makeExportVideoComposition(asset: asset, width: width, height: height, frameRate: frameRate)
     } catch {
       exporterLock.lock()
-      activeExporters.removeValue(forKey: operationId)
+      activeExportExporters.removeValue(forKey: operationId)
       exporterLock.unlock()
       try? FileManager.default.removeItem(at: outputURL)
       completion(.failure(error))
@@ -293,14 +331,34 @@ public final class AVIRAMediaCoreModule: Module {
     exporter.exportAsynchronously {
       timer.cancel()
       self.exporterLock.lock()
-      self.activeExporters.removeValue(forKey: operationId)
+      self.activeExportExporters.removeValue(forKey: operationId)
       self.exporterLock.unlock()
       switch exporter.status {
       case .completed:
+        // Validate before publishing: the temp output must exist, be
+        // non-empty, and carry a positive duration.
+        let size = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+        // timeRange is infinite when no explicit source range was requested;
+        // fall back to the asset duration in that case.
+        let rangedDuration = CMTimeGetSeconds(exporter.timeRange.duration)
+        let durationSeconds = rangedDuration.isFinite ? rangedDuration : CMTimeGetSeconds(asset.duration)
+        guard size > 0, durationSeconds.isFinite, durationSeconds > 0 else {
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "export_failed", nativeCode: 126, message: "iOS export produced an empty or invalid output file.")))
+          return
+        }
+        do {
+          try? FileManager.default.removeItem(at: finalOutputURL)
+          try FileManager.default.moveItem(at: outputURL, to: finalOutputURL)
+        } catch {
+          try? FileManager.default.removeItem(at: outputURL)
+          completion(.failure(self.structuredError(code: "storage", nativeCode: 127, message: "iOS could not publish the validated export output.")))
+          return
+        }
         self.sendEvent("onExportProgress", ["operationId": operationId, "progress": 1.0])
         completion(.success([
-          "outputUri": outputURL.absoluteString,
-          "durationUs": Int64(CMTimeGetSeconds(exporter.timeRange.duration) * 1_000_000),
+          "outputUri": finalOutputURL.absoluteString,
+          "durationUs": Int64(durationSeconds * 1_000_000),
           "width": width,
           "height": height,
           "frameRateCeiling": frameRate
@@ -363,7 +421,7 @@ public final class AVIRAMediaCoreModule: Module {
   }
 
   private func cancelExport(_ operationId: String) {
-    exporterLock.lock(); let exporter = activeExporters[operationId]; exporterLock.unlock(); exporter?.cancelExport()
+    exporterLock.lock(); let exporter = activeExportExporters[operationId]; exporterLock.unlock(); exporter?.cancelExport()
   }
 
   #if canImport(ImageIO) && canImport(CoreGraphics)
@@ -416,10 +474,45 @@ public final class AVIRAMediaCoreModule: Module {
   }
   #endif
 
+  /// Bounded preview-frame cache. Scrubbing previously wrote one JPEG per
+  /// frame into the shared temporary directory and never deleted any of
+  /// them. Preview frames now live in a dedicated subdirectory capped at
+  /// `previewCacheLimit` files; the oldest frames are deleted beyond the cap.
+  private static let previewCacheLimit = 24
+
+  private func previewCacheDirectory() -> URL {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("avira-previews", isDirectory: true)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return directory
+  }
+
+  private func prunePreviewCache() {
+    let directory = previewCacheDirectory()
+    guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+    let sorted = entries.sorted { lhs, rhs in
+      let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? nil ?? .distantPast
+      let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? nil ?? .distantPast
+      return lhsDate < rhsDate
+    }
+    for url in sorted.dropLast(Self.previewCacheLimit) {
+      try? FileManager.default.removeItem(at: url)
+    }
+  }
+
+  /// Render into a sibling temporary file, then rename into the final
+  /// destination only after the exporter reports completion. A failed or
+  /// cancelled export deletes the temp file and never leaves a partial file
+  /// at the validated destination.
+  private func temporarySibling(of url: URL) -> URL {
+    url.deletingLastPathComponent().appendingPathComponent(".avira-tmp-\(UUID().uuidString)-\(url.lastPathComponent)")
+  }
+
   private func mediaURL(_ value: String) -> URL {
     if let url = URL(string: value), url.isFileURL { return url }
     if let url = URL(string: value), url.scheme == "local" {
-      return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      // Phase 0: local:// media resolves to the durable documents directory,
+      // never the purgeable caches directory.
+      return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent(url.host ?? "avira", isDirectory: true)
         .appendingPathComponent(url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
     }

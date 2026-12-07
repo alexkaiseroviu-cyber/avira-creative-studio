@@ -10,8 +10,12 @@ import { AviraTimelinePlayhead } from "@/components/avira-icons";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { ScreenContainer } from "@/components/screen-container";
 import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
-import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
-import { createExportedVideoAsset, registerMediaAsset } from "@/features/media/assets";
+import { loadLocalProject, saveLocalProjectIfDurableChanged } from "@/features/projects/local-repository";
+import { registerMediaAsset } from "@/features/media/assets";
+import { registerCompletedExport } from "@/features/media/export-completion";
+import { appendImportedClip } from "@/features/media/import-routing";
+import { createBatchExportOutputUri, createExportOutputUri } from "@/features/media/paths";
+import { inspectDurableMediaFile, removeDurableMediaFile } from "@/features/media/storage";
 import { getMediaEngine } from "@/features/media/engine";
 import { buildExportRequest, createExportSettings, exportReducer, getExportLabel, type ExportPreset } from "@/features/media/export";
 import { batchExportReducer, createBatchExportId, getBatchSummary, type BatchExportItem, type BatchExportQueue } from "@/features/media/batch-export";
@@ -70,13 +74,14 @@ export default function VideoEditorScreen() {
     loadLocalProject(requestedProjectId ?? SAMPLE_VIDEO_PROJECT.id).then((document) => {
       if (!active) return;
       if (document) {
-        const routedAssetId = `asset-routed-${Date.now()}`;
-        const imported = importedUri && importedKind ? {
-          ...document,
-          assets: [...document.assets, { id: routedAssetId, kind: importedKind === "photo" ? "image" as const : importedKind as "video" | "audio", uri: importedUri, name: typeof assetName === "string" ? assetName : "Imported media" }],
-          selection: { clipIds: [importedKind === "audio" ? "clip-audio" : "clip-intro"], trackIds: [importedKind === "audio" ? "track-audio" : "track-video"] },
-          tracks: document.tracks.map((track) => track.id === (importedKind === "audio" ? "track-audio" : "track-video") ? { ...track, clips: track.clips.map((clip, index) => index === 0 ? { ...clip, name: typeof assetName === "string" ? assetName : "Imported media", sourceUri: importedUri, sourceKind: importedKind as "photo" | "video" | "audio", assetId: routedAssetId } : clip) } : track),
-        } : document;
+        // Phase 0: routed media APPENDS a new clip to the correct-kind track.
+        // It must never overwrite the existing first clip (the old behaviour).
+        const imported = importedUri && importedKind ? appendImportedClip(document, {
+          uri: importedUri,
+          kind: importedKind,
+          name: typeof assetName === "string" ? assetName : "Imported media",
+          assetId: `asset-routed-${Date.now()}`,
+        }) : document;
         dispatch({ type: "DOCUMENT_RESTORED", document: imported });
       }
       setRestored(true);
@@ -84,9 +89,14 @@ export default function VideoEditorScreen() {
     return () => { active = false; };
   }, [assetName, importedKind, importedUri, requestedProjectId]);
 
+  const lastSavedDocument = useRef<typeof state.document | null>(null);
   useEffect(() => {
     if (!restored) return;
-    saveLocalProject(state.document).catch(() => undefined);
+    const previous = lastSavedDocument.current;
+    lastSavedDocument.current = state.document;
+    // Playhead/selection-only updates (playback, scrubbing, selecting) are
+    // ephemeral: they perform no persistence or sync-outbox writes.
+    saveLocalProjectIfDurableChanged(previous, state.document).catch(() => undefined);
   }, [restored, state.document]);
 
   useEffect(() => mediaJobs.subscribe((snapshot) => {
@@ -142,7 +152,7 @@ export default function VideoEditorScreen() {
     feedback.trigger("commit");
     setExported(false);
     const job = mediaJobs.enqueue("export", async (signal, report) => {
-      const outputUri = `local://avira/export/${state.document.id}.${exportSettings.format}`;
+      const outputUri = createExportOutputUri(state.document.id, exportSettings.format);
       const exportRequest = buildExportRequest(state.document, exportSettings, outputUri);
       const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, exportRequest, Platform.OS as "ios" | "android" | "web");
       if (blockReason) throw new Error(blockReason);
@@ -151,8 +161,14 @@ export default function VideoEditorScreen() {
       report(1);
       return { ...result, settings: exportSettings };
     });
-    job.promise.then((result) => {
-      if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · Export`));
+    job.promise.then(async (result) => {
+      // Atomic-export contract: register only after the output is validated
+      // (durable URI, positive duration, file exists with non-zero size).
+      await registerCompletedExport(result, `${state.document.title} · Export`, {
+        inspectFile: inspectDurableMediaFile,
+        registerAsset: registerMediaAsset,
+        removeFile: removeDurableMediaFile,
+      });
       setExported(true);
       feedback.trigger("success");
     }).catch(() => feedback.trigger("error"));
@@ -166,7 +182,7 @@ export default function VideoEditorScreen() {
       const itemId = createBatchExportId(state.document.id, preset, batchId);
       const settings = createExportSettings(preset);
       const job = mediaJobs.enqueue("export", async (signal, report) => {
-        const outputUri = `local://avira/batch/${state.document.id}-${preset}.${settings.format}`;
+        const outputUri = createBatchExportOutputUri(state.document.id, preset, settings.format);
         const request = buildExportRequest(state.document, settings, outputUri);
         const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
         if (blockReason) throw new Error(blockReason);
@@ -174,9 +190,13 @@ export default function VideoEditorScreen() {
       });
       batchJobMap.current.set(itemId, job.id);
       dispatchBatch({ type: "JOB_LINKED", itemId, jobId: job.id });
-      job.promise.then((result) => {
+      job.promise.then(async (result) => {
+        await registerCompletedExport(result, `${state.document.title} · ${preset}`, {
+          inspectFile: inspectDurableMediaFile,
+          registerAsset: registerMediaAsset,
+          removeFile: removeDurableMediaFile,
+        });
         dispatchBatch({ type: "JOB_UPDATED", itemId, snapshot: { id: job.id, kind: "export", state: "completed", progress: 1 }, outputUri: result.outputUri });
-        if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · ${preset}`));
       }).catch(() => undefined);
     });
     setBatchOpen(true);
@@ -191,7 +211,7 @@ export default function VideoEditorScreen() {
     dispatchBatch({ type: "RETRY_ITEM", itemId: item.id });
     const settings = item.settings;
     const job = mediaJobs.enqueue("export", async (signal, report) => {
-      const outputUri = `local://avira/batch/${state.document.id}-${item.preset}-retry.${settings.format}`;
+      const outputUri = createBatchExportOutputUri(state.document.id, `${item.preset}-retry`, settings.format);
       const request = buildExportRequest(state.document, settings, outputUri);
       const blockReason = getNativeExportBlockReason(mediaEngine.capabilities, request, Platform.OS as "ios" | "android" | "web");
       if (blockReason) throw new Error(blockReason);
@@ -199,7 +219,7 @@ export default function VideoEditorScreen() {
     });
     batchJobMap.current.set(item.id, job.id);
     dispatchBatch({ type: "JOB_LINKED", itemId: item.id, jobId: job.id });
-    job.promise.then((result) => { dispatchBatch({ type: "JOB_UPDATED", itemId: item.id, snapshot: { id: job.id, kind: "export", state: "completed", progress: 1 }, outputUri: result.outputUri }); if (result.outputUri) void registerMediaAsset(createExportedVideoAsset(result.outputUri, result.durationUs, `${state.document.title} · ${item.preset}`)); }).catch(() => undefined);
+    job.promise.then(async (result) => { await registerCompletedExport(result, `${state.document.title} · ${item.preset}`, { inspectFile: inspectDurableMediaFile, registerAsset: registerMediaAsset, removeFile: removeDurableMediaFile }); dispatchBatch({ type: "JOB_UPDATED", itemId: item.id, snapshot: { id: job.id, kind: "export", state: "completed", progress: 1 }, outputUri: result.outputUri }); }).catch(() => undefined);
   };
 
   const addTextClip = () => {

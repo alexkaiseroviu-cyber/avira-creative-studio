@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AviraAccentGradient, BrandHeader, LaunchIntro, AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { listLocalProjects, type StoredProject } from "@/features/projects/local-repository";
@@ -28,27 +28,30 @@ export default function HomeScreen() {
     return () => { active = false; };
   }, []));
 
-  const visibleProjects = projects.slice(0, 3);
+  const visibleProjects = projects.slice(0, 1);
   return <ScreenContainer style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <View style={styles.content}>
       <BrandHeader dark onProfile={() => router.push("/(tabs)/profile")} onVectra={() => router.push("/vectra")} />
       <View style={styles.hero}>
         <Text style={styles.eyebrow}>A.V.I.R.A. / CREATIVE STUDIO</Text>
         <Text style={styles.title}>Make something unmistakable.</Text>
-        <Text style={styles.subtitle}>A focused studio for images, motion, and worlds you can carry with you.</Text>
+        <Text style={styles.subtitle}>Images, motion, and worlds. All in one studio.</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Create a new project" style={styles.createCard} onPress={() => router.push("/(tabs)/create")}>
         <AviraAccentGradient style={styles.createGradient} />
-        <View style={styles.createCopy}><Text style={styles.createEyebrow}>START FROM A BLANK FRAME</Text><Text style={styles.createTitle}>Create something new</Text><Text style={styles.createBody}>Photo, video, wallpaper, or canvas.</Text></View>
+        <View style={styles.createCopy}><Text style={styles.createEyebrow}>START CREATING</Text><Text style={styles.createTitle}>New project</Text><Text style={styles.createBody}>Photo · Video · Wallpaper</Text></View>
         <View style={styles.createArrow}><Text style={styles.createArrowText}>↗</Text></View>
       </Pressable>
-      <View style={styles.statusRow}><View style={styles.statusDot} /><Text style={styles.statusText}>LOCAL WORKSPACE READY</Text><View style={styles.statusRule} /><Text style={styles.statusDetail}>Works offline</Text></View>
-      <View style={styles.sectionHeader}><View><Text style={styles.sectionEyebrow}>YOUR STUDIO</Text><Text style={styles.sectionTitle}>Continue editing</Text></View><Pressable accessibilityRole="button" accessibilityLabel="See all projects" onPress={() => router.push("/(tabs)/projects")}><Text style={styles.link}>See all  →</Text></Pressable></View>
+      <View style={styles.statusRow}><View style={styles.statusDot} /><Text style={styles.statusText}>LOCAL WORKSPACE READY</Text><View style={styles.statusRule} /><Text style={styles.statusDetail}>Offline</Text></View>
+      <View style={styles.sectionHeader}><View><Text style={styles.sectionEyebrow}>RECENT WORK</Text><Text style={styles.sectionTitle}>Pick up where you left off</Text></View><Pressable accessibilityRole="button" accessibilityLabel="See all projects" onPress={() => router.push("/(tabs)/projects")}><Text style={styles.link}>All  →</Text></Pressable></View>
       {visibleProjects.length ? <View style={styles.projectList}>{visibleProjects.map((project, index) => <ProjectCard key={project.document.id} project={project} index={index} />)}</View> : <EmptyProjectCard onPress={() => router.push("/(tabs)/create")} />}
-      <View style={styles.sectionHeader}><View><Text style={styles.sectionEyebrow}>TOOLS</Text><Text style={styles.sectionTitle}>Choose your medium</Text></View></View>
-      <View style={styles.toolGrid}><ToolCard label="Photo" detail="Edit & grade" icon="✦" onPress={() => router.push("/editor/photo")} /><ToolCard label="Video" detail="Cut & compose" icon="▶" onPress={() => router.push("/(tabs)/create")} /><ToolCard label="Wallpaper" detail="Design a world" icon="◈" onPress={() => router.push("/editor/wallpaper")} /></View>
-      <View style={styles.footer}><Text style={styles.footerBrand}>VECTRA TECHNOLOGIES</Text><Text style={styles.footerText}>Private by design · Your work stays yours</Text></View>
-    </ScrollView>
+      <View style={styles.toolGrid}>
+        <ToolCard label="Photo" detail="Edit & grade" icon="✦" onPress={() => router.push("/editor/photo")} />
+        <ToolCard label="Video" detail="Cut & compose" icon="▶" onPress={() => router.push("/(tabs)/create")} />
+        <ToolCard label="Wallpaper" detail="Design" icon="◈" onPress={() => router.push("/editor/wallpaper")} />
+      </View>
+      <View style={styles.footer}><Text style={styles.footerBrand}>VECTRA TECHNOLOGIES</Text></View>
+    </View>
     {showLaunch ? <LaunchIntro onFinished={() => setShowLaunch(false)} /> : null}
   </ScreenContainer>;
 }
@@ -71,16 +74,16 @@ function ToolCard({ label, detail, icon, onPress }: { label: string; detail: str
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: AVIRA_COLORS.obsidian },
-  content: { padding: 22, paddingBottom: 122, gap: 24 },
-  hero: { paddingTop: 50 },
+  content: { flex: 1, justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10, gap: 10 },
+  hero: { paddingTop: 4 },
   eyebrow: { color: AVIRA_COLORS.platinum, fontSize: 10, fontWeight: "800", letterSpacing: 2.1 },
-  title: { color: AVIRA_COLORS.ivory, fontSize: 40, lineHeight: 42, fontWeight: "800", letterSpacing: -1.8, marginTop: 12, maxWidth: 330 },
-  subtitle: { color: AVIRA_COLORS.mutedOnDark, fontSize: 15, lineHeight: 22, marginTop: 15, maxWidth: 335 },
-  createCard: { minHeight: 142, borderRadius: 24, overflow: "hidden", padding: 20, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", backgroundColor: AVIRA_COLORS.carbonFiber },
+  title: { color: AVIRA_COLORS.ivory, fontSize: 34, lineHeight: 36, fontWeight: "800", letterSpacing: -1.8, marginTop: 12, maxWidth: 330 },
+  subtitle: { color: AVIRA_COLORS.mutedOnDark, fontSize: 13, lineHeight: 18, marginTop: 8, maxWidth: 335 },
+  createCard: { minHeight: 112, borderRadius: 21, overflow: "hidden", padding: 16, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", backgroundColor: AVIRA_COLORS.carbonFiber },
   createGradient: { opacity: 0.98 },
   createCopy: { zIndex: 1 },
   createEyebrow: { color: AVIRA_COLORS.obsidian, fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
-  createTitle: { color: AVIRA_COLORS.obsidian, fontSize: 22, fontWeight: "900", marginTop: 9 },
+  createTitle: { color: AVIRA_COLORS.obsidian, fontSize: 20, fontWeight: "900", marginTop: 6 },
   createBody: { color: "#17464A", fontSize: 12, fontWeight: "700", marginTop: 5 },
   createArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(13,49,57,0.94)", alignItems: "center", justifyContent: "center", zIndex: 1 },
   createArrowText: { color: AVIRA_COLORS.ivory, fontSize: 24, marginTop: -3 },
@@ -89,13 +92,13 @@ const styles = StyleSheet.create({
   statusText: { color: AVIRA_COLORS.ivory, fontSize: 9, fontWeight: "900", letterSpacing: 1.1 },
   statusRule: { flex: 1, height: 1, backgroundColor: AVIRA_COLORS.nightBorder, marginHorizontal: 3 },
   statusDetail: { color: AVIRA_COLORS.mutedOnDark, fontSize: 10 },
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 0 },
   sectionEyebrow: { color: AVIRA_COLORS.mutedOnDark, fontSize: 9, fontWeight: "800", letterSpacing: 1.7 },
   sectionTitle: { color: AVIRA_COLORS.ivory, fontSize: 21, fontWeight: "800", letterSpacing: -0.4, marginTop: 5 },
   link: { color: AVIRA_COLORS.platinum, fontSize: 11, fontWeight: "800", paddingVertical: 8 },
   projectList: { gap: 9 },
-  projectCard: { minHeight: 88, borderRadius: 18, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, flexDirection: "row", alignItems: "center", gap: 12, padding: 10 },
-  projectThumb: { width: 66, height: 66, borderRadius: 13, backgroundColor: "#24444B", alignItems: "center", justifyContent: "center", position: "relative" },
+  projectCard: { minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, flexDirection: "row", alignItems: "center", gap: 12, padding: 10 },
+  projectThumb: { width: 52, height: 52, borderRadius: 13, backgroundColor: "#24444B", alignItems: "center", justifyContent: "center", position: "relative" },
   projectThumbAlt: { backgroundColor: "#243D4A" },
   projectThumbThird: { backgroundColor: "#203540" },
   thumbIndex: { position: "absolute", right: 6, bottom: 5, color: AVIRA_COLORS.platinum, fontSize: 8, fontWeight: "800" },
@@ -103,17 +106,17 @@ const styles = StyleSheet.create({
   cardLabel: { color: AVIRA_COLORS.ivory, fontSize: 14, fontWeight: "800" },
   cardMeta: { color: AVIRA_COLORS.mutedOnDark, fontSize: 10, marginTop: 5 },
   cardArrow: { color: AVIRA_COLORS.platinum, fontSize: 20, paddingHorizontal: 5 },
-  emptyCard: { minHeight: 96, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: AVIRA_COLORS.nightBorder, flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  emptyCard: { minHeight: 72, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: AVIRA_COLORS.nightBorder, flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   emptyMark: { width: 66, height: 66, borderRadius: 13, backgroundColor: AVIRA_COLORS.carbonFiber, alignItems: "center", justifyContent: "center" },
   emptyPlus: { color: AVIRA_COLORS.platinum, fontSize: 28 },
   emptyTitle: { color: AVIRA_COLORS.ivory, fontSize: 14, fontWeight: "800" },
   emptyBody: { color: AVIRA_COLORS.mutedOnDark, fontSize: 11, lineHeight: 16, marginTop: 5 },
   toolGrid: { flexDirection: "row", gap: 9 },
-  toolCard: { flex: 1, minHeight: 108, borderRadius: 17, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, padding: 13 },
-  toolIcon: { color: AVIRA_COLORS.platinum, fontSize: 22, height: 29 },
-  toolLabel: { color: AVIRA_COLORS.ivory, fontSize: 13, fontWeight: "800", marginTop: 10 },
+  toolCard: { flex: 1, minHeight: 82, borderRadius: 16, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, padding: 10 },
+  toolIcon: { color: AVIRA_COLORS.platinum, fontSize: 22, height: 24 },
+  toolLabel: { color: AVIRA_COLORS.ivory, fontSize: 12, fontWeight: "800", marginTop: 5 },
   toolDetail: { color: AVIRA_COLORS.mutedOnDark, fontSize: 10, marginTop: 4 },
-  footer: { alignItems: "center", gap: 6, marginTop: 8 },
+  footer: { alignItems: "center", marginTop: 0 },
   footerBrand: { color: AVIRA_COLORS.platinum, fontSize: 9, fontWeight: "900", letterSpacing: 2.2 },
   footerText: { color: AVIRA_COLORS.mutedOnDark, fontSize: 10 },
 });

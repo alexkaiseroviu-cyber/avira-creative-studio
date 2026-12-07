@@ -38,7 +38,7 @@ export default function HomeScreen() {
         <Text style={styles.subtitle}>A focused studio for images, motion, and worlds you can carry with you.</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Create a new project" style={styles.createCard} onPress={() => router.push("/(tabs)/create")}>
-        <AviraChampagneGradient style={styles.createGradient} />
+        <AviraAccentGradient style={styles.createGradient} />
         <View style={styles.createCopy}><Text style={styles.createEyebrow}>START FROM A BLANK FRAME</Text><Text style={styles.createTitle}>Create something new</Text><Text style={styles.createBody}>Photo, video, wallpaper, or canvas.</Text></View>
         <View style={styles.createArrow}><Text style={styles.createArrowText}>↗</Text></View>
       </Pressable>

@@ -11,7 +11,7 @@ export type AviraSector = "studio" | "wallpaper" | "photo" | "video";
 
 /** Resolve the active editor sector from the current Expo Router pathname. */
 export function resolveAviraSector(pathname: string): AviraSector {
-  const route = pathname.split("?")[0]?.replace(/\\/+$/, "") ?? "";
+  const route = pathname.split("?")[0]?.replace(/\/+$/, "") ?? "";
   if (route.endsWith("/editor/wallpaper")) return "wallpaper";
   if (route.endsWith("/editor/photo")) return "photo";
   if (route.endsWith("/editor/video")) return "video";

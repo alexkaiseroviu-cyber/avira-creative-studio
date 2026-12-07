@@ -2,6 +2,8 @@ package com.avira.mediacore
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
@@ -70,6 +72,22 @@ class AVIRAMediaCoreModule : Module() {
       exportProject(request, promise)
     }
     AsyncFunction("cancelExport") { operationId: String -> cancelExport(operationId) }
+    AsyncFunction("probeMedia") { request: Map<String, Any?>, promise: Promise ->
+      probeMedia(request, promise)
+    }
+    AsyncFunction("extractWaveformPeaks") { request: Map<String, Any?>, promise: Promise ->
+      // Phase 1: Android peak extraction via MediaExtractor + MediaCodec
+      // cannot be done simply and honestly in this module yet, so it
+      // returns a typed unsupported result. No peaks are ever fabricated.
+      promise.resolve(mapOf("supported" to false, "reason" to "Waveform peak extraction is not implemented on Android in this build."))
+    }
+    AsyncFunction("buildComposition") { request: Map<String, Any?>, promise: Promise ->
+      // Phase 1: the Android composition is built for export via Media3
+      // Transformer, but no ExoPlayer composition player view is shipped in
+      // this build, so composition building for preview reports a typed
+      // unsupported result instead of pretending playback exists.
+      promise.resolve(mapOf("supported" to false, "durationUs" to 0L, "videoTrackCount" to 0, "audioTrackCount" to 0, "reason" to "Android composition preview building is not shipped in this build."))
+    }
   }
 
   class AVIRAMediaError(
@@ -432,6 +450,100 @@ class AVIRAMediaCoreModule : Module() {
       .toLong()
       .coerceIn(1_500_000L, 50_000_000L)
       .toInt()
+  }
+
+
+  /**
+   * Phase 1 media probe (Android). Reports only what MediaExtractor /
+   * MediaMetadataRetriever actually expose; undeterminable fields are
+   * omitted (the TS normaliser maps them to null). Colour values follow the
+   * MediaFormat KEY_COLOR_* constants.
+   */
+  private fun probeMedia(request: Map<String, Any?>, promise: Promise) {
+    val uri = request["uri"] as? String
+    if (uri.isNullOrBlank()) {
+      promise.reject("unavailable", "Probe request is missing uri.", null)
+      return
+    }
+    val context = appContext.reactContext
+    if (context == null) {
+      promise.reject("unavailable", "Android React context is unavailable.", null)
+      return
+    }
+    val result = mutableMapOf<String, Any?>()
+    val extractor = MediaExtractor()
+    try {
+      val parsed = Uri.parse(uri)
+      when (parsed.scheme) {
+        "content", "file", "android.resource" -> extractor.setDataSource(context, parsed, null)
+        "local" -> exportPath(context, uri)?.let { extractor.setDataSource(it) }
+        null -> extractor.setDataSource(uri)
+        else -> extractor.setDataSource(context, parsed, null)
+      }
+      var durationUs = 0L
+      for (index in 0 until extractor.trackCount) {
+        val format = extractor.getTrackFormat(index)
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+        if (format.containsKey(MediaFormat.KEY_DURATION)) {
+          durationUs = maxOf(durationUs, format.getLong(MediaFormat.KEY_DURATION))
+        }
+        when {
+          mime.startsWith("video/") -> {
+            if (format.containsKey(MediaFormat.KEY_WIDTH)) result["width"] = format.getInteger(MediaFormat.KEY_WIDTH)
+            if (format.containsKey(MediaFormat.KEY_HEIGHT)) result["height"] = format.getInteger(MediaFormat.KEY_HEIGHT)
+            if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+              val fps = try { format.getInteger(MediaFormat.KEY_FRAME_RATE) } catch (error: ClassCastException) { format.getFloat(MediaFormat.KEY_FRAME_RATE).toInt() }
+              if (fps > 0) result["frameRate"] = mapOf("num" to fps, "den" to 1)
+            }
+            if (result["codec"] == null) result["codec"] = mime
+            if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+              result["colorPrimaries"] = when (format.getInteger(MediaFormat.KEY_COLOR_STANDARD)) {
+                MediaFormat.COLOR_STANDARD_BT2020 -> "BT.2020"
+                MediaFormat.COLOR_STANDARD_BT709 -> "BT.709"
+                MediaFormat.COLOR_STANDARD_BT601_PAL -> "BT.601 PAL"
+                MediaFormat.COLOR_STANDARD_BT601_NTSC -> "BT.601 NTSC"
+                else -> null
+              }
+            }
+            if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+              when (format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)) {
+                MediaFormat.COLOR_TRANSFER_ST2084 -> { result["colorTransfer"] = "SMPTE ST 2084 (PQ)"; result["hdrFormat"] = "pq" }
+                MediaFormat.COLOR_TRANSFER_HLG -> { result["colorTransfer"] = "HLG"; result["hdrFormat"] = "hlg" }
+                MediaFormat.COLOR_TRANSFER_SDR_VIDEO -> result["colorTransfer"] = "SDR video"
+                MediaFormat.COLOR_TRANSFER_LINEAR -> result["colorTransfer"] = "Linear"
+              }
+            }
+            if (format.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+              result["colorMatrix"] = if (format.getInteger(MediaFormat.KEY_COLOR_RANGE) == MediaFormat.COLOR_RANGE_LIMITED) "limited" else "full"
+            }
+          }
+          mime.startsWith("audio/") -> {
+            if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) result["audioChannels"] = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) result["audioSampleRate"] = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+          }
+        }
+      }
+      if (durationUs > 0) result["durationUs"] = durationUs
+      val retriever = MediaMetadataRetriever()
+      try {
+        if (parsed.scheme.isNullOrBlank()) retriever.setDataSource(uri) else retriever.setDataSource(context, parsed)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()?.let { result["rotation"] = it }
+        if (result["durationUs"] == null) {
+          retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { if (it > 0) result["durationUs"] = it * 1000L }
+        }
+      } catch (error: Throwable) {
+        // Rotation/duration metadata is best-effort; extractor data stands.
+      } finally {
+        retriever.release()
+      }
+      result.values.removeAll { it == null }
+      promise.resolve(result)
+    } catch (error: Throwable) {
+      val aviraError = error as? AVIRAMediaError
+      promise.reject(aviraError?.aviraCode ?: "unavailable", error.message, error)
+    } finally {
+      extractor.release()
+    }
   }
 
   private fun cancelExport(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }

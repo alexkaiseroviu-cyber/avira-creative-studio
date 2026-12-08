@@ -1,6 +1,8 @@
 package com.avira.mediacore
 
 import android.content.ContentValues
+import android.content.Intent
+import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -22,6 +24,8 @@ import android.os.VibratorManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
@@ -45,6 +49,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
@@ -69,8 +74,100 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   // Keep interface feedback single-voice: rapid taps replace, rather than
   // stack, the previous short confirmation sound.
   private var feedbackTrack: AudioTrack? = null
+  private var pendingPickerPromise: Promise? = null
+  private val mediaPickerRequestCode = 7418
+
+  init {
+    reactContext.addActivityEventListener(object : BaseActivityEventListener() {
+      override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == mediaPickerRequestCode) handleMediaPickerResult(resultCode, data)
+      }
+    })
+  }
 
   override fun getName() = "AVIRAMediaCore"
+
+  @ReactMethod
+  fun pickMedia(kind: String, multiple: Boolean, promise: Promise) {
+    if (pendingPickerPromise != null) {
+      promise.reject("picker_busy", "Another media selection is already open.")
+      return
+    }
+    val activity = currentActivity
+    if (activity == null) {
+      promise.reject("picker_unavailable", "The media picker requires an active Android screen.")
+      return
+    }
+    val mimeTypes = when (kind) {
+      "photo" -> arrayOf("image/*")
+      "video" -> arrayOf("video/*")
+      "audio" -> arrayOf("audio/*")
+      else -> arrayOf("image/*", "video/*", "audio/*")
+    }
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = "*/*"
+      putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+    }
+    pendingPickerPromise = promise
+    try {
+      activity.startActivityForResult(intent, mediaPickerRequestCode)
+    } catch (error: Throwable) {
+      pendingPickerPromise = null
+      promise.reject("picker_unavailable", error.message ?: "Android could not open the media picker.", error)
+    }
+  }
+
+  private fun handleMediaPickerResult(resultCode: Int, data: Intent?) {
+    val promise = pendingPickerPromise ?: return
+    pendingPickerPromise = null
+    if (resultCode != Activity.RESULT_OK || data == null) {
+      promise.resolve(Arguments.createArray())
+      return
+    }
+    val selectedUris = mutableListOf<Uri>()
+    data.clipData?.let { clip ->
+      for (index in 0 until clip.itemCount) selectedUris.add(clip.getItemAt(index).uri)
+    }
+    if (selectedUris.isEmpty()) data.data?.let(selectedUris::add)
+    val results = Arguments.createArray()
+    try {
+      selectedUris.distinct().forEach { sourceUri ->
+        val resolver = reactContext.contentResolver
+        val mimeType = resolver.getType(sourceUri) ?: "application/octet-stream"
+        val mediaKind = when {
+          mimeType.startsWith("image/") -> "photo"
+          mimeType.startsWith("video/") -> "video"
+          mimeType.startsWith("audio/") -> "audio"
+          else -> return@forEach
+        }
+        val displayName = resolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "Imported media"
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+          ?: displayName.substringAfterLast('.', "").takeIf { it.length in 2..5 }
+          ?: when (mediaKind) { "photo" -> "jpg"; "video" -> "mp4"; else -> "m4a" }
+        val directory = File(reactContext.filesDir, "avira-media/imports")
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("AVIRA could not create its media import directory.")
+        val destination = File(directory, "${UUID.randomUUID()}.${extension.lowercase()}")
+        resolver.openInputStream(sourceUri)?.use { input ->
+          FileOutputStream(destination).use { output -> input.copyTo(output) }
+        } ?: throw IllegalStateException("Android could not read the selected media file.")
+        val item = Arguments.createMap().apply {
+          putString("uri", destination.toURI().toString())
+          putString("name", displayName)
+          putString("mimeType", mimeType)
+          putString("kind", mediaKind)
+          putDouble("sizeBytes", destination.length().toDouble())
+        }
+        results.pushMap(item)
+      }
+      promise.resolve(results)
+    } catch (error: Throwable) {
+      promise.reject("media_import_failed", error.message ?: "Android could not import the selected media.", error)
+    }
+  }
 
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun getCapabilities(): WritableMap = Arguments.createMap().apply {

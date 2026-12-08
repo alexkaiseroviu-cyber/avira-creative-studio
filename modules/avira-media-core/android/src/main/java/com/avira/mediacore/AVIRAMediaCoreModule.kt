@@ -37,16 +37,24 @@ import androidx.media3.transformer.Effects
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import expo.modules.kotlin.Promise
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.DeviceEventManagerModule
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.uimanager.ViewManager
+import com.facebook.react.ReactPackage
+import com.facebook.react.ReactMethod
+import com.facebook.react.bridge.ReactContextBaseJavaModule
 
 /**
  * Android native media adapter. Media3 Transformer is used for local proxy
  * preparation once the Android build includes the matching Media3 dependency.
  */
 @OptIn(UnstableApi::class)
-class AVIRAMediaCoreModule : Module() {
+class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   // Phase 0: proxy and export operations use separate registries and
   // cancellation sets, so cancelling an operation in one domain can never
   // cancel an operation that happens to share its identifier in the other.
@@ -55,58 +63,44 @@ class AVIRAMediaCoreModule : Module() {
   private val cancelledProxyOperations = ConcurrentHashMap.newKeySet<String>()
   private val cancelledExportOperations = ConcurrentHashMap.newKeySet<String>()
 
-  override fun definition() = ModuleDefinition {
-    Name("AVIRAMediaCore")
-    Events("onProxyProgress", "onExportProgress")
-    Function("getCapabilities") { getCapabilities() }
-    AsyncFunction("renderPreview") { request: Map<String, Any?>, promise: Promise ->
-      renderPreview(request, promise)
-    }
-    AsyncFunction("prepareProxy") { request: Map<String, Any?>, promise: Promise ->
-      prepareProxy(
-        request,
-        onProgress = { progress ->
-          val operationId = request["operationId"] as? String
-          if (operationId != null) sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
-        },
-        completion = { result ->
-          result.onSuccess { promise.resolve(it) }.onFailure { error ->
-            val aviraError = error as? AVIRAMediaError
-            promise.reject(aviraError?.aviraCode ?: "proxy_failed", error.message, error)
-          }
-        },
-      )
-    }
-    AsyncFunction("cancelProxy") { operationId: String -> cancelProxy(operationId) }
-    AsyncFunction("exportProject") { request: Map<String, Any?>, promise: Promise ->
-      exportProject(request, promise)
-    }
-    AsyncFunction("cancelExport") { operationId: String -> cancelExport(operationId) }
-    AsyncFunction("exportComposition") { request: Map<String, Any?>, promise: Promise ->
-      exportComposition(request, promise)
-    }
-    AsyncFunction("renderPhoto") { request: Map<String, Any?>, promise: Promise ->
-      renderPhoto(request, promise)
-    }
-    AsyncFunction("saveToPhotoLibrary") { request: Map<String, Any?>, promise: Promise ->
-      saveToPhotoLibrary(request, promise)
-    }
-    AsyncFunction("probeMedia") { request: Map<String, Any?>, promise: Promise ->
-      probeMedia(request, promise)
-    }
-    AsyncFunction("extractWaveformPeaks") { request: Map<String, Any?>, promise: Promise ->
-      // Phase 1: Android peak extraction via MediaExtractor + MediaCodec
-      // cannot be done simply and honestly in this module yet, so it
-      // returns a typed unsupported result. No peaks are ever fabricated.
-      promise.resolve(mapOf("supported" to false, "reason" to "Waveform peak extraction is not implemented on Android in this build."))
-    }
-    AsyncFunction("buildComposition") { request: Map<String, Any?>, promise: Promise ->
-      // Phase 1: the Android composition is built for export via Media3
-      // Transformer, but no ExoPlayer composition player view is shipped in
-      // this build, so composition building for preview reports a typed
-      // unsupported result instead of pretending playback exists.
-      promise.resolve(mapOf("supported" to false, "durationUs" to 0L, "videoTrackCount" to 0, "audioTrackCount" to 0, "reason" to "Android composition preview building is not shipped in this build."))
-    }
+  override fun getName() = "AVIRAMediaCore"
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun getCapabilities(): WritableMap = Arguments.createMap().apply {
+    getCapabilitiesInternal().forEach { (key, value) -> putBoolean(key, value) }
+  }
+
+  @ReactMethod fun renderPreview(request: ReadableMap, promise: Promise) = renderPreviewInternal(request.toHashMap(), promise)
+  @ReactMethod fun prepareProxy(request: ReadableMap, promise: Promise) {
+    val values = request.toHashMap()
+    prepareProxyInternal(values, onProgress = { progress ->
+      val operationId = values["operationId"] as? String
+      if (operationId != null) emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+    }, completion = { result ->
+      result.onSuccess { promise.resolve(it) }.onFailure { error ->
+        val aviraError = error as? AVIRAMediaError
+        promise.reject(aviraError?.aviraCode ?: "proxy_failed", error.message, error)
+      }
+    })
+  }
+  @ReactMethod fun cancelProxy(operationId: String) = cancelProxyInternal(operationId)
+  @ReactMethod fun exportProject(request: ReadableMap, promise: Promise) = exportProjectInternal(request.toHashMap(), promise)
+  @ReactMethod fun cancelExport(operationId: String) = cancelExportInternal(operationId)
+  @ReactMethod fun exportComposition(request: ReadableMap, promise: Promise) = exportCompositionInternal(request.toHashMap(), promise)
+  @ReactMethod fun renderPhoto(request: ReadableMap, promise: Promise) = renderPhotoInternal(request.toHashMap(), promise)
+  @ReactMethod fun saveToPhotoLibrary(request: ReadableMap, promise: Promise) = saveToPhotoLibraryInternal(request.toHashMap(), promise)
+  @ReactMethod fun probeMedia(request: ReadableMap, promise: Promise) = probeMediaInternal(request.toHashMap(), promise)
+  @ReactMethod fun extractWaveformPeaks(request: ReadableMap, promise: Promise) {
+    promise.resolve(mapOf("supported" to false, "reason" to "Waveform peak extraction is not implemented on Android in this build."))
+  }
+  @ReactMethod fun buildComposition(request: ReadableMap, promise: Promise) {
+    promise.resolve(mapOf("supported" to false, "durationUs" to 0L, "videoTrackCount" to 0, "audioTrackCount" to 0, "reason" to "Android composition preview building is not shipped in this build."))
+  }
+  @ReactMethod fun addListener(eventName: String) {}
+  @ReactMethod fun removeListeners(count: Int) {}
+  private fun emitEvent(eventName: String, payload: Map<String, Any?>) {
+    reactApplicationContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+      .emit(eventName, Arguments.makeNativeMap(payload))
   }
 
   class AVIRAMediaError(
@@ -115,7 +109,7 @@ class AVIRAMediaCoreModule : Module() {
     override val message: String,
   ) : IllegalStateException(message)
 
-  fun getCapabilities(): Map<String, Boolean> = mapOf(
+  private fun getCapabilitiesInternal(): Map<String, Boolean> = mapOf(
     "decoding" to true,
     "proxyGeneration" to true,
     // Compositing stays false: Android ships no composition player and
@@ -128,7 +122,7 @@ class AVIRAMediaCoreModule : Module() {
     "productionExport" to true,
   )
 
-  private fun renderPreview(request: Map<String, Any?>, promise: Promise) {
+  private fun renderPreviewInternal(request: Map<String, Any?>, promise: Promise) {
     val sourceUri = request["sourceUri"] as? String
     val timeUs = (request["timeUs"] as? Number)?.toLong()
     if (sourceUri.isNullOrBlank() || timeUs == null) {
@@ -139,7 +133,7 @@ class AVIRAMediaCoreModule : Module() {
     val height = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1280
     val retriever = MediaMetadataRetriever()
     try {
-      val context = appContext.reactContext
+      val context = reactApplicationContext
         ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
       val uri = Uri.parse(sourceUri)
       if (uri.scheme.isNullOrBlank()) retriever.setDataSource(sourceUri) else retriever.setDataSource(context, uri)
@@ -166,7 +160,7 @@ class AVIRAMediaCoreModule : Module() {
     }
   }
 
-  fun prepareProxy(
+  private fun prepareProxyInternal(
     request: Map<String, Any?>,
     onProgress: (Float) -> Unit,
     completion: (Result<Map<String, Any?>>) -> Unit,
@@ -186,7 +180,7 @@ class AVIRAMediaCoreModule : Module() {
 
     val maxWidth = (request["maxWidth"] as? Number)?.toInt()
     val maxHeight = (request["maxHeight"] as? Number)?.toInt()
-    val context = appContext.reactContext
+    val context = reactApplicationContext
       ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) {
@@ -257,7 +251,7 @@ class AVIRAMediaCoreModule : Module() {
               return
             }
             onProgress(1f)
-            sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+            emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
             completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
           }
         }
@@ -282,7 +276,7 @@ class AVIRAMediaCoreModule : Module() {
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
           val progress = progressHolder.progress / 100f
           onProgress(progress)
-          sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+          emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
         }
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
@@ -366,7 +360,7 @@ class AVIRAMediaCoreModule : Module() {
         }
         checkCancelled()
         onProgress(1f)
-        sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
         completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
       } catch (error: Throwable) {
         File(outputPath).delete()
@@ -379,12 +373,12 @@ class AVIRAMediaCoreModule : Module() {
     }.start()
   }
 
-  private fun cancelProxy(operationId: String) {
+  private fun cancelProxyInternal(operationId: String) {
     cancelledProxyOperations.add(operationId)
     activeProxyTransformers[operationId]?.cancel()
   }
 
-  private fun exportProject(request: Map<String, Any?>, promise: Promise) {
+  private fun exportProjectInternal(request: Map<String, Any?>, promise: Promise) {
     val sourceUri = request["sourceUri"] as? String
     val outputUri = request["outputUri"] as? String
     val operationId = request["operationId"] as? String
@@ -394,7 +388,7 @@ class AVIRAMediaCoreModule : Module() {
     if ((request["format"] as? String ?: "mp4") != "mp4") {
       promise.reject("export_failed", "Android production export currently supports MP4 output only.", null); return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) { promise.reject("export_failed", "Android production export requires a local file destination.", null); return }
@@ -439,7 +433,7 @@ class AVIRAMediaCoreModule : Module() {
         if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android production export produced an empty output file.", null); return }
         File(outputPath).delete()
         if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated export output.", null); return }
-        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
         }
@@ -454,7 +448,7 @@ class AVIRAMediaCoreModule : Module() {
     progressPoller = object : Runnable {
       override fun run() {
         val state = transformer.getProgress(progressHolder)
-        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
@@ -473,7 +467,7 @@ class AVIRAMediaCoreModule : Module() {
    * per-clip gain/transforms) before a request can reach here; the
    * gain check below is defence in depth, not a silent drop.
    */
-  private fun exportComposition(request: Map<String, Any?>, promise: Promise) {
+  private fun exportCompositionInternal(request: Map<String, Any?>, promise: Promise) {
     val operationId = request["operationId"] as? String
     val outputUri = request["outputUri"] as? String
     @Suppress("UNCHECKED_CAST")
@@ -484,7 +478,7 @@ class AVIRAMediaCoreModule : Module() {
     if ((request["format"] as? String ?: "mp4") != "mp4") {
       promise.reject("export_failed", "Android composition export supports MP4 output only.", null); return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) { promise.reject("export_failed", "Android composition export requires a local file destination.", null); return }
@@ -567,7 +561,7 @@ class AVIRAMediaCoreModule : Module() {
         if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android composition export produced an empty output file.", null); return }
         File(outputPath).delete()
         if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated composition export output.", null); return }
-        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs, "width" to width, "height" to height, "frameRateCeiling" to frameRate))
       }
       override fun onError(errorComposition: Composition, result: ExportResult, exception: ExportException) {
@@ -579,7 +573,7 @@ class AVIRAMediaCoreModule : Module() {
     progressPoller = object : Runnable {
       override fun run() {
         val state = transformer.getProgress(progressHolder)
-        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
@@ -608,13 +602,13 @@ class AVIRAMediaCoreModule : Module() {
    * omitted (the TS normaliser maps them to null). Colour values follow the
    * MediaFormat KEY_COLOR_* constants.
    */
-  private fun probeMedia(request: Map<String, Any?>, promise: Promise) {
+  private fun probeMediaInternal(request: Map<String, Any?>, promise: Promise) {
     val uri = request["uri"] as? String
     if (uri.isNullOrBlank()) {
       promise.reject("unavailable", "Probe request is missing uri.", null)
       return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) {
       promise.reject("unavailable", "Android React context is unavailable.", null)
       return
@@ -695,7 +689,7 @@ class AVIRAMediaCoreModule : Module() {
     }
   }
 
-  private fun cancelExport(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
+  private fun cancelExportInternal(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
 
   /**
    * Photo-editor render: bake rotation, center crop, and colour
@@ -707,8 +701,8 @@ class AVIRAMediaCoreModule : Module() {
    * Output is written to a temp sibling and renamed after validation,
    * matching the export pipeline's atomicity rule.
    */
-  private fun renderPhoto(request: Map<String, Any?>, promise: Promise) {
-    val context = appContext.reactContext
+  private fun renderPhotoInternal(request: Map<String, Any?>, promise: Promise) {
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val sourceUri = request["sourceUri"] as? String
     val outputUri = request["outputUri"] as? String
@@ -854,8 +848,8 @@ class AVIRAMediaCoreModule : Module() {
    * There is no Android API for a regular app to set the system wallpaper
    * directly either — the gallery copy is what the user picks from.
    */
-  private fun saveToPhotoLibrary(request: Map<String, Any?>, promise: Promise) {
-    val context = appContext.reactContext
+  private fun saveToPhotoLibraryInternal(request: Map<String, Any?>, promise: Promise) {
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val uri = request["uri"] as? String
     if (uri.isNullOrBlank()) { promise.reject("storage", "Photo library save request is missing uri.", null); return }

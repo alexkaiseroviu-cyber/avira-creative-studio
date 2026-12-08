@@ -38,6 +38,11 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   private var feedbackAudioEngine: AVAudioEngine?
   #endif
 
+  @objc(pickMedia:multiple:resolver:rejecter:)
+  public func rnPickMedia(_ kind: String, multiple: Bool, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    AVIRAMediaPicker.present(kind: kind, multiple: multiple, resolver: resolve, rejecter: reject)
+  }
+
   @objc(playFeedbackSound:volume:)
   public func rnPlayFeedbackSound(_ kind: String, volume: NSNumber) {
     #if canImport(AVFoundation)

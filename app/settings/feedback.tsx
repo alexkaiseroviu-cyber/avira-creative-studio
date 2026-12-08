@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "@/lib/navigation/router";
-import { Switch, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Switch, Pressable, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS } from "@/components/avira-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAviraFeedback } from "@/components/avira-feedback";
@@ -13,7 +13,7 @@ export default function FeedbackSettingsScreen() {
 
   return (
     <ScreenContainer style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <View style={styles.content}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="chevron-back" size={22} color={AVIRA_COLORS.obsidian} />
@@ -38,7 +38,7 @@ export default function FeedbackSettingsScreen() {
               accessibilityLabel="Haptic feedback"
             />
           </View>
-          <Text style={styles.explainer}>Light taps for selection, a firmer response for committed actions, and distinct notification patterns for success, warnings, and errors. Continuous gestures stay quiet.</Text>
+          <Text style={styles.explainer}>Selection, commit, success, warning, and error actions use platform-specific tactile feedback. Continuous gestures stay quiet.</Text>
           <Pressable accessibilityRole="button" onPress={feedback.previewHaptic} style={styles.testButton}>
             <Ionicons name="pulse-outline" size={17} color={AVIRA_COLORS.obsidian} />
             <Text style={styles.testButtonText}>Test haptic feedback</Text>
@@ -60,7 +60,7 @@ export default function FeedbackSettingsScreen() {
               accessibilityLabel="Interface sound effects"
             />
           </View>
-          <Text style={styles.explainer}>A restrained click accompanies taps, selections, and committed actions. Sound is never used continuously while scrubbing or adjusting controls.</Text>
+          <Text style={styles.explainer}>One short click is used for taps, selections, and commits. AVIRA does not play continuous sounds or separate notification tones.</Text>
           <View style={styles.volumeRow}>
             <Text style={styles.volumeLabel}>SOUND LEVEL</Text>
             <Text style={styles.volumeValue}>{volumePercent}%</Text>
@@ -84,27 +84,27 @@ export default function FeedbackSettingsScreen() {
           <Ionicons name="information-circle-outline" size={18} color={AVIRA_COLORS.muted} />
           <Text style={styles.noteText}>Haptics are available on supported iOS and Android devices. Web previews remain silent. Device-level mute and accessibility settings may also affect feedback.</Text>
         </View>
-      </ScrollView>
+      </View>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: AVIRA_COLORS.paper },
-  content: { padding: 22, paddingBottom: 48 },
-  header: { paddingTop: 18, marginBottom: 24 },
+  content: { flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, justifyContent: "center" },
+  header: { paddingTop: 2, marginBottom: 12 },
   backButton: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.surface, borderWidth: 1, borderColor: AVIRA_COLORS.border, marginBottom: 22 },
   eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, letterSpacing: 1.5 },
   title: { ...AVIRA_TYPE.displayLG, color: AVIRA_COLORS.obsidian, marginTop: 8 },
   subtitle: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, marginTop: 9, lineHeight: 21 },
-  section: { backgroundColor: AVIRA_COLORS.surface, borderColor: AVIRA_COLORS.border, borderWidth: 1, borderRadius: 20, padding: 17, marginBottom: 14 },
+  section: { backgroundColor: AVIRA_COLORS.surface, borderColor: AVIRA_COLORS.border, borderWidth: 1, borderRadius: 18, padding: 13, marginBottom: 9 },
   sectionHeading: { flexDirection: "row", alignItems: "center", gap: 11 },
-  iconBox: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.arctic },
+  iconBox: { width: 38, height: 38, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: AVIRA_COLORS.arctic },
   headingCopy: { flex: 1 },
   sectionTitle: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.obsidian, fontSize: 16 },
   sectionDetail: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, marginTop: 3 },
-  explainer: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, lineHeight: 19, marginTop: 14 },
-  testButton: { minHeight: 44, borderRadius: 13, borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.paper, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 15 },
+  explainer: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.muted, lineHeight: 17, marginTop: 8 },
+  testButton: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: AVIRA_COLORS.border, backgroundColor: AVIRA_COLORS.paper, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 9 },
   testButtonText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.obsidian },
   volumeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 18 },
   volumeLabel: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.muted, letterSpacing: 1.2 },

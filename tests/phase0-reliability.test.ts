@@ -26,7 +26,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
-vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: nativeModules }));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: nativeModules, NativeEventEmitter: class { addListener() { return { remove: vi.fn() }; } } }));
 vi.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true, accessPrivileges: "all" })),
   launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
@@ -154,7 +154,7 @@ describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
       cancelProxy: vi.fn().mockResolvedValue(undefined),
       exportProject: vi.fn().mockResolvedValue({ outputUri: "file://export.mp4", durationUs: 1_000_000 }),
       cancelExport: vi.fn().mockResolvedValue(undefined),
-    });
+    };
   });
 
   it("generates a proxy through the native engine and the job queue", async () => {
@@ -174,7 +174,7 @@ describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
       cancelProxy: vi.fn().mockResolvedValue(undefined),
       exportProject: vi.fn(),
       cancelExport: vi.fn().mockResolvedValue(undefined),
-    });
+    };
     const asset = { ...createPendingAsset({ kind: "video", name: "Source" }), id: "asset-2", uri: "file:///media/source.mp4", status: "ready" as const };
     await expect(expoNativeMediaImportAdapter.createProxy(asset)).rejects.toThrow("encoder unavailable");
   });

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const nativeState = vi.hoisted(() => ({
   module: {
     pickMedia: vi.fn(),
+    captureMedia: vi.fn(),
     ensureMediaDirectories: vi.fn(),
     inspectMediaFile: vi.fn(),
     deleteMediaFile: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("@/modules/avira-media-core/native-bridge", () => ({
   getAviraMediaCore: () => nativeState.module,
 }));
 
-import { pickNativeMedia } from "@/features/media/native-picker";
+import { captureNativeMedia, pickNativeMedia } from "@/features/media/native-picker";
 import {
   copyPickedMediaIntoDurableStorage,
   ensureDurableMediaDirectories,
@@ -31,6 +32,7 @@ describe("native media picker", () => {
     nativeState.platform = "ios";
     nativeState.module = {
       pickMedia: vi.fn(),
+      captureMedia: vi.fn(),
       ensureMediaDirectories: vi.fn(),
       inspectMediaFile: vi.fn(),
       deleteMediaFile: vi.fn(),
@@ -49,6 +51,13 @@ describe("native media picker", () => {
   it("rejects native picker use on web instead of returning a fake selection", async () => {
     nativeState.platform = "web";
     await expect(pickNativeMedia("video", true)).rejects.toThrow(/native iOS and Android/);
+  });
+
+  it("uses native camera capture for photos and video", async () => {
+    const captured = [{ kind: "photo", name: "Camera photo.jpg", uri: "file:///avira/camera.jpg" }];
+    nativeState.module!.captureMedia.mockResolvedValue(captured);
+    await expect(captureNativeMedia()).resolves.toEqual(captured);
+    expect(nativeState.module!.captureMedia).toHaveBeenCalledOnce();
   });
 
   it("reports an unavailable picker when the native module is missing", async () => {

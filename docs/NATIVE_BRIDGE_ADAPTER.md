@@ -35,6 +35,10 @@ The adapter does not rename or reshape the existing media API:
 - Add bare `ios/` and `android/` projects and compile both platforms in CI.
 - Remove Expo Modules Core only after the bare modules are registered and parity tests pass.
 
+## Follow-up TypeScript corrections
+
+The first CI run identified a missing React Native `Platform` import in the photo renderer and React Native event-emitter typing mismatches in the shared adapter. Both were corrected in follow-up commits. A fresh quality run is required to verify the corrections.
+
 ## Verification boundary
 
 The adapter and its unit tests are committed for review. No native module has yet been registered in a bare project, and no iOS/Android compile or device test is claimed by this phase.

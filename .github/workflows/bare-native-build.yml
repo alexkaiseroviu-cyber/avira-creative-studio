@@ -20,6 +20,7 @@ on:
       - "babel.config.js"
       - "metro.config.js"
       - "react-native.config.js"
+      - ".github/workflows/**"
   push:
     branches: [main]
   workflow_dispatch:

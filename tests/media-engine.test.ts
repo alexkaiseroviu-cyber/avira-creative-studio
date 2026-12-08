@@ -5,7 +5,11 @@ const { requireNativeModule } = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  NativeModules: {},
+  NativeEventEmitter: class { addListener() { return { remove: vi.fn() }; } },
+}));
 
 import { getMediaEngine } from "../features/media/engine";
 

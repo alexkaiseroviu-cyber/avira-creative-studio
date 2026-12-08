@@ -22,7 +22,7 @@ let nextKey = 1;
 function resolveTarget(target: RouteTarget): Omit<NavigationEntry, "key"> {
   const rawPath = typeof target === "string" ? target : target.pathname;
   const params = typeof target === "string" ? {} : target.params ?? {};
-  const pathname = rawPath.replace(/\\/+$/, "") || "/";
+  const pathname = rawPath.replace(/\/+$/, "") || "/";
   return { pathname, params };
 }
 

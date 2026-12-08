@@ -71,7 +71,7 @@ describe("photo render pipeline", () => {
   it("returns the native render result when the module is present", async () => {
     nativeModules.AVIRAMediaCore = {
       renderPhoto: vi.fn().mockResolvedValue({ outputUri: "file://out.jpg", width: 3000, height: 3000 }),
-    });
+    };
     const document = photoReducer(createPhotoDocument(), { type: "SOURCE_SELECTED", uri: "file://in.jpg" });
     const request = buildPhotoRenderRequest(document, { width: 3000, height: 3000 }, "local://avira/photos/x.jpg");
     await expect(renderPhotoToFile(request)).resolves.toEqual({ outputUri: "file://out.jpg", width: 3000, height: 3000 });
@@ -85,12 +85,12 @@ describe("photo library saving", () => {
   });
 
   it("reports saved only when the native module confirms it", async () => {
-    nativeModules.AVIRAMediaCore = { saveToPhotoLibrary: vi.fn().mockResolvedValue({ saved: true }) });
+    nativeModules.AVIRAMediaCore = { saveToPhotoLibrary: vi.fn().mockResolvedValue({ saved: true }) };
     await expect(saveImageToPhotoLibrary("file://out.jpg")).resolves.toEqual({ status: "saved" });
   });
 
   it("reports unavailable when the module is missing instead of pretending", async () => {
-    nativeModules.AVIRAMediaCore = {});
+    nativeModules.AVIRAMediaCore = {};
     const result = await saveImageToPhotoLibrary("file://out.jpg");
     expect(result.status).toBe("unavailable");
   });
@@ -98,7 +98,7 @@ describe("photo library saving", () => {
   it("classifies permission failures as denied", async () => {
     nativeModules.AVIRAMediaCore = {
       saveToPhotoLibrary: vi.fn().mockRejectedValue(new Error("Photo library permission denied by user")),
-    });
+    };
     const result = await saveImageToPhotoLibrary("file://out.jpg");
     expect(result.status).toBe("denied");
   });

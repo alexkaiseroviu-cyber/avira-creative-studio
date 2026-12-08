@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { validateProbeResult } from "@/features/media/probe";
 import { addAviraMediaCoreListener, getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
 import type { CompositionSpec } from "@/features/timeline/compiler";
@@ -68,7 +69,7 @@ function nativeOperation<T extends ProxyRequest | ExportRequest | CompositionExp
     subscription?.remove();
     if (abortHandler && options?.signal) options.signal.removeEventListener("abort", abortHandler);
   };
-  if (options?.onProgress && eventName && module.addListener) {
+  if (options?.onProgress && eventName) {
     subscription = addAviraMediaCoreListener<NativeMediaProgressEvent>(eventName, (event) => {
       if (event.operationId === operationId) options.onProgress?.(Math.max(0, Math.min(1, event.progress)));
     });

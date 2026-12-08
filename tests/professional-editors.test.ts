@@ -12,10 +12,10 @@ import { saveImageToPhotoLibrary } from "../features/media/photo-library";
 import { createWallpaperDocument, getWallpaperExportSize, wallpaperReducer } from "../features/wallpaper/model";
 import { buildWallpaperRenderRequest } from "../features/wallpaper/render";
 
-const { requireNativeModule } = vi.hoisted(() => ({ requireNativeModule: vi.fn() }));
+const { nativeModules } = vi.hoisted(() => ({ nativeModules: {} as Record<string, unknown> }));
 
-vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: {} }));
+
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: nativeModules }));
 
 describe("photo render pipeline", () => {
   it("maps document adjustments into native filter units", () => {
@@ -62,16 +62,14 @@ describe("photo render pipeline", () => {
   });
 
   it("rejects honestly when the native renderer is unavailable", async () => {
-    requireNativeModule.mockImplementation(() => {
-      throw new Error("module not found");
-    });
+    delete nativeModules.AVIRAMediaCore;
     const document = photoReducer(createPhotoDocument(), { type: "SOURCE_SELECTED", uri: "file://in.jpg" });
     const request = buildPhotoRenderRequest(document, { width: 100, height: 100 }, "local://avira/photos/x.jpg");
     await expect(renderPhotoToFile(request)).rejects.toThrow(/unavailable in this build/);
   });
 
   it("returns the native render result when the module is present", async () => {
-    requireNativeModule.mockReturnValue({
+    nativeModules.AVIRAMediaCore = {
       renderPhoto: vi.fn().mockResolvedValue({ outputUri: "file://out.jpg", width: 3000, height: 3000 }),
     });
     const document = photoReducer(createPhotoDocument(), { type: "SOURCE_SELECTED", uri: "file://in.jpg" });
@@ -83,21 +81,22 @@ describe("photo render pipeline", () => {
 describe("photo library saving", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete nativeModules.AVIRAMediaCore;
   });
 
   it("reports saved only when the native module confirms it", async () => {
-    requireNativeModule.mockReturnValue({ saveToPhotoLibrary: vi.fn().mockResolvedValue({ saved: true }) });
+    nativeModules.AVIRAMediaCore = { saveToPhotoLibrary: vi.fn().mockResolvedValue({ saved: true }) });
     await expect(saveImageToPhotoLibrary("file://out.jpg")).resolves.toEqual({ status: "saved" });
   });
 
   it("reports unavailable when the module is missing instead of pretending", async () => {
-    requireNativeModule.mockReturnValue({});
+    nativeModules.AVIRAMediaCore = {});
     const result = await saveImageToPhotoLibrary("file://out.jpg");
     expect(result.status).toBe("unavailable");
   });
 
   it("classifies permission failures as denied", async () => {
-    requireNativeModule.mockReturnValue({
+    nativeModules.AVIRAMediaCore = {
       saveToPhotoLibrary: vi.fn().mockRejectedValue(new Error("Photo library permission denied by user")),
     });
     const result = await saveImageToPhotoLibrary("file://out.jpg");

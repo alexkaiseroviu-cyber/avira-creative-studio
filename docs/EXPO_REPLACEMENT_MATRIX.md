@@ -28,7 +28,7 @@ This document is the implementation checklist for issue #64. It is intentionally
 | `expo-font` | AVIRA custom typefaces | Bundle/link fonts in native projects; remove runtime font-loading dependency after both platforms are configured | Not started |
 | `expo-haptics` | Tactile feedback on tabs and controls | Native haptics API or RN haptics package; preserve platform-specific feedback semantics | Not started |
 | `expo-image` | Image rendering and caching | React Native Image in photo, video and wallpaper editor previews | Migrated in those editors; full source audit pending |
-| `expo-image-picker` | Photo/video library selection and camera access | AVIRAMediaCore native PHPicker / Android document picker for library selection; native camera capture still outstanding | Partially migrated; camera capture remains Expo |
+| `expo-image-picker` | Photo/video library selection and camera access | AVIRAMediaCore native PHPicker / Android document picker plus native iOS camera and Android camera intents using scoped FileProvider output | Implemented in source; native builds and device verification pending |
 | `expo-keep-awake` | Prevent display sleep during long editing/export tasks | Native keep-awake module/package | Not started |
 | `expo-linking` | Deep links and OAuth callback parsing | React Native `Linking` plus explicit URL parsing and route integration | Not started |
 | `expo-notifications` | Notification permissions and delivery | Native notification integration; decide local/remote behavior and APNs/FCM requirements before implementation | Not started |
@@ -104,12 +104,13 @@ The current route code uses router push/replace/back operations and local search
 
 - Removed the EAS Build, EAS Update, and Expo-prebuild native-build workflows.
 - Replaced Expo Image in the photo, video, and wallpaper editor preview components with React Native Image.
-- Added AVIRAMediaCore native media selection for iOS and Android and connected it to photo/wallpaper imports, video relinking, asset imports, and audio document selection.
+- Added AVIRAMediaCore native media selection and camera capture for iOS and Android and connected it to photo/wallpaper imports, video relinking, asset imports, audio document selection, and capture workflows.
 - Added AVIRAMediaCore native durable file operations and replaced Expo FileSystem usage in the storage adapter.
+- Registered AndroidX FileProvider with app-scoped camera output paths; existing iOS camera/microphone usage descriptions and Android camera permission are retained.
 - Added unit tests for native picker and durable-storage adapter contracts.
 - Replaced the root layout's `expo-status-bar` component with React Native's built-in `StatusBar` (`barStyle="light-content"`).
 - Kept the package dependency temporarily; it must not be removed until lockfile regeneration is available and the migration is validated.
 
 ## Validation status
 
-The native picker and storage implementations are committed in source but have not been verified by a fresh iOS/Android CI build or physical-device run. Camera capture still uses expo-image-picker. Other Expo imports, Expo configuration, scripts, dependencies, and Expo autolinking remnants remain. This matrix is a migration contract, not a claim that Expo has already been fully removed.
+The native picker and storage implementations are committed in source but have not been verified by a fresh iOS/Android CI build or physical-device run. The native picker/camera and storage changes still require fresh iOS/Android builds and device tests. Other Expo imports, Expo configuration, scripts, dependencies, and Expo autolinking remnants remain. This matrix is a migration contract, not a claim that Expo has already been fully removed.

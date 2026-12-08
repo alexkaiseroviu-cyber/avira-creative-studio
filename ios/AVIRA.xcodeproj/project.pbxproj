@@ -17,8 +17,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A1B2C3D40000000000000004 /* avira-tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "avira-tap.wav"; sourceTree = "<group>"; };
-		A1B2C3D40000000000000002 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
+		A1B2C3D40000000000000004 /* avira-tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = AVIRA/avira-tap.wav; sourceTree = "<group>"; };
+		A1B2C3D40000000000000002 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AVIRA/Fonts; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* AVIRA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AVIRA.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = AVIRA/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = AVIRA/Info.plist; sourceTree = "<group>"; };

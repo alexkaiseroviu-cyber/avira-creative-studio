@@ -67,7 +67,7 @@ export function AviraFeedbackProvider({ children }: { children: React.ReactNode 
     if (preferences.hapticsEnabled) emitHaptic(kind);
     if (kind === "tap" || kind === "select" || kind === "commit") play();
   }, [emitHaptic, play, preferences.hapticsEnabled]);
-  const previewHaptic = useCallback(() => emitHaptic("commit"), [emitHaptic]);
+  const previewHaptic = useCallback(() => { if (preferences.hapticsEnabled) emitHaptic("commit"); }, [emitHaptic, preferences.hapticsEnabled]);
   const previewSound = useCallback(() => play(true), [play]);
 
   const value = useMemo(() => ({ preferences, setHapticsEnabled, setSoundsEnabled, setSoundVolume, trigger, previewHaptic, previewSound }), [preferences, setHapticsEnabled, setSoundsEnabled, setSoundVolume, trigger, previewHaptic, previewSound]);

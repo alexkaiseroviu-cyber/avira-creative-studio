@@ -80,7 +80,11 @@ jobs:
           cache: pnpm
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install React Native Community CLI for CocoaPods autolinking
+        run: npm install --prefix "$RUNNER_TEMP/avira-rn-cli" --no-save @react-native-community/cli@20.2.0
       - name: Install CocoaPods
+        env:
+          NODE_PATH: ${{ runner.temp }}/avira-rn-cli/node_modules
         run: cd ios && pod install --repo-update
       - name: Build iOS simulator app
         run: >-

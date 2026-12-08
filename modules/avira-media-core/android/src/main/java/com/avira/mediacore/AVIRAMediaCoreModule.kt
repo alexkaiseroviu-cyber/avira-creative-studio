@@ -93,6 +93,10 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
         }
         player.start()
       } catch (_: Throwable) {
+        feedbackPlayer?.let { failed ->
+          try { failed.release() } catch (_: Throwable) { }
+        }
+        feedbackPlayer = null
         // Interface feedback is best-effort and must not interrupt editing.
       }
     }

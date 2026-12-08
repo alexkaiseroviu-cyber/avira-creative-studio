@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
-import { AviraTimelinePlayhead } from "@/components/avira-icons";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { ScreenContainer } from "@/components/screen-container";
 import { SAMPLE_VIDEO_PROJECT } from "@/features/timeline/sample";
@@ -28,7 +27,7 @@ import { getMissingMediaExportBlockReason, getNativeExportBlockReason } from "@/
 import { loadCompositionPlayer, seekCompositionPlayer, type CompositionPlaybackStatus } from "@/features/media/composition-player";
 import { CompositionPlayerView, compositionPlayerViewAvailable } from "@/components/composition-player-view";
 import { buildCompositionSpec, compileTimeline, resolveGraphAt } from "@/features/timeline/compiler";
-import { DEFAULT_PX_PER_SECOND, dragDeltaToTimeUs, isTapDrag, rulerMarks, timelineWidthForDuration, zoomTimeline } from "@/features/timeline/drag";
+import { DEFAULT_PX_PER_SECOND, dragDeltaToTimeUs, isTapDrag, rulerMarks, zoomTimeline } from "@/features/timeline/drag";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
 
 const COMPOSITION_PLAYER_ID = "editor-main";
@@ -71,7 +70,6 @@ export default function VideoEditorScreen() {
   const [exportSettings, dispatchExport] = useReducer(exportReducer, undefined, () => createExportSettings("social1080"));
   const [batchQueue, dispatchBatch] = useReducer(batchExportReducer, undefined, () => ({ items: [], revision: 0 } satisfies BatchExportQueue));
   const batchJobMap = useRef(new Map<string, string>());
-  const [batchOpen, setBatchOpen] = useState(false);
   const exporting = exportSnapshot?.state === "queued" || exportSnapshot?.state === "running";
   const [text, setText] = useState("CREATE BEYOND THE FRAME");
   const selectedClipId = state.document.selection.clipIds[0];
@@ -452,7 +450,6 @@ export default function VideoEditorScreen() {
       <Text style={styles.footerNote}>Export {getExportLabel(exportSettings)} · {state.document.title}</Text>
     </View>:null}
   </ScreenContainer>;
-}
 }
 /**
  * Timeline clip with gesture-commit drag interactions: drag the body

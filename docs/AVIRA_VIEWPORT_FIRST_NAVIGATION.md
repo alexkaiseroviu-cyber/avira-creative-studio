@@ -1,48 +1,42 @@
-# AVIRA Viewport-First Navigation Standard
+# AVIRA Zero-Scroll Interface Standard
 
-## Product principle
+## Non-negotiable product rule
 
-AVIRA should minimize navigation friction and unnecessary scrolling. Primary destinations and frequently used actions belong in persistent navigation or contextual toolbars. Scrolling remains appropriate for genuinely unbounded content such as project archives, asset libraries, and editing timelines.
+AVIRA is a fixed-viewport application. **There is no page scrolling—vertical or horizontal—anywhere in the product UI.** Navigation bars, contextual toolbars, segmented controls, tabs, pagination, inspectors, and focused panels provide access to functionality. Users must never need to scroll a screen to discover or reach a primary action.
 
-## Application shell
+This rule applies to Home, Projects, Create, Assets, Profile, Settings, photo editing, video editing, wallpaper editing, dialogs, and all future screens.
 
-- Keep the five primary destinations visible in the persistent tab bar: Home, Projects, Create, Assets, and Profile.
-- Preserve safe-area insets and reachable touch targets.
-- Keep the active destination visually distinct and use consistent iconography and labels.
-- Use contextual top bars inside editors for back/navigation, document identity, undo/redo where supported, and export/save actions.
-- Use a fixed bottom tool dock or compact contextual tool strip for high-frequency editing actions when screen dimensions permit.
-- Do not hide essential navigation behind swipe gestures alone.
+## Layout contract
 
-## Viewport-first screen rules
-
-- Home: fit the brand header, concise studio statement, primary create action, recent-work preview, and compact medium shortcuts in the available viewport. No vertical ScrollView.
-- Create: present creation modes as a compact grid or segmented choice; avoid a long vertically stacked launcher.
-- Photo and wallpaper editors: keep the canvas dominant; expose primary tools in a fixed contextual toolbar. Move secondary/advanced controls into focused sheets or panels rather than extending the whole page.
-- Video editor: reserve a stable preview area, transport controls, and a timeline workspace. Timeline may scroll horizontally; avoid making the entire editor page vertically scroll.
-- Projects and Assets: retain persistent app navigation and use efficient lists/grids. Scrolling is permitted for collections that exceed the viewport; keep filters, search, and sort controls anchored.
-- Profile and Settings: group common actions into concise sections. Long preference catalogs may scroll, but global navigation must remain fixed.
+- Every screen occupies the available safe-area viewport and uses a bounded layout.
+- Persistent app navigation remains visible: bottom tab bar on compact iPhone layouts; side rail on wide/tablet layouts.
+- Editors use fixed top command bars, contextual toolbars, a bounded canvas/preview, and a fixed inspector or tool dock.
+- Do not use vertical or horizontal ScrollView, FlatList, SectionList, or other user-scrollable page containers.
+- Do not solve overflow by clipping controls, shrinking touch targets, hiding actions, or placing essential controls off-screen.
+- Use pagination, category tabs, segmented controls, searchable/filterable lists, compact grids, and dedicated detail screens for collections.
+- Use focused sheets or panels for secondary/advanced controls; each panel itself must fit the viewport.
+- Video timelines must fit the editor workspace. Provide zoom, track selection, and focused clip/track panels; do not require horizontal scrolling to reach timeline content.
+- Long project and asset collections use page-based navigation with explicit previous/next controls and visible result counts.
+- Any content that cannot fit at the current size must be reorganized into another navigable view, not made scrollable.
 
 ## Adaptive behavior
 
-- iPhone: prioritize one-hand reach, compact top bars, a persistent bottom tab bar, and contextual bottom toolbars.
-- iPad: use a persistent side rail or split navigation with a larger canvas and inspector panel where space allows.
-- Desktop: use persistent left navigation, a top command bar, central work surface, and optional inspector/tool panels. Support keyboard shortcuts without making them the only way to reach commands.
-
-## Scroll policy
-
-Avoid scroll containers nested inside other vertical scroll containers. Prefer fixed viewport composition for bounded dashboards and editors. Allow intentional horizontal scrolling for timelines and overflow tool strips, and vertical scrolling for genuinely long collections or documents. Never shrink controls below accessible touch-target sizes merely to force a no-scroll layout.
+- iPhone: bottom navigation, compact top command bar, and a fixed bottom contextual tool dock. Keep all controls reachable without scrolling.
+- iPad: persistent side rail, central work surface, and fixed inspector/tool panels.
+- Desktop: persistent left navigation, top command bar, central work surface, and fixed inspector/tool panels.
+- Respect safe areas, dynamic type, keyboard visibility, and accessible touch targets. If a layout cannot fit, switch to a more compact navigation/panel arrangement rather than introducing scroll.
 
 ## Acceptance criteria
 
-1. Home renders without a vertical ScrollView on supported phone sizes.
-2. Primary destinations remain visible while navigating between top-level sections.
-3. Editor navigation and primary actions remain reachable without scrolling the entire editor page.
-4. Long project/asset collections remain usable and searchable; they are not artificially truncated to satisfy a zero-scroll slogan.
-5. Layouts respect safe areas, text scaling, and compact device widths.
-6. Automated lint, type-check, and native build checks pass before merge.
-7. Verify on a physical iPhone and tablet-sized layout before claiming device-level validation.
+1. No user-scrollable containers remain in production UI.
+2. Every screen fits within its available viewport at supported phone, tablet, and desktop sizes.
+3. All primary and secondary actions are reachable through visible navigation or toolbars.
+4. Collections use search/filter/page navigation instead of scrolling.
+5. Editors use fixed tool docks and inspectors; no editor page scrolling or timeline overflow scrolling.
+6. No controls are clipped, hidden, or reduced below accessible target sizes to force a fit.
+7. Automated lint, type-check, native builds, and viewport layout checks pass.
+8. Physical-device verification is required before claiming device-level validation.
 
 ## Implementation status
 
-- Initial viewport-first Home dashboard implemented on branch `design/avira-viewport-first-navigation`.
-- Remaining screens require a staged adaptation against this standard. This document does not claim those screens have already been converted.
+The Home dashboard and primary navigation shell use a bounded viewport layout. Other screens still contain scroll containers and must be refactored to this standard. This document defines the required end state; it does not claim the entire app is already zero-scroll.

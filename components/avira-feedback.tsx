@@ -26,7 +26,7 @@ const FeedbackContext = createContext<FeedbackContextValue>({
   previewSound: () => undefined,
 });
 
-type FeedbackAudioModule = { playFeedbackSound?: (volume: number) => void; playFeedbackHaptic?: (kind: FeedbackKind) => void; };
+type FeedbackAudioModule = { playFeedbackSound?: (kind: FeedbackKind, volume: number) => void; playFeedbackHaptic?: (kind: FeedbackKind) => void; };
 
 export function AviraFeedbackProvider({ children }: { children: React.ReactNode }) {
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
@@ -57,18 +57,18 @@ export function AviraFeedbackProvider({ children }: { children: React.ReactNode 
     getAviraMediaCore<FeedbackAudioModule>()?.playFeedbackHaptic?.(kind);
   }, []);
 
-  const play = useCallback((force = false) => {
+  const play = useCallback((kind: FeedbackKind = "tap", force = false) => {
     if (Platform.OS === "web" || (!force && !preferences.soundsEnabled)) return;
     const module = getAviraMediaCore<FeedbackAudioModule>();
-    module?.playFeedbackSound?.(preferences.soundVolume);
+    module?.playFeedbackSound?.(kind, preferences.soundVolume);
   }, [preferences.soundVolume, preferences.soundsEnabled]);
 
   const trigger = useCallback((kind: FeedbackKind = "tap") => {
     if (preferences.hapticsEnabled) emitHaptic(kind);
-    if (kind === "tap" || kind === "select" || kind === "commit") play();
+    play(kind);
   }, [emitHaptic, play, preferences.hapticsEnabled]);
   const previewHaptic = useCallback(() => { if (preferences.hapticsEnabled) emitHaptic("commit"); }, [emitHaptic, preferences.hapticsEnabled]);
-  const previewSound = useCallback(() => play(true), [play]);
+  const previewSound = useCallback(() => play("tap", true), [play]);
 
   const value = useMemo(() => ({ preferences, setHapticsEnabled, setSoundsEnabled, setSoundVolume, trigger, previewHaptic, previewSound }), [preferences, setHapticsEnabled, setSoundsEnabled, setSoundVolume, trigger, previewHaptic, previewSound]);
   return <FeedbackContext.Provider value={value}>{children}</FeedbackContext.Provider>;

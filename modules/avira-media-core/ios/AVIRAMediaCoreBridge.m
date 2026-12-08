@@ -4,6 +4,7 @@
 
 @interface RCT_EXTERN_MODULE(AVIRAMediaCore, RCTEventEmitter)
 RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(getCapabilities)
+RCT_EXTERN_METHOD(pickMedia:(NSString *)kind multiple:(BOOL)multiple resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(playFeedbackSound:(NSString *)kind volume:(nonnull NSNumber *)volume)
 RCT_EXTERN_METHOD(playFeedbackHaptic:(NSString *)kind)
 RCT_EXTERN_METHOD(renderPreview:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

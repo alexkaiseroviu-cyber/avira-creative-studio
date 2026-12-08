@@ -1,7 +1,31 @@
-export const PRODUCT_NAME = "A.V.I.R.A.";
-export const PRODUCT_DESCRIPTOR = "Creative Studio";
-export const PRODUCT_EXPANSION = "Adaptive Visual Intelligence for Refined Artistry";
-export const PRODUCT_FULL_NAME = `${PRODUCT_NAME} — ${PRODUCT_EXPANSION}`;
-export const PARENT_COMPANY_NAME = "VECTRA TECHNOLOGIES";
-export const PARENT_COMPANY_LOCKUP = `A ${PARENT_COMPANY_NAME} COMPANY`;
-export const PARENT_COMPANY_ROLE = "The home and launcher for the VECTRA application ecosystem";
+/**
+ * AVIRA brand constants — kinetic prism identity + sector marks.
+ * Kept in sync with components/avira-brand and assets/branding.
+ */
+
+export const AVIRA_BRAND = {
+  name: "A.V.I.R.A.",
+  product: "Creative Studio",
+  wordmark: "AVIRA",
+} as const;
+
+export type AviraSector =
+  | "photo"
+  | "video"
+  | "wallpaper"
+  | "create"
+  | "home"
+  | "projects"
+  | "assets"
+  | "profile";
+
+export const AVIRA_SECTOR_LABEL: Record<AviraSector, string> = {
+  photo: "PHOTO",
+  video: "VIDEO",
+  wallpaper: "WALLPAPER",
+  create: "CREATE",
+  home: "HOME",
+  projects: "PROJECTS",
+  assets: "ASSETS",
+  profile: "PROFILE",
+};

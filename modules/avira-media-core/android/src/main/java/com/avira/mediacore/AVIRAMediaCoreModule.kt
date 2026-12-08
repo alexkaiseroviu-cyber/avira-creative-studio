@@ -169,6 +169,83 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     }
   }
 
+  @ReactMethod
+  fun ensureMediaDirectories(promise: Promise) {
+    try {
+      val root = File(reactContext.filesDir, "avira-media")
+      listOf("imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers").forEach { name ->
+        val directory = File(root, name)
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA media directory: $name")
+      }
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not prepare AVIRA media storage.", error)
+    }
+  }
+
+  @ReactMethod
+  fun inspectMediaFile(request: ReadableMap, promise: Promise) {
+    val uri = request.getString("uri")
+    val path = uri?.let { exportPath(reactContext, it) }
+    val file = path?.let(::File)
+    promise.resolve(Arguments.createMap().apply {
+      putBoolean("exists", file?.isFile == true && (file?.length() ?: 0L) > 0L)
+      putDouble("sizeBytes", if (file?.isFile == true) file.length().toDouble() else 0.0)
+    })
+  }
+
+  @ReactMethod
+  fun deleteMediaFile(request: ReadableMap, promise: Promise) {
+    val uri = request.getString("uri")
+    val path = uri?.let { exportPath(reactContext, it) }
+    val file = path?.let(::File)
+    promise.resolve(Arguments.createMap().apply { putBoolean("deleted", file?.let { !it.exists() || it.delete() } ?: false) })
+  }
+
+  @ReactMethod
+  fun copyMediaFile(request: ReadableMap, promise: Promise) {
+    try {
+      val sourceUri = request.getString("sourceUri") ?: throw IllegalArgumentException("Missing sourceUri.")
+      val assetId = request.getString("assetId") ?: UUID.randomUUID().toString()
+      val kind = request.getString("kind") ?: "video"
+      val sourcePath = exportPath(reactContext, sourceUri) ?: throw IllegalArgumentException("Unsupported media source URI.")
+      val source = File(sourcePath)
+      if (!source.isFile) throw IllegalStateException("The selected source media file does not exist.")
+      val directory = File(reactContext.filesDir, "avira-media/imports")
+      if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA imports directory.")
+      val extension = source.extension.ifBlank { when (kind) { "photo" -> "jpg"; "audio" -> "m4a"; else -> "mp4" } }
+      val destination = File(directory, "$assetId.$extension")
+      if (destination.exists() && !destination.delete()) throw IllegalStateException("Could not replace the existing AVIRA media copy.")
+      source.inputStream().use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+      if (!destination.isFile || destination.length() <= 0L) throw IllegalStateException("The copied media file is empty.")
+      promise.resolve(Arguments.createMap().apply {
+        putString("uri", destination.toURI().toString())
+        putDouble("sizeBytes", destination.length().toDouble())
+        putBoolean("durable", true)
+      })
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not copy the selected media.", error)
+    }
+  }
+
+  @ReactMethod
+  fun writeTextFile(request: ReadableMap, promise: Promise) {
+    try {
+      val uri = request.getString("uri") ?: throw IllegalArgumentException("Missing destination URI.")
+      val contents = request.getString("contents") ?: ""
+      val path = exportPath(reactContext, uri) ?: throw IllegalArgumentException("Unsupported destination URI.")
+      val file = File(path)
+      file.parentFile?.mkdirs()
+      file.writeText(contents, Charsets.UTF_8)
+      promise.resolve(Arguments.createMap().apply {
+        putString("uri", file.toURI().toString())
+        putDouble("sizeBytes", file.length().toDouble())
+      })
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not write the AVIRA file.", error)
+    }
+  }
+
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun getCapabilities(): WritableMap = Arguments.createMap().apply {
     getCapabilitiesInternal().forEach { (key, value) -> putBoolean(key, value) }

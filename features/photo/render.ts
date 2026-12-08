@@ -1,6 +1,5 @@
-import { requireNativeModule } from "expo-modules-core";
-import { Platform } from "react-native";
 import type { PhotoAdjustments, PhotoCrop, PhotoDocument } from "./model";
+import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
 
 /**
  * Photo render pipeline.
@@ -163,7 +162,7 @@ type NativePhotoModule = {
 function nativePhotoModule(): NativePhotoModule | null {
   if (Platform.OS === "web") return null;
   try {
-    return requireNativeModule<NativePhotoModule>("AVIRAMediaCore");
+    return getAviraMediaCore<NativePhotoModule>();
   } catch {
     return null;
   }

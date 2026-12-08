@@ -1,4 +1,7 @@
 
+import { Platform } from "react-native";
+import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
+
 /**
  * Save a rendered image file into the system photo library, via the
  * AVIRAMediaCore native module (PHPhotoLibrary on iOS, MediaStore on

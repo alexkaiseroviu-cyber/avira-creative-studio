@@ -1,66 +1,60 @@
-import { Directory, File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
+import { getAviraMediaCore } from "@/modules/avira-media-core/native-bridge";
 import type { ExportFileInspection } from "./export-completion";
 
-/**
- * Durable app-owned media storage, backed by expo-file-system (first-party
- * Expo, SDK 58). Generated media lives under the documents directory, which
- * the OS does not purge, instead of the cache directory used before Phase 0.
- */
-export function durableMediaDirectory(): Directory {
-  return new Directory(Paths.document, "avira-media");
+type NativeStorageModule = {
+  ensureMediaDirectories?: () => Promise<boolean>;
+  inspectMediaFile?: (request: { uri: string }) => Promise<{ exists: boolean; sizeBytes: number }>;
+  deleteMediaFile?: (request: { uri: string }) => Promise<{ deleted: boolean }>;
+  copyMediaFile?: (request: { sourceUri: string; assetId: string; kind: "photo" | "video" | "audio" }) => Promise<{ uri: string; sizeBytes: number; durable: boolean }>;
+  writeTextFile?: (request: { uri: string; contents: string }) => Promise<{ uri: string; sizeBytes: number }>;
+};
+
+function storageModule(): NativeStorageModule | null {
+  if (Platform.OS === "web") return null;
+  return getAviraMediaCore<NativeStorageModule>();
 }
 
-export function ensureDurableMediaDirectories(): void {
-  for (const name of ["export", "batch", "proxies"]) {
-    const directory = new Directory(durableMediaDirectory(), name);
-    if (!directory.exists) directory.create({ intermediates: true, idempotent: true });
-  }
+/** Virtual root resolved to the app's durable documents/files directory by AVIRAMediaCore. */
+export function durableMediaDirectory(): string {
+  return "local://avira-media/";
 }
 
-/**
- * Inspect a finished export on disk. Virtual `local://avira/...` URIs are
- * resolved by the native adapters before a result reaches TypeScript, so the
- * URI inspected here is the actual file URI returned by the native module.
- * Missing media is reported, never thrown, so callers can surface a
- * meaningful relink/storage error.
- */
+export async function ensureDurableMediaDirectories(): Promise<void> {
+  const module = storageModule();
+  if (!module?.ensureMediaDirectories) throw new Error("Native durable media storage is unavailable in this build.");
+  await module.ensureMediaDirectories();
+}
+
+/** Missing files are reported as data, not thrown, so callers can offer relinking. */
 export async function inspectDurableMediaFile(uri: string): Promise<ExportFileInspection> {
   try {
-    const file = new File(uri);
-    if (!file.exists) return { exists: false, sizeBytes: 0 };
-    return { exists: true, sizeBytes: typeof file.size === "number" ? file.size : 0 };
+    const module = storageModule();
+    if (!module?.inspectMediaFile) return { exists: false, sizeBytes: 0 };
+    return await module.inspectMediaFile({ uri });
   } catch {
     return { exists: false, sizeBytes: 0 };
   }
 }
 
 export async function removeDurableMediaFile(uri: string): Promise<void> {
-  const file = new File(uri);
-  if (file.exists) file.delete();
+  const module = storageModule();
+  if (!module?.deleteMediaFile) throw new Error("Native durable media deletion is unavailable in this build.");
+  await module.deleteMediaFile({ uri });
 }
 
 export type CopyInResult = {
-  /** URI the asset should reference after the copy attempt. */
   uri: string;
-  /** True when `uri` is an app-owned durable copy. */
   durable: boolean;
-  /** Meaningful warning when the source could not be made durable. */
   warning?: string;
 };
 
-function extensionForUri(uri: string, fallback: string): string {
-  const match = /\.([a-zA-Z0-9]{2,5})(?:\?.*)?$/.exec(uri);
-  return match ? match[1].toLowerCase() : fallback;
-}
-
-/**
- * Phase 1 copy-in (closes the Phase 0 partial): copy a picked file into
- * durable app-owned storage and reference the copy. Sources that
- * expo-file-system cannot read — notably `ph://` photo-library and some
- * `content://` provider URIs — keep their original reference and return a
- * warning; the caller must surface it, never pretend the asset is durable.
- */
-export async function copyPickedMediaIntoDurableStorage(sourceUri: string, assetId: string, kind: "photo" | "video" | "audio"): Promise<CopyInResult> {
+/** Copy picked media into the durable app-owned imports directory. */
+export async function copyPickedMediaIntoDurableStorage(
+  sourceUri: string,
+  assetId: string,
+  kind: "photo" | "video" | "audio",
+): Promise<CopyInResult> {
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(sourceUri)?.[1]?.toLowerCase();
   if (scheme === "ph" || scheme === "content") {
     return {
@@ -70,15 +64,11 @@ export async function copyPickedMediaIntoDurableStorage(sourceUri: string, asset
     };
   }
   try {
-    ensureDurableMediaDirectories();
-    const directory = new Directory(durableMediaDirectory(), "imports");
-    if (!directory.exists) directory.create({ intermediates: true, idempotent: true });
-    const fallbackExt = kind === "photo" ? "jpg" : kind === "audio" ? "m4a" : "mp4";
-    const destination = new File(directory, `${assetId}.${extensionForUri(sourceUri, fallbackExt)}`);
-    if (destination.exists) destination.delete();
-    new File(sourceUri).copy(destination);
-    if (!destination.exists) throw new Error("copy produced no file");
-    return { uri: destination.uri, durable: true };
+    await ensureDurableMediaDirectories();
+    const module = storageModule();
+    if (!module?.copyMediaFile) throw new Error("Native media copy is unavailable.");
+    const result = await module.copyMediaFile({ sourceUri, assetId, kind });
+    return { uri: result.uri, durable: result.durable };
   } catch {
     return {
       uri: sourceUri,
@@ -88,17 +78,12 @@ export async function copyPickedMediaIntoDurableStorage(sourceUri: string, asset
   }
 }
 
-/**
- * Waveform peaks sidecar: compact JSON ({min,max} bucket pairs) stored next
- * to the durable media and referenced from the asset record as waveformUri.
- */
+/** Store compact waveform peak pairs as a durable JSON sidecar. */
 export async function saveWaveformPeaksSidecar(assetId: string, peaks: { min: number; max: number }[]): Promise<string> {
-  ensureDurableMediaDirectories();
-  const directory = new Directory(durableMediaDirectory(), "waveforms");
-  if (!directory.exists) directory.create({ intermediates: true, idempotent: true });
-  const file = new File(directory, `${assetId}.peaks.json`);
-  if (file.exists) file.delete();
-  file.create();
-  file.write(JSON.stringify({ version: 1, buckets: peaks }));
-  return file.uri;
+  const module = storageModule();
+  if (!module?.writeTextFile) throw new Error("Native durable file writing is unavailable in this build.");
+  await ensureDurableMediaDirectories();
+  const uri = `local://avira-media/waveforms/${assetId}.peaks.json`;
+  const result = await module.writeTextFile({ uri, contents: JSON.stringify({ version: 1, buckets: peaks }) });
+  return result.uri;
 }

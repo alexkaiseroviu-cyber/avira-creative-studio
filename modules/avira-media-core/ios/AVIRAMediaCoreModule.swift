@@ -43,6 +43,11 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
     AVIRAMediaPicker.present(kind: kind, multiple: multiple, resolver: resolve, rejecter: reject)
   }
 
+  @objc(captureMedia:rejecter:)
+  public func rnCaptureMedia(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    AVIRAMediaPicker.capture(resolver: resolve, rejecter: reject)
+  }
+
   @objc(ensureMediaDirectories:rejecter:)
   public func rnEnsureMediaDirectories(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     do {

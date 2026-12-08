@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.app.Activity
 import android.app.AlertDialog
+import android.os.Environment
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -35,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import androidx.annotation.OptIn
+import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -81,6 +83,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   private var pendingCapturePromise: Promise? = null
   private var pendingCaptureKind: String? = null
   private var pendingCaptureOutputUri: Uri? = null
+  private var pendingCapturePhotoFile: File? = null
 
   init {
     reactContext.addActivityEventListener(object : BaseActivityEventListener() {
@@ -120,15 +123,12 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     try {
       val intent: Intent
       if (kind == "photo") {
-        val values = ContentValues().apply {
-          put(MediaStore.Images.Media.DISPLAY_NAME, "AVIRA-camera-${System.currentTimeMillis()}.jpg")
-          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-          put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AVIRA")
-          put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val outputUri = reactContext.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-          ?: throw IllegalStateException("Android could not prepare a camera output file.")
+        val cameraDirectory = File(activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "AVIRA")
+        if (!cameraDirectory.exists() && !cameraDirectory.mkdirs()) throw IllegalStateException("Android could not prepare the camera output directory.")
+        val outputFile = File(cameraDirectory, "AVIRA-camera-${System.currentTimeMillis()}.jpg")
+        val outputUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outputFile)
         pendingCaptureOutputUri = outputUri
+        pendingCapturePhotoFile = outputFile
         intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
           putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -139,8 +139,10 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
         }
       }
       if (intent.resolveActivity(activity.packageManager) == null) {
-        pendingCaptureOutputUri?.let { reactContext.contentResolver.delete(it, null, null) }
+        pendingCapturePhotoFile?.delete()
+        pendingCaptureOutputUri?.let { if (it.scheme == "content") reactContext.contentResolver.delete(it, null, null) }
         pendingCaptureOutputUri = null
+        pendingCapturePhotoFile = null
         throw IllegalStateException("No compatible camera application is available.")
       }
       pendingCaptureKind = kind
@@ -149,8 +151,10 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     } catch (error: Throwable) {
       pendingCapturePromise = null
       pendingCaptureKind = null
-      pendingCaptureOutputUri?.let { reactContext.contentResolver.delete(it, null, null) }
+      pendingCapturePhotoFile?.delete()
+      pendingCaptureOutputUri?.let { if (it.scheme == "content") reactContext.contentResolver.delete(it, null, null) }
       pendingCaptureOutputUri = null
+      pendingCapturePhotoFile = null
       promise.reject("camera_unavailable", error.message ?: "Android could not start camera capture.", error)
     }
   }
@@ -162,8 +166,11 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     pendingCapturePromise = null
     pendingCaptureKind = null
     pendingCaptureOutputUri = null
+    val photoFile = pendingCapturePhotoFile
+    pendingCapturePhotoFile = null
     if (resultCode != Activity.RESULT_OK || sourceUri == null) {
-      sourceUri?.let { reactContext.contentResolver.delete(it, null, null) }
+      photoFile?.delete()
+      sourceUri?.let { if (it.scheme == "content" && photoFile == null) reactContext.contentResolver.delete(it, null, null) }
       promise.resolve(Arguments.createArray())
       return
     }
@@ -173,10 +180,11 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       val directory = File(reactContext.filesDir, "avira-media/imports")
       if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA camera import directory.")
       val destination = File(directory, "${UUID.randomUUID()}.${extension}")
-      reactContext.contentResolver.openInputStream(sourceUri)?.use { input ->
-        FileOutputStream(destination).use { output -> input.copyTo(output) }
-      } ?: throw IllegalStateException("Android could not read the captured media.")
-      reactContext.contentResolver.delete(sourceUri, null, null)
+      val sourceStream = if (photoFile != null) photoFile.inputStream() else reactContext.contentResolver.openInputStream(sourceUri)
+      sourceStream?.use { input -> FileOutputStream(destination).use { output -> input.copyTo(output) } }
+        ?: throw IllegalStateException("Android could not read the captured media.")
+      photoFile?.delete()
+      if (photoFile == null && sourceUri.scheme == "content") reactContext.contentResolver.delete(sourceUri, null, null)
       val item = Arguments.createMap().apply {
         putString("uri", destination.toURI().toString())
         putString("name", if (kind == "photo") "Camera photo.$extension" else "Camera video.$extension")
@@ -186,7 +194,8 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       }
       promise.resolve(Arguments.createArray().apply { pushMap(item) })
     } catch (error: Throwable) {
-      reactContext.contentResolver.delete(sourceUri, null, null)
+      photoFile?.delete()
+      if (photoFile == null && sourceUri.scheme == "content") reactContext.contentResolver.delete(sourceUri, null, null)
       promise.reject("camera_import_failed", error.message ?: "Android could not import the captured media.", error)
     }
   }

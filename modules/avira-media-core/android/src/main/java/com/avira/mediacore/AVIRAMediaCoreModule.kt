@@ -11,7 +11,9 @@ import android.graphics.Paint
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -26,6 +28,7 @@ import java.io.FileInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -65,7 +68,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   private val cancelledExportOperations = ConcurrentHashMap.newKeySet<String>()
   // Keep interface feedback single-voice: rapid taps replace, rather than
   // stack, the previous short confirmation sound.
-  private var feedbackPlayer: MediaPlayer? = null
+  private var feedbackTrack: AudioTrack? = null
 
   override fun getName() = "AVIRAMediaCore"
 
@@ -74,29 +77,65 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     getCapabilitiesInternal().forEach { (key, value) -> putBoolean(key, value) }
   }
 
-  @ReactMethod fun playFeedbackSound(volume: Double) {
+  @ReactMethod fun playFeedbackSound(kind: String, volume: Double) {
     Handler(Looper.getMainLooper()).post {
+      var track: AudioTrack? = null
       try {
-        val resourceId = reactContext.resources.getIdentifier("avira_tap", "raw", reactContext.packageName)
-        if (resourceId == 0) return@post
-        feedbackPlayer?.let { previous ->
-          try { previous.setOnCompletionListener(null); previous.stop() } catch (_: Throwable) { }
+        val cues = when (kind) {
+          "select" -> listOf(2200.0 to 0.024)
+          "commit" -> listOf(880.0 to 0.038, 1320.0 to 0.052)
+          "success" -> listOf(880.0 to 0.038, 1175.0 to 0.048, 1568.0 to 0.066)
+          "warning" -> listOf(740.0 to 0.075, 587.0 to 0.085)
+          "error" -> listOf(440.0 to 0.085, 330.0 to 0.105)
+          else -> listOf(1760.0 to 0.028)
+        }
+        val sampleRate = 48_000
+        val frameCount = (cues.sumOf { it.second } * sampleRate).toInt()
+        if (frameCount <= 0) return@post
+        val samples = ShortArray(frameCount)
+        var cursor = 0
+        val gain = volume.coerceIn(0.0, 1.0) * 0.16
+        cues.forEach { (frequency, duration) ->
+          val count = (duration * sampleRate).toInt()
+          for (index in 0 until count) {
+            if (cursor >= samples.size) break
+            val attack = (index / (sampleRate * 0.004)).coerceAtMost(1.0)
+            val release = ((count - index) / (sampleRate * 0.012)).coerceAtMost(1.0)
+            val envelope = minOf(attack, release)
+            val wave = sin(2.0 * Math.PI * frequency * index / sampleRate)
+            samples[cursor++] = (wave * gain * envelope * Short.MAX_VALUE).toInt().toShort()
+          }
+        }
+        feedbackTrack?.let { previous ->
+          try { previous.pause(); previous.flush(); previous.stop() } catch (_: Throwable) { }
           try { previous.release() } catch (_: Throwable) { }
         }
-        val player = MediaPlayer.create(reactContext, resourceId) ?: return@post
-        feedbackPlayer = player
-        val safeVolume = volume.coerceIn(0.0, 1.0).toFloat()
-        player.setVolume(safeVolume, safeVolume)
-        player.setOnCompletionListener { completed ->
-          if (feedbackPlayer === completed) feedbackPlayer = null
-          completed.release()
+        track = AudioTrack(
+          AudioManager.STREAM_SYSTEM,
+          sampleRate,
+          AudioFormat.CHANNEL_OUT_MONO,
+          AudioFormat.ENCODING_PCM_16BIT,
+          samples.size * 2,
+          AudioTrack.MODE_STATIC
+        )
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+          track.release()
+          return@post
         }
-        player.start()
+        feedbackTrack = track
+        track.write(samples, 0, samples.size)
+        track.play()
+        val activeTrack = track
+        Handler(Looper.getMainLooper()).postDelayed({
+          if (feedbackTrack === activeTrack) {
+            feedbackTrack = null
+            try { activeTrack.stop() } catch (_: Throwable) { }
+            activeTrack.release()
+          }
+        }, (frameCount * 1000L / sampleRate) + 100L)
       } catch (_: Throwable) {
-        feedbackPlayer?.let { failed ->
-          try { failed.release() } catch (_: Throwable) { }
-        }
-        feedbackPlayer = null
+        if (feedbackTrack === track) feedbackTrack = null
+        try { track?.release() } catch (_: Throwable) { }
         // Interface feedback is best-effort and must not interrupt editing.
       }
     }

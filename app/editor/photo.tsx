@@ -173,7 +173,6 @@ export default function PhotoEditorScreen() {
   };
 
   const previewTone = document.activePreset === "mono" ? "#7D8185" : document.activePreset === "warm" ? "#C39A70" : document.activePreset === "cinema" ? "#415467" : "#8EA3B7";
-  const previewRatio = document.crop.preset === "square" ? 1 : document.crop.preset === "portrait" ? 0.8 : document.crop.preset === "landscape" ? 1.78 : 1.5;
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} style={styles.screen}>

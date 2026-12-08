@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router } from "@/lib/navigation/router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_COLORS, AviraMetallicWordmark } from "@/components/avira-brand";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";

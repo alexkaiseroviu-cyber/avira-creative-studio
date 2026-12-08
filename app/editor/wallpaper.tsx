@@ -1,23 +1,24 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
+import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraRouteMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
 import { AVIRA_TYPE } from "@/constants/typography";
 import { createWallpaperDocument, getWallpaperExportSize, wallpaperDevices, wallpaperReducer, type WallpaperDevice } from "@/features/wallpaper/model";
 import { loadWallpaperDocument, saveWallpaperDocument } from "@/features/wallpaper/repository";
-import { buildWallpaperRenderRequest } from "@/features/wallpaper/render";
+import { buildWallpaperComposition, buildWallpaperRenderRequest, getWallpaperCompositionExportSupport } from "@/features/wallpaper/render";
 import { renderPhotoToFile } from "@/features/photo/render";
 import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 
 const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
 
 export default function WallpaperEditorScreen() {
+  const pathname = usePathname();
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
   const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -56,6 +57,14 @@ export default function WallpaperEditorScreen() {
     if (!document.sourceUri || !sourceSize) {
       setExportState("error");
       setExportMessage("Import an image first — export renders your image at the panel size below.");
+      feedback.trigger("error");
+      return;
+    }
+    const composition = buildWallpaperComposition(document);
+    const support = getWallpaperCompositionExportSupport(composition);
+    if (!support.supported) {
+      setExportState("error");
+      setExportMessage(support.blockReasons[0] ?? "This wallpaper composition cannot be exported yet.");
       feedback.trigger("error");
       return;
     }
@@ -121,7 +130,7 @@ export default function WallpaperEditorScreen() {
             <Text style={styles.kicker}>CREATE / WALLPAPER</Text>
             <Text style={styles.title}>Wallpaper Studio</Text>
           </View>
-          <AviraSectorMark sector="wallpaper" size={30} />
+          <AviraRouteMark pathname={pathname} size={30} />
         </View>
 
         <View style={styles.previewModeRow}>

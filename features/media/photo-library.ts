@@ -1,5 +1,3 @@
-import { requireNativeModule } from "expo-modules-core";
-import { Platform } from "react-native";
 
 /**
  * Save a rendered image file into the system photo library, via the
@@ -25,7 +23,7 @@ type NativePhotoLibraryModule = {
 function nativeModule(): NativePhotoLibraryModule | null {
   if (Platform.OS === "web") return null;
   try {
-    return requireNativeModule<NativePhotoLibraryModule>("AVIRAMediaCore");
+    return getAviraMediaCore<NativePhotoLibraryModule>();
   } catch {
     return null;
   }

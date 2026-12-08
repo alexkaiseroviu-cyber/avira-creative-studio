@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useEffect, useReducer, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
@@ -146,7 +145,7 @@ export default function WallpaperEditorScreen() {
         </View>
         <View style={[styles.previewShell, previewAppearance === "light" && styles.previewShellLight]}>
           <View style={[styles.wallpaper, { height: previewHeight, width: Math.min(285, previewHeight * (device.width / device.height)) }]}>
-            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" style={styles.sourceImage} /> : <>
+            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} resizeMode="cover" style={styles.sourceImage} /> : <>
               <View style={styles.glow} />
               <View style={styles.orbitLarge} />
               <View style={styles.orbitSmall} />

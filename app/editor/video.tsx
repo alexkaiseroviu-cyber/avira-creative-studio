@@ -1,10 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
-import { Image } from "expo-image";
 import { useAudioPlayer } from "expo-audio";
 import { router, useLocalSearchParams } from "@/lib/navigation/router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Image, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
@@ -497,7 +496,7 @@ function DraggableClip({ leftPx, widthPx, color, selected, pxPerSecond, onSelect
   return <View {...responders.move.panHandlers} style={[styles.clip, { left: leftPx, width: widthPx, backgroundColor: color }, selected && styles.clipSelected]}>{children}{showTrimHandle?<View {...responders.trim.panHandlers} style={styles.trimHandle} accessibilityLabel="Drag to trim clip end" />:null}</View>;
 }
 function PreviewSurface({ clip, frameUri, playing, sourceTimeUs, onPlaybackTime, onPlaybackStop }: { clip?: { id?: string; sourceUri?: string; sourceKind?: "photo" | "video" | "audio"; kind: string; name: string; startUs: number; durationUs: number; sourceStartUs?: number }; frameUri: string | null; playing: boolean; sourceTimeUs: number; onPlaybackTime: (timeUs: number) => void; onPlaybackStop: () => void }) {
-  if (frameUri && !playing) return <Image source={{ uri: frameUri }} contentFit="contain" style={styles.mediaPreview} />;
+  if (frameUri && !playing) return <Image source={{ uri: frameUri }} resizeMode="contain" style={styles.mediaPreview} />;
   if (clip?.sourceUri && (clip.sourceKind === "video" || clip.kind === "video" && !clip.sourceKind)) return <PlayableVideo clipId={clip.id} uri={clip.sourceUri} playing={playing} sourceTimeUs={sourceTimeUs} clipStartUs={clip.startUs} clipDurationUs={clip.durationUs} sourceStartUs={clip.sourceStartUs ?? 0} onPlaybackTime={onPlaybackTime} onPlaybackStop={onPlaybackStop} />;
   if (clip?.sourceUri) return <Image source={{ uri: clip.sourceUri }} contentFit="contain" style={styles.mediaPreview} />;
   return <View style={styles.previewGlow}><AviraSectorMark sector="video" size={64} color={AVIRA_COLORS.platinum} accent={AVIRA_COLORS.ivory} /><Text style={styles.previewTitle}>A.V.I.R.A.</Text><Text style={styles.previewCaption}>CREATE BEYOND THE FRAME</Text></View>;

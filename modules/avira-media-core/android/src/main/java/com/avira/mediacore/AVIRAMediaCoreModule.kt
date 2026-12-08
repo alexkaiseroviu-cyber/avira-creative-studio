@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -65,6 +66,22 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun getCapabilities(): WritableMap = Arguments.createMap().apply {
     getCapabilitiesInternal().forEach { (key, value) -> putBoolean(key, value) }
+  }
+
+  @ReactMethod fun playFeedbackSound(volume: Double) {
+    Handler(Looper.getMainLooper()).post {
+      try {
+        val resourceId = reactContext.resources.getIdentifier("avira_tap", "raw", reactContext.packageName)
+        if (resourceId == 0) return@post
+        val player = MediaPlayer.create(reactContext, resourceId) ?: return@post
+        val safeVolume = volume.coerceIn(0.0, 1.0).toFloat()
+        player.setVolume(safeVolume, safeVolume)
+        player.setOnCompletionListener { it.release() }
+        player.start()
+      } catch (_: Throwable) {
+        // Interface feedback is best-effort and must not interrupt editing.
+      }
+    }
   }
 
   @ReactMethod fun renderPreview(request: ReadableMap, promise: Promise) = renderPreviewInternal(request.toHashMap(), promise)

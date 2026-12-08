@@ -1,4 +1,4 @@
-import { NativeEventEmitter, NativeModules, Platform, type NativeModule } from "react-native";
+import { NativeEventEmitter, NativeModules, Platform } from "react-native";
 import { requireNativeModule } from "expo-modules-core";
 
 type EventSubscription = { remove: () => void };
@@ -28,9 +28,9 @@ export function addAviraMediaCoreListener<T>(
   listener: (event: T) => void,
 ): EventSubscription | undefined {
   if (Platform.OS === "web") return undefined;
-  const reactNativeModule = NativeModules.AVIRAMediaCore as NativeModule | undefined;
+  const reactNativeModule = NativeModules.AVIRAMediaCore;
   if (reactNativeModule) {
-    return new NativeEventEmitter(reactNativeModule).addListener(eventName, listener);
+    return new NativeEventEmitter(reactNativeModule).addListener(eventName, listener as (...args: readonly Object[]) => unknown);
   }
   try {
     const expoModule = requireNativeModule<ExpoEventModule>("AVIRAMediaCore");

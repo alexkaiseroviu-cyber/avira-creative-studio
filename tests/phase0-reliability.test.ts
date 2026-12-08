@@ -11,9 +11,9 @@ import { expoNativeMediaImportAdapter } from "../features/media/native-import";
 import { createPendingAsset } from "../features/media/assets";
 
 
-const { store, requireNativeModule } = vi.hoisted(() => ({
+const { store, nativeModules } = vi.hoisted(() => ({
   store: new Map<string, string>(),
-  requireNativeModule: vi.fn(),
+  nativeModules: {} as Record<string, unknown>,
 }));
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
@@ -25,8 +25,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     multiGet: async (keys: string[]) => keys.map((key) => [key, store.get(key) ?? null] as [string, string | null]),
   },
 }));
-vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: {} }));
+
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: nativeModules }));
 vi.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true, accessPrivileges: "all" })),
   launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
@@ -147,7 +147,7 @@ describe("Phase 0 — atomic export registration", () => {
 describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requireNativeModule.mockReturnValue({
+    nativeModules.AVIRAMediaCore = {
       getCapabilities: () => ({ decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true }),
       renderPreview: vi.fn(),
       prepareProxy: vi.fn().mockResolvedValue({ proxyUri: "file:///documents/avira/proxies/asset-1.mp4" }),
@@ -161,13 +161,13 @@ describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
     const asset = { ...createPendingAsset({ kind: "video", name: "Source" }), id: "asset-1", uri: "file:///media/source.mp4", status: "ready" as const };
     const progress: number[] = [];
     await expect(expoNativeMediaImportAdapter.createProxy(asset, (value) => progress.push(value))).resolves.toBe("file:///documents/avira/proxies/asset-1.mp4");
-    const native = requireNativeModule.mock.results[0]?.value;
+    const native = nativeModules.AVIRAMediaCore as { prepareProxy: ReturnType<typeof vi.fn> };
     expect(native.prepareProxy).toHaveBeenCalledOnce();
     expect(native.prepareProxy.mock.calls[0][0]).toMatchObject({ assetId: "asset-1", outputUri: "local://avira/proxies/asset-1.mp4", maxWidth: 1280, maxHeight: 720 });
   });
 
   it("surfaces native proxy failures instead of inventing a proxy", async () => {
-    requireNativeModule.mockReturnValue({
+    nativeModules.AVIRAMediaCore = {
       getCapabilities: () => ({ decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true }),
       renderPreview: vi.fn(),
       prepareProxy: vi.fn().mockRejectedValue(new Error("encoder unavailable")),

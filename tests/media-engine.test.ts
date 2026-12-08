@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireNativeModule, nativeModules } = vi.hoisted(() => ({
-  requireNativeModule: vi.fn(),
-  nativeModules: {} as Record<string, unknown>,
-}));
+const { nativeModules } = vi.hoisted(() => ({ nativeModules: {} as Record<string, unknown> }));
 
-vi.mock("expo-modules-core", () => ({ requireNativeModule }));
+
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
   NativeModules: nativeModules,
@@ -18,7 +15,7 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete nativeModules.AVIRAMediaCore;
-    requireNativeModule.mockReturnValue({
+    nativeModules.AVIRAMediaCore = {
       getCapabilities: () => ({
         decoding: true,
         proxyGeneration: true,
@@ -31,7 +28,7 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
       cancelProxy: vi.fn().mockResolvedValue(undefined),
       exportProject: vi.fn().mockResolvedValue({ outputUri: "file://export.mp4", durationUs: 1_000_000 }),
       cancelExport: vi.fn().mockResolvedValue(undefined),
-    });
+    };
   });
 
   it("does not start proxy generation when the signal was already aborted", async () => {
@@ -51,12 +48,12 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
       message: "Native media operation was cancelled before it started.",
     });
 
-    expect(requireNativeModule).toHaveBeenCalledOnce();
-    expect(requireNativeModule.mock.results[0]?.value.prepareProxy).not.toHaveBeenCalled();
-    expect(requireNativeModule.mock.results[0]?.value.cancelProxy).not.toHaveBeenCalled();
+    expect(nativeModules.AVIRAMediaCore).toBeDefined();
+    expect((nativeModules.AVIRAMediaCore as { prepareProxy: ReturnType<typeof vi.fn> }).prepareProxy).not.toHaveBeenCalled();
+    expect((nativeModules.AVIRAMediaCore as { cancelProxy: ReturnType<typeof vi.fn> }).cancelProxy).not.toHaveBeenCalled();
   });
 
-  it("prefers a registered React Native module over the Expo compatibility resolver", async () => {
+  it("uses a registered React Native module", async () => {
     const rnModule = {
       getCapabilities: () => ({
         decoding: true,
@@ -82,7 +79,6 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
       quality: "preview",
     })).resolves.toEqual({ proxyUri: "file://rn-proxy.mp4" });
 
-    expect(requireNativeModule).not.toHaveBeenCalled();
     expect(rnModule.prepareProxy).toHaveBeenCalledOnce();
   });
 

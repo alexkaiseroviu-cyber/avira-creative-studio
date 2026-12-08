@@ -15,7 +15,7 @@ import { buildWallpaperRenderRequest } from "../features/wallpaper/render";
 const { requireNativeModule } = vi.hoisted(() => ({ requireNativeModule: vi.fn() }));
 
 vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: {} }));
 
 describe("photo render pipeline", () => {
   it("maps document adjustments into native filter units", () => {

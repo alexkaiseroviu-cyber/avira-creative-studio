@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useEffect, useReducer, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -13,6 +12,7 @@ import { loadWallpaperDocument, saveWallpaperDocument } from "@/features/wallpap
 import { buildWallpaperRenderRequest } from "@/features/wallpaper/render";
 import { renderPhotoToFile } from "@/features/photo/render";
 import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
+import { pickNativeMedia } from "@/features/media/native-picker";
 
 const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
 
@@ -34,11 +34,15 @@ export default function WallpaperEditorScreen() {
   const importImage = async () => {
     feedback.trigger("tap");
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
-      if (result.canceled || !result.assets[0]?.uri) return;
-      const asset = result.assets[0];
+      const asset = (await pickNativeMedia("photo", false))[0];
+      if (!asset?.uri) return;
       dispatch({ type: "SOURCE_SELECTED", uri: asset.uri });
-      setSourceSize(asset.width && asset.height ? { width: asset.width, height: asset.height } : null);
+      try {
+        const size = await Image.getSize(asset.uri);
+        setSourceSize({ width: size.width, height: size.height });
+      } catch {
+        setSourceSize(null);
+      }
       setExportState("idle");
       setExportMessage(null);
       feedback.trigger("success");

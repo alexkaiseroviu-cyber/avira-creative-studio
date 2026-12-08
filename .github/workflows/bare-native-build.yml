@@ -19,6 +19,7 @@ on:
       - "pnpm-lock.yaml"
       - "babel.config.js"
       - "metro.config.js"
+      - "react-native.config.js"
   push:
     branches: [main]
   workflow_dispatch:

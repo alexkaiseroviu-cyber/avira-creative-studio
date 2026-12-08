@@ -1,7 +1,7 @@
+import type { ComponentType } from "react";
 import {
   Platform,
   requireNativeComponent,
-  type ComponentType,
   type ViewProps,
 } from "react-native";
 

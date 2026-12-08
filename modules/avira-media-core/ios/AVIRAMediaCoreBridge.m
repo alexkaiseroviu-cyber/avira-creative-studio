@@ -1,0 +1,27 @@
+#import <React/RCTBridgeModule.h>
+#import <React/RCTEventEmitter.h>
+#import <React/RCTViewManager.h>
+
+@interface RCT_EXTERN_MODULE(AVIRAMediaCoreModule, RCTEventEmitter)
+RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(getCapabilities)
+RCT_EXTERN_METHOD(renderPreview:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(prepareProxy:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(cancelProxy:(NSString *)operationId)
+RCT_EXTERN_METHOD(exportProject:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(cancelExport:(NSString *)operationId)
+RCT_EXTERN_METHOD(exportComposition:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(compositionPlayerLoad:(NSString *)playerId spec:(NSDictionary *)spec)
+RCT_EXTERN_METHOD(compositionPlayerSetPlaying:(NSString *)playerId playing:(BOOL)playing)
+RCT_EXTERN_METHOD(compositionPlayerSeek:(NSString *)playerId timeUs:(double)timeUs)
+RCT_EXTERN_METHOD(renderPhoto:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(saveToPhotoLibrary:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(probeMedia:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(extractWaveformPeaks:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(buildComposition:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+@end
+
+@interface RCT_EXTERN_MODULE(AVIRACompositionPlayerViewManager, RCTViewManager)
+RCT_EXPORT_VIEW_PROPERTY(playerId, NSString)
+RCT_EXPORT_VIEW_PROPERTY(playing, BOOL)
+RCT_EXPORT_VIEW_PROPERTY(onPlaybackStatus, RCTDirectEventBlock)
+@end

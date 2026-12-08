@@ -1,10 +1,9 @@
-import * as ImagePicker from "expo-image-picker";
 import type { MediaAsset, NativeMediaImportAdapter } from "@/features/media/assets";
 import { getMediaEngine } from "@/features/media/engine";
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
 import { createProxyOutputUri } from "@/features/media/paths";
-import { pickNativeMedia } from "@/features/media/native-picker";
+import { captureNativeMedia, pickNativeMedia } from "@/features/media/native-picker";
 
 /**
  * Shared queue for adapter-level proxy jobs. Callers that already own a queue
@@ -62,18 +61,15 @@ export async function probeMediaAsset(uri: string) {
 }
 
 export async function captureMedia(): Promise<PickedMedia[]> {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) return [];
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images", "videos"], quality: 1 });
-  if (result.canceled) return [];
-  return result.assets.map((asset): PickedMedia => ({
-    kind: asset.type === "video" ? "video" : "photo",
-    name: asset.fileName ?? (asset.type === "video" ? "Camera video" : "Camera photo"),
+  const selected = await captureNativeMedia();
+  return selected.map((asset): PickedMedia => ({
+    kind: asset.kind,
+    name: asset.name,
     uri: asset.uri,
     mimeType: asset.mimeType,
-    durationMs: asset.duration ?? undefined,
-    width: asset.width || undefined,
-    height: asset.height || undefined,
+    durationMs: asset.durationMs,
+    width: asset.width,
+    height: asset.height,
   }));
 }
 

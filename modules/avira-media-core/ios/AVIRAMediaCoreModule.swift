@@ -1,5 +1,6 @@
 import Foundation
 import React
+import UIKit
 
 #if canImport(AVFoundation)
 import AVFoundation
@@ -49,6 +50,32 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
       self.feedbackAudioPlayer = player
     }
     #endif
+  }
+
+  @objc(playFeedbackHaptic:)
+  public func rnPlayFeedbackHaptic(_ kind: String) {
+    DispatchQueue.main.async {
+      switch kind {
+      case "select":
+        let generator = UISelectionFeedbackGenerator()
+        generator.prepare()
+        generator.selectionChanged()
+      case "commit":
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred()
+      case "success":
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+      case "warning":
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+      case "error":
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+      default:
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred()
+      }
+    }
   }
 
   @objc(getCapabilities)

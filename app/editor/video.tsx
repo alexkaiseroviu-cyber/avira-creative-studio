@@ -411,7 +411,7 @@ export default function VideoEditorScreen() {
   };
 
   const pageCount = Math.max(1, Math.ceil(state.document.durationUs / timelineWindowDurationUs));
-  const timelineMarks = rulerMarks(timelineWindowDurationUs, pxPerSecond);
+  const timelineMarks = rulerMarks(Math.floor(timelineWindowDurationUs / 1_000_000) * 1_000_000, pxPerSecond);
   return <ScreenContainer style={styles.screen}>
     <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close video editor" onPress={() => { feedback.trigger("tap"); router.back(); }} hitSlop={12}><Ionicons name="close" size={24} color={AVIRA_COLORS.obsidian} /></Pressable>

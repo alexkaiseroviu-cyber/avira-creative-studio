@@ -42,6 +42,7 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   public func rnPlayFeedbackSound(_ volume: NSNumber) {
     #if canImport(AVFoundation)
     DispatchQueue.main.async {
+      self.feedbackAudioPlayer?.stop()
       guard let url = Bundle.main.url(forResource: "avira-tap", withExtension: "wav"),
             let player = try? AVAudioPlayer(contentsOf: url) else { return }
       player.volume = max(0, min(1, volume.floatValue))

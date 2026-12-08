@@ -63,6 +63,9 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   private val activeExportTransformers = ConcurrentHashMap<String, Transformer>()
   private val cancelledProxyOperations = ConcurrentHashMap.newKeySet<String>()
   private val cancelledExportOperations = ConcurrentHashMap.newKeySet<String>()
+  // Keep interface feedback single-voice: rapid taps replace, rather than
+  // stack, the previous short confirmation sound.
+  private var feedbackPlayer: MediaPlayer? = null
 
   override fun getName() = "AVIRAMediaCore"
 
@@ -76,10 +79,18 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       try {
         val resourceId = reactContext.resources.getIdentifier("avira_tap", "raw", reactContext.packageName)
         if (resourceId == 0) return@post
+        feedbackPlayer?.let { previous ->
+          try { previous.setOnCompletionListener(null); previous.stop() } catch (_: Throwable) { }
+          try { previous.release() } catch (_: Throwable) { }
+        }
         val player = MediaPlayer.create(reactContext, resourceId) ?: return@post
+        feedbackPlayer = player
         val safeVolume = volume.coerceIn(0.0, 1.0).toFloat()
         player.setVolume(safeVolume, safeVolume)
-        player.setOnCompletionListener { it.release() }
+        player.setOnCompletionListener { completed ->
+          if (feedbackPlayer === completed) feedbackPlayer = null
+          completed.release()
+        }
         player.start()
       } catch (_: Throwable) {
         // Interface feedback is best-effort and must not interrupt editing.
@@ -95,6 +106,8 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       reactContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
     } ?: return
     if (!vibrator.hasVibrator()) return
+    // A new deliberate interaction supersedes any still-running pattern.
+    vibrator.cancel()
     val (timings, amplitudes) = when (kind) {
       "select" -> longArrayOf(0, 8) to intArrayOf(0, 42)
       "commit" -> longArrayOf(0, 22) to intArrayOf(0, 105)

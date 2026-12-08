@@ -9,8 +9,9 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
+import { resolveAviraSector } from "@/constants/brand";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
@@ -112,6 +113,28 @@ export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil
 }
 
 export type AviraCreativeSector = "wallpaper" | "photo" | "video";
+
+/**
+ * Route-driven identity mark: the studio MicroMark outside the editors,
+ * and the sector's Kinetic-Prism facet inside them. The sector comes
+ * from `resolveAviraSector` (recovered from PR #59) so a screen's mark
+ * always matches the route it is actually mounted on.
+ */
+export function AviraRouteMark({
+  pathname,
+  size = 30,
+  color,
+  accent,
+}: {
+  pathname: string;
+  size?: number;
+  color?: string;
+  accent?: string;
+}) {
+  const sector = resolveAviraSector(pathname);
+  if (sector === "studio") return <AviraMicroMark size={size} />;
+  return <AviraSectorMark sector={sector} size={size} color={color} accent={accent} />;
+}
 
 export function AviraSectorMark({
   sector,

@@ -1,7 +1,8 @@
 import { computeCropForAspect, mapPhotoAdjustments, type PhotoRenderRequest } from "@/features/photo/render";
 import { DEFAULT_ADJUSTMENTS } from "@/features/photo/model";
 import { createWallpaperOutputUri } from "@/features/media/paths";
-import { getWallpaperExportSize, type WallpaperDocument } from "./model";
+import { getWallpaperExportSize, wallpaperDevices, type WallpaperDocument } from "./model";
+import type { WallpaperCompositionDocument, WallpaperImageLayer } from "./composition";
 
 /**
  * Wallpaper render pipeline.
@@ -51,4 +52,83 @@ export function buildWallpaperRenderRequest(
     targetHeight: target.height,
     belowPanelResolution: outputWidth < target.width || outputHeight < target.height,
   };
+}
+
+/**
+ * Build the composition record for the editor's current legacy document.
+ */
+export function buildWallpaperComposition(document: WallpaperDocument): WallpaperCompositionDocument {
+  const size = getWallpaperExportSize(document);
+  const layers: WallpaperImageLayer[] = document.sourceUri
+    ? [
+        {
+          id: `${document.id}-image`,
+          name: "Imported image",
+          type: "image",
+          sourceUri: document.sourceUri,
+          fit: "cover",
+          visible: true,
+          locked: false,
+          opacity: 1,
+          blendMode: "normal",
+          transform: { x: 0, y: 0, width: 1, height: 1, rotation: 0, scaleX: 1, scaleY: 1 },
+        },
+      ]
+    : [];
+  return {
+    schemaVersion: 1,
+    id: document.id,
+    title: "Wallpaper",
+    device: document.device,
+    canvas: { width: size.width, height: size.height, background: "#09090B" },
+    layers,
+    selectedLayerId: layers[0]?.id ?? null,
+    guides: { safeZones: document.showSafeZones, grid: false, centerLines: false },
+    revision: document.revision,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export type WallpaperCompositionExportSupport = {
+  supported: boolean;
+  blockReasons: string[];
+};
+
+/**
+ * Wallpaper composition export gate. Native renderer supports one plain
+ * full-canvas cover image layer; anything else is blocked with reasons.
+ */
+export function getWallpaperCompositionExportSupport(
+  composition: WallpaperCompositionDocument,
+): WallpaperCompositionExportSupport {
+  const blockReasons: string[] = [];
+  const imageLayers = composition.layers.filter((layer) => layer.type === "image");
+  const nonImage = composition.layers.filter((layer) => layer.type !== "image");
+  if (composition.layers.length === 0) {
+    blockReasons.push("Import an image first — the wallpaper composition has no layers to render.");
+  }
+  if (imageLayers.length > 1) {
+    blockReasons.push("Multiple image layers are not rendered by the wallpaper exporter yet; only the single-image workflow can be exported.");
+  }
+  for (const layer of nonImage) {
+    const kind = layer.type === "text" ? "Text" : layer.type === "shape" ? "Shape" : layer.type === "gradient" ? "Gradient" : "Adjustment";
+    blockReasons.push(`${kind} layer "${layer.name}" is not rendered by the wallpaper exporter yet.`);
+  }
+  const [image] = imageLayers;
+  if (image) {
+    if (!image.visible) blockReasons.push("The image layer is hidden; a hidden layer cannot be the wallpaper export source.");
+    if (image.mask?.enabled) blockReasons.push("Layer masks are not rendered by the wallpaper exporter yet.");
+    if (image.blendMode !== "normal") blockReasons.push(`Blend mode "${image.blendMode}" is not rendered by the wallpaper exporter yet.`);
+    if (image.opacity !== 1) blockReasons.push("Non-unity layer opacity is not rendered by the wallpaper exporter yet.");
+    const t = image.transform;
+    if (t.x !== 0 || t.y !== 0 || t.width !== 1 || t.height !== 1 || t.rotation !== 0 || t.scaleX !== 1 || t.scaleY !== 1) {
+      blockReasons.push("Positioned, scaled, or rotated image layers are not rendered by the wallpaper exporter yet; only a full-canvas cover image can be exported.");
+    }
+    if (image.fit !== "cover") blockReasons.push(`Image fit "${image.fit}" is not rendered by the wallpaper exporter yet; only cover fit can be exported.`);
+  }
+  const device = wallpaperDevices[composition.device];
+  if (composition.canvas.width < device.pixelWidth || composition.canvas.height !== device.pixelHeight) {
+    blockReasons.push("The composition canvas does not match the selected device panel size.");
+  }
+  return { supported: blockReasons.length === 0, blockReasons };
 }

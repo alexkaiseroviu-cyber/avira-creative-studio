@@ -76,6 +76,6 @@ public final class AVIRACompositionPlayerView: UIView {
 
 @objc(AVIRACompositionPlayerViewManager)
 final class AVIRACompositionPlayerViewManager: RCTViewManager {
-  override func view() -> UIView! { AVIRACompositionPlayerView() }
+  override func view() -> UIView! { AVIRACompositionPlayerView(frame: .zero) }
   override static func requiresMainQueueSetup() -> Bool { false }
 }

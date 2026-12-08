@@ -60,7 +60,7 @@ export default function FeedbackSettingsScreen() {
               accessibilityLabel="Interface sound effects"
             />
           </View>
-          <Text style={styles.explainer}>One short click is used for taps, selections, and commits. AVIRA does not play continuous sounds or separate notification tones.</Text>
+          <Text style={styles.explainer}>Distinct, short tonal cues identify taps, selections, tool commits, successful actions, warnings, and errors. New cues replace earlier playback; continuous gestures remain silent.</Text>
           <View style={styles.volumeRow}>
             <Text style={styles.volumeLabel}>SOUND LEVEL</Text>
             <Text style={styles.volumeValue}>{volumePercent}%</Text>

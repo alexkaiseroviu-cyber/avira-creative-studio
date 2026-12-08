@@ -22,7 +22,7 @@ import CoreAudio
 
 /// Native iOS media adapter. The TypeScript fallback remains active until this
 /// module is compiled into the native React Native application.
-@objc(AVIRAMediaCoreModule)
+@objc(AVIRAMediaCore)
 public final class AVIRAMediaCoreModule: RCTEventEmitter {
   // Phase 0: proxy and production-export sessions live in separate
   // registries so cancelling one domain can never cancel the other.

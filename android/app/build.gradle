@@ -29,10 +29,31 @@ android {
             keyPassword "android"
         }
     }
+    // Production signing is supplied only through protected CI/local environment
+    // variables. Never reuse the public Android debug keystore for a release.
+    def uploadStoreFile = System.getenv("AVIRA_UPLOAD_STORE_FILE")
+    def uploadStorePassword = System.getenv("AVIRA_UPLOAD_STORE_PASSWORD")
+    def uploadKeyAlias = System.getenv("AVIRA_UPLOAD_KEY_ALIAS")
+    def uploadKeyPassword = System.getenv("AVIRA_UPLOAD_KEY_PASSWORD")
+    def hasUploadSigning = [uploadStoreFile, uploadStorePassword, uploadKeyAlias, uploadKeyPassword].every { it }
+
+    if (hasUploadSigning) {
+        signingConfigs {
+            release {
+                storeFile file(uploadStoreFile)
+                storePassword uploadStorePassword
+                keyAlias uploadKeyAlias
+                keyPassword uploadKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug { signingConfig signingConfigs.debug }
         release {
-            signingConfig signingConfigs.debug
+            if (hasUploadSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }

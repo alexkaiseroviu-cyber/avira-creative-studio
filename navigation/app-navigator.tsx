@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { AVIRA_COLORS } from "@/components/avira-brand";
-import { createNavigationEntry, AviraNavigationContextProvider, router, setNavigationActions, type NavigationEntry, type RouteTarget } from "@/lib/navigation/router";
+import { createNavigationEntry, AviraNavigationContextProvider, setNavigationActions, type NavigationEntry, type RouteTarget } from "@/lib/navigation/router";
 
 import HomeScreen from "@/app/(tabs)/index";
 import ProjectsScreen from "@/app/(tabs)/projects";
@@ -27,7 +27,7 @@ const tabs = [
   { path: "/(tabs)/assets", label: "Assets", icon: "images-outline" as const },
   { path: "/(tabs)/profile", label: "Profile", icon: "person-outline" as const },
 ];
-const screens: Record<string, React.ComponentType<any>> = {
+const screens: Record<string, React.ComponentType> = {
   "/(tabs)": HomeScreen,
   "/(tabs)/projects": ProjectsScreen,
   "/(tabs)/create": CreateScreen,
@@ -129,7 +129,7 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, flexDirection: "row", backgroundColor: AVIRA_COLORS.background },
+  root: { flex: 1, flexDirection: "row", backgroundColor: AVIRA_COLORS.ivory },
   screen: { flex: 1, minWidth: 0 },
   tabBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", minHeight: 58, paddingTop: 7, backgroundColor: AVIRA_COLORS.surface, borderTopColor: AVIRA_COLORS.border, borderTopWidth: StyleSheet.hairlineWidth },
   verticalBar: { width: 78, minHeight: "100%", flexDirection: "column", justifyContent: "center", gap: 18, borderTopWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: AVIRA_COLORS.border },

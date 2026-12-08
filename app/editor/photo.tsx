@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useReducer, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraOledAccentGradient, AviraSectorMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
@@ -188,7 +187,7 @@ export default function PhotoEditorScreen() {
 
         <View style={styles.canvasShell}>
           <View style={[styles.canvas, { backgroundColor: document.sourceUri ? AVIRA_COLORS.mediaCanvas : previewTone, height: canvasHeight }]}>
-            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
+            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} resizeMode="cover" style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
               <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
               <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
               <View style={[styles.mountainFront, { opacity: 0.74 + document.adjustments.contrast / 420 }]} />

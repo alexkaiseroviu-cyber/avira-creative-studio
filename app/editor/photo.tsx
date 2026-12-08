@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useReducer, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraOledAccentGradient, AviraSectorMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
@@ -91,6 +91,9 @@ function AdjustmentRow({ control, value, onChange }: { control: ControlDefinitio
 }
 
 export default function PhotoEditorScreen() {
+  const { height: viewportHeight } = useWindowDimensions();
+  const compactViewport = viewportHeight < 760;
+  const canvasHeight = Math.max(176, Math.min(250, Math.round(viewportHeight * 0.27)));
   const [document, dispatch] = useReducer(photoReducer, undefined, () => createPhotoDocument());
   const [tool, setTool] = useState<PhotoTool>("adjust");
   const [applied, setApplied] = useState(false);
@@ -181,11 +184,11 @@ export default function PhotoEditorScreen() {
         <Pressable accessibilityLabel="Apply photo adjustments" disabled={renderState === "rendering"} style={styles.exportButton} onPress={() => { void apply(); }}><AviraOledAccentGradient /><Ionicons name={applied ? "checkmark" : "checkmark-circle-outline"} size={15} color={AVIRA_COLORS.obsidian} /><Text style={styles.exportText}>{renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Apply"}</Text></Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={[styles.content, compactViewport && styles.contentCompact]}>
         <View style={styles.contextRow}><View><Text style={styles.eyebrow}>PHOTO STUDIO / LOCAL</Text><Text style={styles.title}>Shape the light.</Text></View><VectraProductStamp compact light /></View>
 
         <View style={styles.canvasShell}>
-          <View style={[styles.canvas, { backgroundColor: document.sourceUri ? AVIRA_COLORS.mediaCanvas : previewTone, aspectRatio: previewRatio }]}>
+          <View style={[styles.canvas, { backgroundColor: document.sourceUri ? AVIRA_COLORS.mediaCanvas : previewTone, height: canvasHeight }]}>
             {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" transition={120} style={[styles.sourceImage, { transform: [{ rotate: `${document.crop.rotation}deg` }, { scale: document.crop.zoom }] }]} /> : <>
               <View style={[styles.sun, { opacity: 0.38 + Math.max(0, document.adjustments.brightness) / 180 }]} />
               <View style={[styles.mountainBack, { opacity: 0.64 + document.adjustments.saturation / 400 }]} />
@@ -213,14 +216,14 @@ export default function PhotoEditorScreen() {
 
         {tool === "filters" ? <View style={styles.panel}>
           <SectionHeading eyebrow="LOOKS / NON-DESTRUCTIVE" title="Choose a direction" action="Reset" onAction={reset} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</ScrollView>
+          <View style={styles.filterRow}>{presets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Apply ${preset.label} filter`} style={[styles.filterCard, document.activePreset === preset.key && styles.filterCardActive]} onPress={() => setPreset(preset.key)}><View style={[styles.filterSwatch, preset.key === "mono" && styles.monoSwatch, preset.key === "warm" && styles.warmSwatch, preset.key === "cinema" && styles.cinemaSwatch]}><Text style={styles.filterMark}>{preset.key === "original" ? "A" : preset.key.slice(0, 1).toUpperCase()}</Text></View><Text style={styles.filterLabel}>{preset.label}</Text><Text style={styles.filterDescription}>{preset.description}</Text></Pressable>)}</View>
           <View style={styles.note}><Ionicons name="sparkles-outline" size={16} color={AVIRA_COLORS.platinum} /><Text style={styles.noteText}>Looks are non-destructive settings until you Apply — Apply renders them into a full-resolution JPEG in app storage and offers it to your photo library. The original photo is never modified.</Text></View>
         </View> : null}
 
         {tool === "crop" ? <View style={styles.panel}>
           <SectionHeading eyebrow="COMPOSITION" title="Frame your image" action="Reset" onAction={reset} />
           <Text style={styles.panelIntro}>Crop, rotation and zoom are framed here and baked into the rendered JPEG when you Apply. The imported original stays untouched.</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET_SET", preset: preset.key }); }}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</ScrollView>
+          <View style={styles.cropRow}>{cropPresets.map((preset) => <Pressable key={preset.key} accessibilityLabel={`Use ${preset.label} crop`} style={[styles.cropOption, document.crop.preset === preset.key && styles.cropOptionActive]} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_PRESET_SET", preset: preset.key }); }}><Text style={styles.cropRatio}>{preset.ratio}</Text><Text style={styles.cropLabel}>{preset.label}</Text></Pressable>)}</View>
           <View style={styles.cropActions}><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "counterclockwise" }); }}><Ionicons name="arrow-undo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate left</Text></Pressable><Pressable style={styles.cropAction} onPress={() => { feedback.trigger("tap"); dispatch({ type: "CROP_ROTATE", direction: "clockwise" }); }}><Ionicons name="arrow-redo-outline" size={18} color={AVIRA_COLORS.ivory} /><Text style={styles.cropActionText}>Rotate right</Text></Pressable></View>
           <View style={styles.zoomControl}><View><Text style={styles.adjustmentLabel}>Zoom</Text><Text style={styles.adjustmentDetail}>Pinch-ready crop boundary</Text></View><View style={styles.zoomButtons}><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom - 0.1 }); }}><Ionicons name="remove" size={16} color={AVIRA_COLORS.ivory} /></Pressable><Text style={styles.zoomValue}>{document.crop.zoom.toFixed(1)}×</Text><Pressable style={styles.stepButton} onPress={() => { feedback.trigger("select"); dispatch({ type: "CROP_ZOOM_SET", value: document.crop.zoom + 0.1 }); }}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /></Pressable></View></View>
         </View> : null}
@@ -228,7 +231,7 @@ export default function PhotoEditorScreen() {
         {renderMessage ? <View style={styles.note}><Ionicons name={renderState === "error" ? "alert-circle-outline" : "checkmark-circle-outline"} size={16} color={renderState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} /><Text style={styles.noteText}>{renderMessage}</Text></View> : null}
 
         <View style={styles.footerRow}><Text style={styles.footer}>REVISION {String(document.revision).padStart(2, "0")} · OFFLINE-FIRST PHOTO EDITING</Text><Text style={styles.footer}>VECTRA SIGNAL</Text></View>
-      </ScrollView>
+      </View>
     </ScreenContainer>
   );
 }
@@ -244,13 +247,14 @@ const styles = StyleSheet.create({
   importText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.ivory, fontSize: 11 },
   exportButton: { minHeight: 42, flexShrink: 0, paddingHorizontal: 13, borderRadius: 14, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 6 },
   exportText: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.obsidian, letterSpacing: 0.4 },
-  content: { padding: 16, paddingBottom: 48, gap: 18 },
+  content: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingVertical: 10, gap: 10, justifyContent: "space-between" },
+  contentCompact: { paddingVertical: 6, gap: 6 },
   contextRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 4 },
   eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.6 },
   title: { ...AVIRA_TYPE.displayLG, color: AVIRA_COLORS.ivory, fontSize: 31, marginTop: 5 },
   canvasShell: { borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, borderRadius: 22, padding: 8, backgroundColor: AVIRA_COLORS.carbonFiber, overflow: "hidden" },
   sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-  canvas: { width: "100%", maxHeight: 360, minHeight: 260, borderRadius: 16, overflow: "hidden", position: "relative", justifyContent: "flex-end" },
+  canvas: { width: "100%", borderRadius: 16, overflow: "hidden", position: "relative", justifyContent: "flex-end" },
   sun: { position: "absolute", width: 112, height: 112, borderRadius: 56, right: 28, top: 30, backgroundColor: "#F4D29B" },
   mountainBack: { position: "absolute", left: -50, right: -20, bottom: 75, height: 170, backgroundColor: "#526878", transform: [{ rotate: "-8deg" }] },
   mountainFront: { position: "absolute", left: -70, right: -40, bottom: 8, height: 150, backgroundColor: AVIRA_COLORS.obsidian, transform: [{ rotate: "7deg" }] },
@@ -286,8 +290,8 @@ const styles = StyleSheet.create({
   valueFill: { height: 6, backgroundColor: AVIRA_COLORS.platinum },
   valueCenter: { position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, backgroundColor: AVIRA_COLORS.ivory },
   value: { ...AVIRA_TYPE.monoMD, color: AVIRA_COLORS.ivory, width: 36, textAlign: "right" },
-  filterRow: { gap: 10, paddingVertical: 2 },
-  filterCard: { width: 112, padding: 7, borderRadius: 16, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 2 },
+  filterCard: { width: "23%", minWidth: 64, flexGrow: 1, padding: 7, borderRadius: 16, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber },
   filterCardActive: { borderColor: AVIRA_COLORS.platinum, backgroundColor: AVIRA_COLORS.graphite },
   filterSwatch: { height: 82, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "#8EA3B7" },
   monoSwatch: { backgroundColor: "#7A7D7F" },
@@ -299,8 +303,8 @@ const styles = StyleSheet.create({
   note: { flexDirection: "row", gap: 9, alignItems: "flex-start", padding: 13, borderRadius: 14, backgroundColor: AVIRA_COLORS.carbonFiber },
   noteText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, flex: 1, lineHeight: 18 },
   panelIntro: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, lineHeight: 19, marginTop: -4 },
-  cropRow: { gap: 9, paddingVertical: 2 },
-  cropOption: { minWidth: 78, minHeight: 70, borderRadius: 15, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, padding: 10, justifyContent: "space-between" },
+  cropRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 2 },
+  cropOption: { flex: 1, minWidth: 58, minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, backgroundColor: AVIRA_COLORS.carbonFiber, padding: 10, justifyContent: "space-between" },
   cropOptionActive: { borderColor: AVIRA_COLORS.platinum, backgroundColor: AVIRA_COLORS.graphite },
   cropRatio: { ...AVIRA_TYPE.headingMD, color: AVIRA_COLORS.ivory, fontSize: 17 },
   cropLabel: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 0.3 },

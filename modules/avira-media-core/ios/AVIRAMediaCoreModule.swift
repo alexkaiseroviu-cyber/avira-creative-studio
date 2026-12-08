@@ -43,6 +43,97 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
     AVIRAMediaPicker.present(kind: kind, multiple: multiple, resolver: resolve, rejecter: reject)
   }
 
+  @objc(ensureMediaDirectories:rejecter:)
+  public func rnEnsureMediaDirectories(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    do {
+      let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("avira-media", isDirectory: true)
+      for name in ["imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers"] {
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(name, isDirectory: true), withIntermediateDirectories: true)
+      }
+      resolve(true)
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(inspectMediaFile:resolver:rejecter:)
+  public func rnInspectMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Media inspection request is missing uri.", nil)
+      return
+    }
+    let file = mediaURL(uri)
+    let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+    let size = (attributes?[.size] as? NSNumber)?.doubleValue ?? 0
+    resolve(["exists": size > 0, "sizeBytes": size])
+  }
+
+  @objc(deleteMediaFile:resolver:rejecter:)
+  public func rnDeleteMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Media delete request is missing uri.", nil)
+      return
+    }
+    let file = mediaURL(uri)
+    do {
+      if FileManager.default.fileExists(atPath: file.path) {
+        try FileManager.default.removeItem(at: file)
+      }
+      resolve(["deleted": !FileManager.default.fileExists(atPath: file.path)])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(copyMediaFile:resolver:rejecter:)
+  public func rnCopyMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let sourceUri = request["sourceUri"] as? String else {
+      reject("storage", "Media copy request is missing sourceUri.", nil)
+      return
+    }
+    let kind = request["kind"] as? String ?? "video"
+    let assetId = (request["assetId"] as? String ?? UUID().uuidString).replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
+    let source = mediaURL(sourceUri)
+    let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("avira-media/imports", isDirectory: true)
+    let ext = source.pathExtension.isEmpty ? (kind == "photo" ? "jpg" : kind == "audio" ? "m4a" : "mp4") : source.pathExtension
+    let destination = root.appendingPathComponent("\(assetId).\(ext)")
+    do {
+      guard FileManager.default.fileExists(atPath: source.path) else {
+        reject("storage", "The selected source media file does not exist.", nil)
+        return
+      }
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+      try FileManager.default.copyItem(at: source, to: destination)
+      let size = (try FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.doubleValue ?? 0
+      guard size > 0 else {
+        try? FileManager.default.removeItem(at: destination)
+        reject("storage", "The copied media file is empty.", nil)
+        return
+      }
+      resolve(["uri": destination.absoluteString, "sizeBytes": size, "durable": true])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(writeTextFile:resolver:rejecter:)
+  public func rnWriteTextFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Text file request is missing uri.", nil)
+      return
+    }
+    let contents = request["contents"] as? String ?? ""
+    let file = exportURL(uri)
+    do {
+      try Data(contents.utf8).write(to: file, options: .atomic)
+      let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.doubleValue ?? 0
+      resolve(["uri": file.absoluteString, "sizeBytes": size])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
   @objc(playFeedbackSound:volume:)
   public func rnPlayFeedbackSound(_ kind: String, volume: NSNumber) {
     #if canImport(AVFoundation)

@@ -7,7 +7,7 @@ import { appendImportedClip } from "../features/media/import-routing";
 import { registerCompletedExport, validateExportResult } from "../features/media/export-completion";
 import { applyProbeResults, summarizeCapabilities } from "../features/media/capabilities";
 import { unavailableNativeMediaEngine } from "../features/media/native-engine";
-import { expoNativeMediaImportAdapter } from "../features/media/native-import";
+import { nativeMediaImportAdapter } from "../features/media/native-import";
 import { createPendingAsset } from "../features/media/assets";
 
 
@@ -160,7 +160,7 @@ describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
   it("generates a proxy through the native engine and the job queue", async () => {
     const asset = { ...createPendingAsset({ kind: "video", name: "Source" }), id: "asset-1", uri: "file:///media/source.mp4", status: "ready" as const };
     const progress: number[] = [];
-    await expect(expoNativeMediaImportAdapter.createProxy(asset, (value) => progress.push(value))).resolves.toBe("file:///documents/avira/proxies/asset-1.mp4");
+    await expect(nativeMediaImportAdapter.createProxy(asset, (value) => progress.push(value))).resolves.toBe("file:///documents/avira/proxies/asset-1.mp4");
     const native = nativeModules.AVIRAMediaCore as { prepareProxy: ReturnType<typeof vi.fn> };
     expect(native.prepareProxy).toHaveBeenCalledOnce();
     expect(native.prepareProxy.mock.calls[0][0]).toMatchObject({ assetId: "asset-1", outputUri: "local://avira/proxies/asset-1.mp4", maxWidth: 1280, maxHeight: 720 });
@@ -176,7 +176,7 @@ describe("Phase 0 — proxy adapter is real, not a throwing stub", () => {
       cancelExport: vi.fn().mockResolvedValue(undefined),
     };
     const asset = { ...createPendingAsset({ kind: "video", name: "Source" }), id: "asset-2", uri: "file:///media/source.mp4", status: "ready" as const };
-    await expect(expoNativeMediaImportAdapter.createProxy(asset)).rejects.toThrow("encoder unavailable");
+    await expect(nativeMediaImportAdapter.createProxy(asset)).rejects.toThrow("encoder unavailable");
   });
 });
 

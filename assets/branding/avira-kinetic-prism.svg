@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="prism" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2F4F7"/>
+      <stop offset=".48" stop-color="#9CA3AF"/>
+      <stop offset="1" stop-color="#646B75"/>
+    </linearGradient>
+  </defs>
+  <g id="studio">
+    <path d="M10 18 32 6 54 18 32 30Z" fill="#F2F4F7"/>
+    <path d="M10 18 32 30 32 56 10 44Z" fill="#646B75"/>
+    <path d="M32 30 54 18 54 44 32 56Z" fill="url(#prism)"/>
+    <path d="M20 22 32 15 44 22 32 29Z" fill="#38BDF8"/>
+    <path d="M20 22 32 29 32 43 20 36Z" fill="#9CA3AF"/>
+    <path d="M32 29 44 22 44 36 32 43Z" fill="#1A1A1F"/>
+  </g>
+  <g id="wallpaper" opacity="0">
+    <path d="M12 13 39 5 55 14 28 23Z" fill="#F2F4F7"/>
+    <path d="M12 13 28 23 28 31 12 21Z" fill="#646B75"/>
+    <path d="M28 23 55 14 55 22 28 31Z" fill="#1A1A1F"/>
+    <path d="M8 28 35 20 56 32 29 41Z" fill="url(#prism)"/>
+    <path d="M8 28 29 41 29 58 8 45Z" fill="#646B75"/>
+    <path d="M29 41 56 32 56 49 29 58Z" fill="#1A1A1F"/>
+    <path d="M29 41 56 32" stroke="#38BDF8" stroke-width="2.8" stroke-linecap="round"/>
+  </g>
+  <g id="photo" opacity="0">
+    <path d="M12 8 45 8 56 19 23 19Z" fill="#F2F4F7"/>
+    <path d="M12 8 23 19 23 55 12 44Z" fill="#646B75"/>
+    <path d="M23 19 56 19 56 55 23 55Z" fill="#1A1A1F"/>
+    <path d="M19 16 42 16 50 24 27 24Z" fill="#EC4899"/>
+    <path d="M19 16 27 24 27 47 19 39Z" fill="#9CA3AF"/>
+    <path d="M27 24 50 24 50 47 27 47Z" fill="#1A1A1F" stroke="#F2F4F7" stroke-width="2"/>
+    <path d="M31 29 44 29 44 42 31 42Z" fill="#EC4899" opacity=".28"/>
+  </g>
+  <g id="video" opacity="0">
+    <path d="M8 13 39 5 55 14 24 22Z" fill="#F2F4F7"/>
+    <path d="M8 13 24 22 24 30 8 21Z" fill="#646B75"/>
+    <path d="M24 22 55 14 55 22 24 30Z" fill="#1A1A1F"/>
+    <path d="M8 28 35 21 56 33 29 41Z" fill="#1A1A1F"/>
+    <path d="M8 28 29 41 29 49 8 36Z" fill="#646B75"/>
+    <path d="M29 41 56 33 56 41 29 49Z" fill="#9CA3AF"/>
+    <path d="M8 43 35 36 56 48 29 56Z" fill="url(#prism)"/>
+    <path d="M8 43 29 56 29 61 8 48Z" fill="#646B75"/>
+    <path d="M29 56 56 48 56 53 29 61Z" fill="#1A1A1F"/>
+    <path d="m38 37 8 4-8 4Z" fill="#2D6CDF"/>
+  </g>
+</svg>

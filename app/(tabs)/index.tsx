@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "@/lib/navigation/router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AviraAccentGradient, BrandHeader, LaunchIntro, AVIRA_COLORS, AviraMicroMark } from "@/components/avira-brand";

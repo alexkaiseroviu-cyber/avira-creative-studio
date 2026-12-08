@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router } from "@/lib/navigation/router";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";

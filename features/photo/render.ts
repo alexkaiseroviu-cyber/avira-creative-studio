@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { PhotoAdjustments, PhotoCrop, PhotoDocument } from "./model";
 import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
 

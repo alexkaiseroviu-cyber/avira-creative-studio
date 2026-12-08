@@ -3,6 +3,7 @@ package com.avira.mediacore
 import android.content.ContentValues
 import android.content.Intent
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -76,16 +77,119 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   private var feedbackTrack: AudioTrack? = null
   private var pendingPickerPromise: Promise? = null
   private val mediaPickerRequestCode = 7418
+  private val captureRequestCode = 7419
+  private var pendingCapturePromise: Promise? = null
+  private var pendingCaptureKind: String? = null
+  private var pendingCaptureOutputUri: Uri? = null
 
   init {
     reactContext.addActivityEventListener(object : BaseActivityEventListener() {
       override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == mediaPickerRequestCode) handleMediaPickerResult(resultCode, data)
+        else if (requestCode == captureRequestCode) handleCaptureResult(resultCode, data)
       }
     })
   }
 
   override fun getName() = "AVIRAMediaCore"
+
+  @ReactMethod
+  fun captureMedia(promise: Promise) {
+    val activity = currentActivity
+    if (activity == null) {
+      promise.reject("camera_unavailable", "Camera capture requires an active Android screen.")
+      return
+    }
+    if (pendingCapturePromise != null || pendingPickerPromise != null) {
+      promise.reject("picker_busy", "Another media selection is already open.")
+      return
+    }
+    Handler(Looper.getMainLooper()).post {
+      AlertDialog.Builder(activity)
+        .setTitle("Capture media")
+        .setItems(arrayOf("Photo", "Video")) { _, which ->
+          launchCaptureIntent(activity, if (which == 0) "photo" else "video", promise)
+        }
+        .setNegativeButton("Cancel") { _, _ -> promise.resolve(Arguments.createArray()) }
+        .setOnCancelListener { promise.resolve(Arguments.createArray()) }
+        .show()
+    }
+  }
+
+  private fun launchCaptureIntent(activity: Activity, kind: String, promise: Promise) {
+    try {
+      val intent: Intent
+      if (kind == "photo") {
+        val values = ContentValues().apply {
+          put(MediaStore.Images.Media.DISPLAY_NAME, "AVIRA-camera-${System.currentTimeMillis()}.jpg")
+          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+          put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AVIRA")
+          put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val outputUri = reactContext.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+          ?: throw IllegalStateException("Android could not prepare a camera output file.")
+        pendingCaptureOutputUri = outputUri
+        intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+          putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+      } else {
+        intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+          putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+        }
+      }
+      if (intent.resolveActivity(activity.packageManager) == null) {
+        pendingCaptureOutputUri?.let { reactContext.contentResolver.delete(it, null, null) }
+        pendingCaptureOutputUri = null
+        throw IllegalStateException("No compatible camera application is available.")
+      }
+      pendingCaptureKind = kind
+      pendingCapturePromise = promise
+      activity.startActivityForResult(intent, captureRequestCode)
+    } catch (error: Throwable) {
+      pendingCapturePromise = null
+      pendingCaptureKind = null
+      pendingCaptureOutputUri?.let { reactContext.contentResolver.delete(it, null, null) }
+      pendingCaptureOutputUri = null
+      promise.reject("camera_unavailable", error.message ?: "Android could not start camera capture.", error)
+    }
+  }
+
+  private fun handleCaptureResult(resultCode: Int, data: Intent?) {
+    val promise = pendingCapturePromise ?: return
+    val kind = pendingCaptureKind ?: "photo"
+    val sourceUri = pendingCaptureOutputUri ?: data?.data
+    pendingCapturePromise = null
+    pendingCaptureKind = null
+    pendingCaptureOutputUri = null
+    if (resultCode != Activity.RESULT_OK || sourceUri == null) {
+      sourceUri?.let { reactContext.contentResolver.delete(it, null, null) }
+      promise.resolve(Arguments.createArray())
+      return
+    }
+    try {
+      val mimeType = reactContext.contentResolver.getType(sourceUri) ?: if (kind == "photo") "image/jpeg" else "video/mp4"
+      val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: if (kind == "photo") "jpg" else "mp4"
+      val directory = File(reactContext.filesDir, "avira-media/imports")
+      if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA camera import directory.")
+      val destination = File(directory, "${UUID.randomUUID()}.${extension}")
+      reactContext.contentResolver.openInputStream(sourceUri)?.use { input ->
+        FileOutputStream(destination).use { output -> input.copyTo(output) }
+      } ?: throw IllegalStateException("Android could not read the captured media.")
+      reactContext.contentResolver.delete(sourceUri, null, null)
+      val item = Arguments.createMap().apply {
+        putString("uri", destination.toURI().toString())
+        putString("name", if (kind == "photo") "Camera photo.$extension" else "Camera video.$extension")
+        putString("mimeType", mimeType)
+        putString("kind", kind)
+        putDouble("sizeBytes", destination.length().toDouble())
+      }
+      promise.resolve(Arguments.createArray().apply { pushMap(item) })
+    } catch (error: Throwable) {
+      reactContext.contentResolver.delete(sourceUri, null, null)
+      promise.reject("camera_import_failed", error.message ?: "Android could not import the captured media.", error)
+    }
+  }
 
   @ReactMethod
   fun pickMedia(kind: String, multiple: Boolean, promise: Promise) {

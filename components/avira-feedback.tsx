@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Platform, Vibration } from "react-native";
+import { Platform } from "react-native";
 import { getAviraMediaCore } from "@/modules/avira-media-core/native-bridge";
 
 const PREFERENCES_KEY = "avira.feedback.preferences.v1";
@@ -26,7 +26,7 @@ const FeedbackContext = createContext<FeedbackContextValue>({
   previewSound: () => undefined,
 });
 
-type FeedbackAudioModule = { playFeedbackSound?: (volume: number) => void };
+type FeedbackAudioModule = { playFeedbackSound?: (volume: number) => void; playFeedbackHaptic?: (kind: FeedbackKind) => void; };
 
 export function AviraFeedbackProvider({ children }: { children: React.ReactNode }) {
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
@@ -54,12 +54,7 @@ export function AviraFeedbackProvider({ children }: { children: React.ReactNode 
 
   const emitHaptic = useCallback((kind: FeedbackKind) => {
     if (Platform.OS === "web") return;
-    if (Platform.OS === "ios") {
-      Vibration.vibrate();
-      return;
-    }
-    const duration = kind === "success" || kind === "error" ? 24 : kind === "commit" ? 18 : kind === "warning" ? 14 : kind === "select" ? 6 : 10;
-    Vibration.vibrate(duration);
+    getAviraMediaCore<FeedbackAudioModule>()?.playFeedbackHaptic?.(kind);
   }, []);
 
   const play = useCallback((force = false) => {

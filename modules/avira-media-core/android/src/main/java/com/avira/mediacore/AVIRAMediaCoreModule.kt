@@ -14,6 +14,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -81,6 +84,34 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       } catch (_: Throwable) {
         // Interface feedback is best-effort and must not interrupt editing.
       }
+    }
+  }
+
+  @ReactMethod fun playFeedbackHaptic(kind: String) {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      reactContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+      @Suppress("DEPRECATION")
+      reactContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
+    } ?: return
+    if (!vibrator.hasVibrator()) return
+    val (timings, amplitudes) = when (kind) {
+      "select" -> longArrayOf(0, 8) to intArrayOf(0, 42)
+      "commit" -> longArrayOf(0, 22) to intArrayOf(0, 105)
+      "success" -> longArrayOf(0, 16, 55, 24) to intArrayOf(0, 78, 0, 112)
+      "warning" -> longArrayOf(0, 28, 65, 28) to intArrayOf(0, 105, 0, 105)
+      "error" -> longArrayOf(0, 35, 45, 35) to intArrayOf(0, 125, 0, 125)
+      else -> longArrayOf(0, 12) to intArrayOf(0, 58)
+    }
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(timings, -1)
+      }
+    } catch (_: SecurityException) {
+      // Haptics are best-effort and must not interrupt the user's action.
     }
   }
 

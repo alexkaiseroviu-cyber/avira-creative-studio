@@ -61,6 +61,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.15.0")
     implementation("com.facebook.react:react-android")
     if (hermesEnabled.toBoolean()) implementation("com.facebook.react:hermes-android")
     else implementation jscFlavor

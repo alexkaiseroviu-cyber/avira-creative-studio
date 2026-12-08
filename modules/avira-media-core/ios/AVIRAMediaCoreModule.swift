@@ -33,6 +33,24 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   public override func supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }
   @objc public override static func requiresMainQueueSetup() -> Bool { false }
 
+  #if canImport(AVFoundation)
+  private var feedbackAudioPlayer: AVAudioPlayer?
+  #endif
+
+  @objc(playFeedbackSound:)
+  public func rnPlayFeedbackSound(_ volume: NSNumber) {
+    #if canImport(AVFoundation)
+    DispatchQueue.main.async {
+      guard let url = Bundle.main.url(forResource: "avira-tap", withExtension: "wav"),
+            let player = try? AVAudioPlayer(contentsOf: url) else { return }
+      player.volume = max(0, min(1, volume.floatValue))
+      player.prepareToPlay()
+      player.play()
+      self.feedbackAudioPlayer = player
+    }
+    #endif
+  }
+
   @objc(getCapabilities)
   public func getCapabilitiesForBridge() -> [String: Bool] { getCapabilitiesInternal() }
 

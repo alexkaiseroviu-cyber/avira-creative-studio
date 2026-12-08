@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useReducer, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -18,6 +17,7 @@ import {
 import { buildPhotoRenderRequest, renderPhotoToFile } from "@/features/photo/render";
 import { createPhotoRenderOutputUri } from "@/features/media/paths";
 import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
+import { pickNativeMedia } from "@/features/media/native-picker";
 
 type PhotoTool = "adjust" | "filters" | "crop";
 
@@ -122,11 +122,15 @@ export default function PhotoEditorScreen() {
   const importPhoto = async () => {
     feedback.trigger("tap");
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
-      if (result.canceled || !result.assets[0]?.uri) return;
-      const asset = result.assets[0];
+      const asset = (await pickNativeMedia("photo", false))[0];
+      if (!asset?.uri) return;
       dispatch({ type: "SOURCE_SELECTED", uri: asset.uri });
-      setSourceSize(asset.width && asset.height ? { width: asset.width, height: asset.height } : null);
+      try {
+        const size = await Image.getSize(asset.uri);
+        setSourceSize({ width: size.width, height: size.height });
+      } catch {
+        setSourceSize(null);
+      }
       setApplied(false);
       setRenderState("idle");
       setRenderMessage(null);

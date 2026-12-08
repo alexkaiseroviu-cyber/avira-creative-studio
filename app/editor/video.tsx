@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as DocumentPicker from "expo-document-picker";
 import { useAudioPlayer } from "expo-audio";
 import { router, useLocalSearchParams } from "@/lib/navigation/router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -28,6 +27,7 @@ import { CompositionPlayerView, compositionPlayerViewAvailable } from "@/compone
 import { buildCompositionSpec, compileTimeline, resolveGraphAt } from "@/features/timeline/compiler";
 import { DEFAULT_PX_PER_SECOND, dragDeltaToTimeUs, isTapDrag, rulerMarks, zoomTimeline } from "@/features/timeline/drag";
 import { clampTime, getActiveClip, getClipSourceTimeUs, timelineReducer, type TimelineState } from "@/features/timeline/model";
+import { pickNativeMedia } from "@/features/media/native-picker";
 
 const COMPOSITION_PLAYER_ID = "editor-main";
 const formatTime = (timeUs: number) => `${String(Math.floor(timeUs / 1_000_000 / 60)).padStart(2, "0")}:${String(Math.floor((timeUs / 1_000_000) % 60)).padStart(2, "0")}.${String(Math.floor((timeUs / 10_000) % 100)).padStart(2, "0")}`;
@@ -377,9 +377,9 @@ export default function VideoEditorScreen() {
   const relinkMissingMedia = async () => {
     const missingAssets = state.document.assets.filter((asset) => missingAssetIds.has(asset.id));
     if (!missingAssets.length) return;
-    const picked = await DocumentPicker.getDocumentAsync({ type: ["video/*", "audio/*", "image/*"], multiple: true, copyToCacheDirectory: false });
-    if (picked.canceled) return;
-    const candidates: RelinkCandidate[] = picked.assets.map((file) => ({ uri: file.uri, fileName: file.name, sizeBytes: typeof file.size === "number" ? file.size : undefined }));
+    const picked = await pickNativeMedia("all", true);
+    if (!picked.length) return;
+    const candidates: RelinkCandidate[] = picked.map((file) => ({ uri: file.uri, fileName: file.name, sizeBytes: typeof file.sizeBytes === "number" ? file.sizeBytes : undefined }));
     const matches = matchRelinkCandidates(missingAssets, candidates);
     if (!matches.length) {
       feedback.trigger("error");

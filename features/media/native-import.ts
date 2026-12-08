@@ -1,10 +1,10 @@
-import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import type { MediaAsset, NativeMediaImportAdapter } from "@/features/media/assets";
 import { getMediaEngine } from "@/features/media/engine";
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
 import { createProxyOutputUri } from "@/features/media/paths";
+import { pickNativeMedia } from "@/features/media/native-picker";
 
 /**
  * Shared queue for adapter-level proxy jobs. Callers that already own a queue
@@ -17,20 +17,17 @@ export const proxyJobQueue = new MediaJobQueue();
 
 type PickedMedia = Pick<MediaAsset, "kind" | "name" | "uri" | "mimeType" | "durationMs" | "width" | "height">;
 
-export const expoNativeMediaImportAdapter: NativeMediaImportAdapter = {
+export const nativeMediaImportAdapter: NativeMediaImportAdapter = {
   async pickMedia() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted && permission.accessPrivileges !== "limited") return [];
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, quality: 1 });
-    if (result.canceled) return [];
-    return result.assets.map((asset): PickedMedia => ({
-      kind: asset.type === "video" ? "video" : "photo",
-      name: asset.fileName ?? (asset.type === "video" ? "Untitled video" : "Untitled photo"),
+    const selected = await pickNativeMedia("all", true);
+    return selected.map((asset): PickedMedia => ({
+      kind: asset.kind,
+      name: asset.name,
       uri: asset.uri,
       mimeType: asset.mimeType,
-      durationMs: asset.duration ?? undefined,
-      width: asset.width || undefined,
-      height: asset.height || undefined,
+      durationMs: asset.durationMs,
+      width: asset.width,
+      height: asset.height,
     }));
   },
   async createProxy(asset, onProgress) {
@@ -81,7 +78,6 @@ export async function captureMedia(): Promise<PickedMedia[]> {
 }
 
 export async function pickAudioDocuments(): Promise<PickedMedia[]> {
-  const result = await DocumentPicker.getDocumentAsync({ type: "audio/*", multiple: true, copyToCacheDirectory: true });
-  if (result.canceled) return [];
-  return result.assets.map((asset) => ({ kind: "audio" as const, name: asset.name, uri: asset.uri, mimeType: asset.mimeType }));
+  const selected = await pickNativeMedia("audio", true);
+  return selected.map((asset) => ({ kind: "audio" as const, name: asset.name, uri: asset.uri, mimeType: asset.mimeType }));
 }

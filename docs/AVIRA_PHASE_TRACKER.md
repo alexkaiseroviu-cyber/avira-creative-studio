@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-08  
 **Branch:** `migration/no-expo-phase-2-rn-bridge-adapter`  
-**PR #66:** draft, open, mergeable_state **dirty**
+**PR #66:** draft, open — still **dirty** on GitHub until merge commit is pushed
 
 Status values: `done` | `in_progress` | `blocked` | `not_started`
 
@@ -10,11 +10,11 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 ## Phase 1 — Repository recovery & architecture audit
 
-| Item | Status | Evidence |
-|------|--------|----------|
-| Full subsystem audit + docs | **done** | `docs/AVIRA_MASTER_AUDIT.md`, `docs/AVIRA_ARCHITECTURE.md` |
-| Preserve existing work | **done** | No force-push / reset |
-| Branch reconcile with main | **blocked** | See Phase 2 |
+| Item | Status |
+|------|--------|
+| Full subsystem audit + docs | **done** |
+| Preserve existing work | **done** |
+| Branch reconcile with main | **in_progress** (resolved locally; push blocked) |
 
 ---
 
@@ -22,31 +22,37 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Resolve PR #66 conflicts with main | **blocked** | `update_pull_request_branch` → **merge conflict** (2026-12-08) |
-| Vitest + tsc on reconciled tip | **not_started** | Blocked on B1 |
-| Bare Android / iOS CI green | **not_started** | Blocked on B1 |
-| PR body updated with audit + conflict evidence | **in_progress** | Interactive PR update form pending user submit |
+| Resolve conflicts with main | **done locally** | Merge commit `4a57028` in sandbox; conflicts resolved |
+| Publish merge commit to origin | **blocked** | No git credentials in agent environment for `git push` |
+| Port main product files via API | **done** | brand.ts, identity test, bridge contract test, wallpaper export test |
+| Vitest + tsc on reconciled tip | **not_started** | Needs published merge tip |
+| Bare Android / iOS CI green | **not_started** | Needs published merge tip |
 
-### Conflict evidence (verified)
+### Local merge resolution (verified)
 
-- Updating the PR branch from current `main` failed with an explicit **merge conflict**.
-- Main tip tree `9a54286b27b3e2ebbed55d5795f74179d1d09590` still contains EAS/native-prebuild workflows this branch deletes:
-  - `.github/workflows/eas-build.yml`
-  - `.github/workflows/eas-update.yml`
-  - `.github/workflows/native-build.yml`
-  - plus `quality.yml` / `restore-lockfile.yml`
-- Migration branch removes those and adds `bare-native-build.yml`.
-- Additional likely conflicts: `package.json` (main `main: expo-router/entry` vs migration `index.js`), `babel.config.js`, `metro.config.js`.
+Conflicts and outcomes:
 
-### Resolution rules (required)
+| Path | Resolution |
+|------|------------|
+| `.github/workflows/eas-build.yml` | **Deleted** (migration keeps bare-native CI, not EAS) |
+| `app/(tabs)/create.tsx` | **Ours** — `@/lib/navigation/router` |
+| `app/editor/photo.tsx` | **Ours** — RN Image + native picker paths |
+| `app/editor/video.tsx` | **Ours** — zero-scroll panel editor UI |
+| `app/editor/wallpaper.tsx` | **Ours** — migration imports |
+| `constants/brand.ts` | Merged comment without “Expo Router” wording |
 
-1. Merge `main` into this branch (or rebase carefully); never discard migration commits.
-2. **Workflows:** keep migration outcome (no EAS cloud build/update; bare native CI only), unless main has non-Expo quality improvements worth porting.
-3. **Entry / package.json:** keep migration `index.js` + RN tooling; do not restore `expo-router/entry` as sole entry.
-4. Port legitimate product fixes from main that are not Expo-CI related.
-5. Push resolved tip; re-run CI until mergeable and green.
+Clean merges from main retained: branding SVG/components, wallpaper render export gate, completion inventory doc, native bridge + wallpaper export tests.
 
-**Environment note:** Full git clone of this repo failed in the audit sandbox (I/O errors). Conflict resolution needs a full git client (local or CI) with write access.
+### Required human action
+
+```bash
+# On a machine with GitHub auth and the local merge:
+cd /tmp/avira-finish   # or re-merge following the same rules
+git log -1 --oneline   # expect merge(main) commit
+git push origin migration/no-expo-phase-2-rn-bridge-adapter
+```
+
+After push: confirm PR #66 is no longer dirty, then run `pnpm test`, `pnpm check`, and bare-native CI.
 
 ---
 
@@ -58,31 +64,15 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 |-------|--------|
 | Navigation: expo-router → React Navigation | **not_started** |
 | Entry/Metro/Babel fully non-Expo | **in_progress** |
-| Image / picker / file-system | **in_progress** (source; device verify pending) |
-| Linking / OAuth / secure-store / notifications / etc. | **not_started** |
+| Image / picker / file-system | **in_progress** |
+| Linking / OAuth / secure-store / notifications | **not_started** |
 | Remove Expo packages / scripts / eas.json | **not_started** |
 
 ---
 
-## Phase 4 — Native media verification
+## Phase 4–5
 
-| Item | Status |
-|------|--------|
-| Compile AVIRAMediaCore both platforms | **not_started** |
-| Export / cancel / progress on device | **not_started** |
-| Picker + durable storage on device | **not_started** |
-| iOS composition player lifecycle | **not_started** |
-| Android capability honesty | **not_started** |
-
----
-
-## Phase 5 — Product completeness & release
-
-| Item | Status |
-|------|--------|
-| Editor parity | **in_progress** |
-| Project persistence | **in_progress** |
-| Store release gate | **not_started** |
+Unchanged: native media verification and store release gates remain **not_started** / product work **in_progress**.
 
 ---
 
@@ -90,10 +80,9 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 | ID | Blocker | Resolution |
 |----|---------|------------|
-| B1 | Merge conflict with main | Explicit merge with rules above |
-| B2 | No green bare-native CI on tip | After B1 |
-| B3 | Expo still required for nav/APIs | After B2, matrix execution |
-| B4 | Audit sandbox cannot full-clone repo | Resolve conflicts outside this environment |
+| B1 | Merge commit not on origin | Authenticated `git push` of resolved branch |
+| B2 | No green bare-native CI | After B1 |
+| B3 | Expo still required for nav/APIs | After B2 |
 
 ---
 
@@ -101,6 +90,7 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 | Ref | SHA |
 |-----|-----|
-| Migration head (Phase 1 docs) | `42d49237ad1da71937bc142d13bfd2ece2498bd8` |
-| PR base main (at open) | `14099b26cd3a4fe3b7954556fcc434c1afe91727` |
-| Main tree at audit | `9a54286b27b3e2ebbed55d5795f74179d1d09590` |
+| Remote tip (API ports) | see latest commits on branch |
+| Local merge (sandbox) | `4a57028` |
+| Main at merge | `9a54286` |
+| PR base (at open) | `14099b26` |

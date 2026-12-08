@@ -54,6 +54,7 @@ export default function ProjectsScreen() {
       </View>
     </View>
   </ScreenContainer>;
+}
 
 function ProjectRow({ project, index }: { project: StoredProject; index: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`Open ${project.document.title}`} style={styles.project} onPress={() => router.push({ pathname: "/editor/video", params: { projectId: project.document.id } })}><View style={[styles.thumb, index % 3 === 1 && styles.thumbAlt, index % 3 === 2 && styles.thumbThird]}><AviraMicroMark size={34} color={AVIRA_COLORS.platinum} pupil={AVIRA_COLORS.ivory} /><Text style={styles.thumbIndex}>{String(index + 1).padStart(2, "0")}</Text></View><View style={styles.copy}><Text numberOfLines={1} style={styles.projectTitle}>{project.document.title}</Text><Text style={styles.meta}>VIDEO · {formatDuration(project.document.durationUs)}</Text><Text style={styles.saved}>{formatSavedAt(project.savedAt)}</Text></View><Ionicons name="chevron-forward" size={19} color={AVIRA_COLORS.platinum} /></Pressable>;

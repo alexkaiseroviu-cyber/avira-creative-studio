@@ -1,5 +1,5 @@
 import Foundation
-import ExpoModulesCore
+import React
 
 #if canImport(AVFoundation)
 import AVFoundation
@@ -22,115 +22,86 @@ import CoreAudio
 
 /// Native iOS media adapter. The TypeScript fallback remains active until this
 /// module is compiled into an Expo/RN development build.
-public final class AVIRAMediaCoreModule: Module {
+@objc(AVIRAMediaCoreModule)
+public final class AVIRAMediaCoreModule: RCTEventEmitter {
   // Phase 0: proxy and production-export sessions live in separate
   // registries so cancelling one domain can never cancel the other.
   private var activeProxyExporters: [String: AVAssetExportSession] = [:]
   private var activeExportExporters: [String: AVAssetExportSession] = [:]
   private let exporterLock = NSLock()
 
-  public func definition() -> ModuleDefinition {
-    Name("AVIRAMediaCore")
-    Events("onProxyProgress", "onExportProgress")
-    Function("getCapabilities") { self.getCapabilities() }
-    AsyncFunction("renderPreview") { (request: [String: Any], promise: Promise) in
-      self.renderPreview(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("prepareProxy") { (request: [String: Any], promise: Promise) in
-      self.prepareProxy(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("cancelProxy") { (operationId: String) in
-      self.cancelProxy(operationId)
-    }
-    AsyncFunction("exportProject") { (request: [String: Any], promise: Promise) in
-      self.exportProject(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("cancelExport") { (operationId: String) in self.cancelExport(operationId) }
-    AsyncFunction("exportComposition") { (request: [String: Any], promise: Promise) in
-      self.exportComposition(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("compositionPlayerLoad") { (playerId: String, spec: [String: Any]) -> Bool in
-      AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self)
-    }
-    AsyncFunction("compositionPlayerSetPlaying") { (playerId: String, playing: Bool) in
-      AVIRACompositionPlayerRegistry.shared.setPlaying(playerId: playerId, playing: playing)
-    }
-    AsyncFunction("compositionPlayerSeek") { (playerId: String, timeUs: Double) in
-      AVIRACompositionPlayerRegistry.shared.seek(playerId: playerId, timeUs: timeUs)
-    }
-    View(AVIRACompositionPlayerView.self) {
-      Prop("playerId") { (view: AVIRACompositionPlayerView, playerId: String) in
-        view.playerId = playerId
-        AVIRACompositionPlayerRegistry.shared.register(view, playerId: playerId)
-      }
-      Prop("playing") { (view: AVIRACompositionPlayerView, playing: Bool) in
-        view.setPlaying(playing)
-      }
-      Events("onPlaybackStatus")
-    }
-    AsyncFunction("renderPhoto") { (request: [String: Any], promise: Promise) in
-      self.renderPhoto(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("saveToPhotoLibrary") { (request: [String: Any], promise: Promise) in
-      self.saveToPhotoLibrary(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("probeMedia") { (request: [String: Any], promise: Promise) in
-      self.probeMedia(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("extractWaveformPeaks") { (request: [String: Any], promise: Promise) in
-      self.extractWaveformPeaks(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("buildComposition") { (request: [String: Any], promise: Promise) in
-      self.buildComposition(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
+  public override func supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }
+  @objc public override static func requiresMainQueueSetup() -> Bool { false }
+
+  @objc(getCapabilities)
+  public func getCapabilitiesForBridge() -> [String: Bool] { getCapabilitiesInternal() }
+
+  @objc(renderPreview:resolver:rejecter:)
+  public func rnRenderPreview(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    renderPreview(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(prepareProxy:resolver:rejecter:)
+  public func rnPrepareProxy(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    prepareProxy(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(cancelProxy:)
+  public func rnCancelProxy(_ operationId: String) { cancelProxy(operationId) }
+  @objc(exportProject:resolver:rejecter:)
+  public func rnExportProject(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    exportProject(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(cancelExport:)
+  public func rnCancelExport(_ operationId: String) { cancelExport(operationId) }
+  @objc(exportComposition:resolver:rejecter:)
+  public func rnExportComposition(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    exportComposition(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(compositionPlayerLoad:spec:)
+  public func rnCompositionPlayerLoad(_ playerId: String, spec: [String: Any]) -> NSNumber {
+    NSNumber(value: AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self))
+  }
+  @objc(compositionPlayerSetPlaying:playing:)
+  public func rnCompositionPlayerSetPlaying(_ playerId: String, playing: Bool) {
+    AVIRACompositionPlayerRegistry.shared.setPlaying(playerId: playerId, playing: playing)
+  }
+  @objc(compositionPlayerSeek:timeUs:)
+  public func rnCompositionPlayerSeek(_ playerId: String, timeUs: Double) {
+    AVIRACompositionPlayerRegistry.shared.seek(playerId: playerId, timeUs: timeUs)
+  }
+  @objc(renderPhoto:resolver:rejecter:)
+  public func rnRenderPhoto(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    renderPhoto(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(saveToPhotoLibrary:resolver:rejecter:)
+  public func rnSaveToPhotoLibrary(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    saveToPhotoLibrary(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(probeMedia:resolver:rejecter:)
+  public func rnProbeMedia(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    probeMedia(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(extractWaveformPeaks:resolver:rejecter:)
+  public func rnExtractWaveformPeaks(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    extractWaveformPeaks(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(buildComposition:resolver:rejecter:)
+  public func rnBuildComposition(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    buildComposition(request) { self.resolve($0, resolve: resolve, reject: reject) }
   }
 
-  func getCapabilities() -> [String: Bool] {
+  private func resolve(_ result: Result<[String: Any], Error>, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    switch result {
+    case .success(let value): resolve(value)
+    case .failure(let error):
+      let nativeError = error as NSError
+      reject(nativeError.domain, nativeError.localizedDescription, nativeError)
+    }
+  }
+  private func sendEvent(_ eventName: String, _ body: [String: Any]) {
+    sendEvent(withName: eventName, body: body)
+  }
+
+  private func getCapabilitiesInternal() -> [String: Bool] {
     #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
     let proxyGeneration = true
     #else

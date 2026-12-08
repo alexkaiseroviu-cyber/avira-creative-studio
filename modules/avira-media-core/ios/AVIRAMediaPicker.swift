@@ -6,7 +6,7 @@ import UIKit
 
 /// Native, Expo-free media selection. Files are copied into durable app-owned
 /// storage before their URIs are returned to JavaScript.
-final class AVIRAMediaPicker: NSObject, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
+final class AVIRAMediaPicker: NSObject, PHPickerViewControllerDelegate, UIDocumentPickerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
   private static var active: AVIRAMediaPicker?
   private var resolve: RCTPromiseResolveBlock?
   private var reject: RCTPromiseRejectBlock?
@@ -51,6 +51,79 @@ final class AVIRAMediaPicker: NSObject, PHPickerViewControllerDelegate, UIDocume
       var presenter = root
       while let presented = presenter.presentedViewController { presenter = presented }
       presenter.present(controller, animated: true)
+    }
+  }
+
+  static func capture(resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.main.async {
+      guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+        rejecter("camera_unavailable", "This device does not provide a camera.", nil)
+        return
+      }
+      guard active == nil else {
+        rejecter("picker_busy", "Another media selection is already open.", nil)
+        return
+      }
+      let coordinator = AVIRAMediaPicker()
+      coordinator.resolve = resolver
+      coordinator.reject = rejecter
+      active = coordinator
+      let camera = UIImagePickerController()
+      camera.sourceType = .camera
+      camera.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+      camera.cameraCaptureMode = .photo
+      camera.videoQuality = .typeHigh
+      camera.allowsEditing = false
+      camera.delegate = coordinator
+      guard let root = UIApplication.shared.connectedScenes
+        .compactMap({ $0 as? UIWindowScene })
+        .flatMap({ $0.windows })
+        .first(where: { $0.isKeyWindow })?.rootViewController else {
+        coordinator.finishFailure(code: "camera_unavailable", message: "iOS could not find an active screen for the camera.")
+        return
+      }
+      var presenter = root
+      while let presented = presenter.presentedViewController { presenter = presented }
+      presenter.present(camera, animated: true)
+    }
+  }
+
+  func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    picker.dismiss(animated: true)
+    if let movieURL = info[.mediaURL] as? URL {
+      finish([copyIntoDurableStorage(movieURL, kind: "video", suggestedName: movieURL.lastPathComponent)].compactMap { $0 })
+      return
+    }
+    if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.96),
+       let item = writeDataIntoDurableStorage(data, kind: "photo", extension: "jpg", suggestedName: "Camera photo.jpg") {
+      finish([item])
+    } else {
+      finish([])
+    }
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    picker.dismiss(animated: true)
+    finish([])
+  }
+
+  private func writeDataIntoDurableStorage(_ data: Data, kind: String, extension ext: String, suggestedName: String) -> [String: Any]? {
+    let manager = FileManager.default
+    do {
+      let directory = manager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("avira-media/imports", isDirectory: true)
+      try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+      let destination = directory.appendingPathComponent("\(UUID().uuidString).\(ext)")
+      try data.write(to: destination, options: .atomic)
+      return [
+        "uri": destination.absoluteString,
+        "name": suggestedName,
+        "mimeType": kind == "photo" ? "image/jpeg" : "application/octet-stream",
+        "kind": kind,
+        "sizeBytes": data.count,
+      ]
+    } catch {
+      return nil
     }
   }
 

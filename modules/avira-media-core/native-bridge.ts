@@ -1,41 +1,28 @@
 import { NativeEventEmitter, NativeModules, Platform } from "react-native";
-import { requireNativeModule } from "expo-modules-core";
 
 type EventSubscription = { remove: () => void };
-type ExpoEventModule = {
-  addListener?: (eventName: string, listener: (event: unknown) => void) => EventSubscription;
+
+type NativeMediaCoreModule = {
+  addListener?: (eventName: string) => void;
+  removeListeners?: (count: number) => void;
 };
 
 /**
- * Transitional resolver: prefer the bare React Native module when registered,
- * while keeping the existing Expo development build operational during migration.
- * The native implementation and JS API contract remain AVIRAMediaCore.
+ * Bare React Native resolver for AVIRAMediaCore.
+ * The native package is registered through React Native autolinking on iOS
+ * and Android. Web intentionally has no native media implementation.
  */
 export function getAviraMediaCore<T>(): T | null {
   if (Platform.OS === "web") return null;
-  const reactNativeModule = NativeModules.AVIRAMediaCore as T | undefined;
-  if (reactNativeModule) return reactNativeModule;
-  try {
-    return requireNativeModule<T>("AVIRAMediaCore");
-  } catch {
-    return null;
-  }
+  return (NativeModules.AVIRAMediaCore as T | undefined) ?? null;
 }
 
-/** Subscribe through RN's NativeEventEmitter or the legacy Expo event API. */
+/** Subscribe to native media progress through React Native's event emitter. */
 export function addAviraMediaCoreListener<T>(
   eventName: string,
   listener: (event: T) => void,
 ): EventSubscription | undefined {
-  if (Platform.OS === "web") return undefined;
-  const reactNativeModule = NativeModules.AVIRAMediaCore;
-  if (reactNativeModule) {
-    return new NativeEventEmitter(reactNativeModule).addListener(eventName, listener as (...args: readonly Object[]) => unknown);
-  }
-  try {
-    const expoModule = requireNativeModule<ExpoEventModule>("AVIRAMediaCore");
-    return expoModule.addListener?.(eventName, listener as (event: unknown) => void);
-  } catch {
-    return undefined;
-  }
+  const module = getAviraMediaCore<NativeMediaCoreModule>();
+  if (!module) return undefined;
+  return new NativeEventEmitter(module as never).addListener(eventName, listener as (...args: readonly Object[]) => unknown);
 }

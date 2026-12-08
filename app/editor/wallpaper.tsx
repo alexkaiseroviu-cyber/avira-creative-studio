@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "@/lib/navigation/router";
 import { useEffect, useReducer, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { VectraProductStamp } from "@/components/vectra-brand";
@@ -18,6 +18,9 @@ import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
 
 export default function WallpaperEditorScreen() {
+  const { height: viewportHeight } = useWindowDimensions();
+  const compactViewport = viewportHeight < 760;
+  const previewHeight = Math.max(190, Math.min(310, Math.round(viewportHeight * 0.34)));
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
   const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -112,7 +115,7 @@ export default function WallpaperEditorScreen() {
 
   return (
     <ScreenContainer>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={[styles.content, compactViewport && styles.contentCompact]}>
         <View style={styles.header}>
           <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.iconButton}>
             <Ionicons color={AVIRA_COLORS.porcelain} name="chevron-back" size={22} />
@@ -142,7 +145,7 @@ export default function WallpaperEditorScreen() {
           </View>
         </View>
         <View style={[styles.previewShell, previewAppearance === "light" && styles.previewShellLight]}>
-          <View style={[styles.wallpaper, { aspectRatio: device.width / device.height }]}>
+          <View style={[styles.wallpaper, { height: previewHeight, width: Math.min(285, previewHeight * (device.width / device.height)) }]}>
             {document.sourceUri ? <Image source={{ uri: document.sourceUri }} contentFit="cover" style={styles.sourceImage} /> : <>
               <View style={styles.glow} />
               <View style={styles.orbitLarge} />
@@ -171,7 +174,7 @@ export default function WallpaperEditorScreen() {
 
         <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Export renders your imported image at the exact panel size above and saves it to your photo library. Live wallpaper is not offered: iOS has no public live-wallpaper API, so AVIRA does not present a control for it."}</Text></View></View>
         <VectraProductStamp compact />
-      </ScrollView>
+      </View>
     </ScreenContainer>
   );
 }
@@ -182,7 +185,8 @@ function ToolButton({ icon, label, active, disabled, onPress }: { icon: keyof ty
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 20, paddingBottom: 44, gap: 18 },
+  content: { flex: 1, minHeight: 0, justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  contentCompact: { paddingVertical: 4, gap: 5 },
   header: { alignItems: "center", flexDirection: "row", gap: 12, paddingTop: 8 },
   iconButton: { alignItems: "center", backgroundColor: AVIRA_COLORS.graphite, borderRadius: 14, height: 42, justifyContent: "center", width: 42 },
   titleGroup: { flex: 1 },
@@ -197,7 +201,7 @@ const styles = StyleSheet.create({
   previewModeButtonTextActive: { color: AVIRA_COLORS.accentStart },
   previewShell: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 24, borderWidth: 1, padding: 12 },
   previewShellLight: { backgroundColor: AVIRA_COLORS.wallpaperPreviewLight, borderColor: AVIRA_COLORS.wallpaperPreviewLight },
-  wallpaper: { alignSelf: "center", backgroundColor: "#171B2B", borderRadius: 18, maxHeight: 500, maxWidth: 285, overflow: "hidden", width: "100%" },
+  wallpaper: { alignSelf: "center", backgroundColor: "#171B2B", borderRadius: 18, maxWidth: 285, overflow: "hidden" },
   sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   exportMessage: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 12, lineHeight: 17 },
   glow: { backgroundColor: "#694B8F", borderRadius: 180, height: 260, opacity: 0.55, position: "absolute", right: -80, top: 80, width: 260 },

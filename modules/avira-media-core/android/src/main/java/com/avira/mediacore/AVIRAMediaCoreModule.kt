@@ -110,7 +110,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
           try { previous.pause(); previous.flush(); previous.stop() } catch (_: Throwable) { }
           try { previous.release() } catch (_: Throwable) { }
         }
-        track = AudioTrack(
+        val createdTrack = AudioTrack(
           AudioManager.STREAM_SYSTEM,
           sampleRate,
           AudioFormat.CHANNEL_OUT_MONO,
@@ -118,14 +118,15 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
           samples.size * 2,
           AudioTrack.MODE_STATIC
         )
-        if (track.state != AudioTrack.STATE_INITIALIZED) {
-          track.release()
+        track = createdTrack
+        if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+          createdTrack.release()
           return@post
         }
-        feedbackTrack = track
-        track.write(samples, 0, samples.size)
-        track.play()
-        val activeTrack = track
+        feedbackTrack = createdTrack
+        createdTrack.write(samples, 0, samples.size)
+        createdTrack.play()
+        val activeTrack = createdTrack
         Handler(Looper.getMainLooper()).postDelayed({
           if (feedbackTrack === activeTrack) {
             feedbackTrack = null

@@ -11,11 +11,11 @@ import { createMediaLibraryDocument, createPendingAsset, loadMediaLibrary, media
 import { MediaJobQueue } from "@/features/media/job-queue";
 import { getMediaEngine } from "@/features/media/engine";
 import { proxyProfileForKind, validateProxyRequest } from "@/features/media/native-engine";
-import { captureMedia, expoNativeMediaImportAdapter, pickAudioDocuments } from "@/features/media/native-import";
+import { captureMedia, nativeMediaImportAdapter, pickAudioDocuments } from "@/features/media/native-import";
 import { createProxyOutputUri } from "@/features/media/paths";
 
 const items = [["Media Import", "Local photos, video, and audio with proxy-ready metadata", "timeline"], ["Templates", "Layout systems and ready-to-edit designs", "timeline"], ["Stickers", "Expressive marks and illustrations", "ai"], ["Audio", "Music, beats, and sound effects", "timeline"], ["Presets", "Color, effects, and motion recipes", "crop"]] as const;
-type PickedMedia = Awaited<ReturnType<typeof expoNativeMediaImportAdapter.pickMedia>>;
+type PickedMedia = Awaited<ReturnType<typeof nativeMediaImportAdapter.pickMedia>>;
 
 export default function AssetsScreen() {
   const feedback = useAviraFeedback();
@@ -64,7 +64,7 @@ export default function AssetsScreen() {
           report(1);
           return result.proxyUri;
         }
-        return expoNativeMediaImportAdapter.createProxy(pending, report);
+        return nativeMediaImportAdapter.createProxy(pending, report);
       });
       return job.promise.then((proxyUri) => {
         dispatch({ type: "PROXY_READY", assetId: pending.id, proxyUri });
@@ -101,7 +101,7 @@ export default function AssetsScreen() {
         report(1);
         return result.proxyUri;
       }
-      return expoNativeMediaImportAdapter.createProxy(asset, report);
+      return nativeMediaImportAdapter.createProxy(asset, report);
     });
     try {
       const proxyUri = await job.promise;
@@ -137,7 +137,7 @@ export default function AssetsScreen() {
         <View style={styles.importIcon}><Ionicons color={AVIRA_COLORS.platinum} name="cloud-upload-outline" size={20} /></View>
         <View style={styles.importCopy}><Text style={styles.importTitle}>{proxying ? "Preparing proxies…" : importing ? "Importing locally…" : "Bring in media"}</Text><Text style={styles.importDetail}>Photos, video, and audio stay on this device.</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Open camera" disabled={importing || proxying} onPress={() => runImport(captureMedia)} style={styles.cameraButton}><Ionicons color={AVIRA_COLORS.platinum} name="camera-outline" size={20} /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Import photos and videos" disabled={importing || proxying} onPress={() => runImport(() => expoNativeMediaImportAdapter.pickMedia())} style={styles.importButton}><Ionicons color={AVIRA_COLORS.obsidian} name="add" size={22} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Import photos and videos" disabled={importing || proxying} onPress={() => runImport(() => nativeMediaImportAdapter.pickMedia())} style={styles.importButton}><Ionicons color={AVIRA_COLORS.obsidian} name="add" size={22} /></Pressable>
       </View>
       <Pressable disabled={importing || proxying} onPress={() => runImport(pickAudioDocuments)} style={styles.audioButton}><Ionicons color={AVIRA_COLORS.obsidian} name="musical-notes-outline" size={17} /><Text style={styles.audioButtonText}>Import audio files</Text></Pressable>
       <View style={styles.grid}>{items.map(([title, detail, icon]) => <View key={title} style={styles.card}><AviraMotionIcon kind={icon} size={30} /><View style={styles.cardCopy}><Text style={styles.cardTitle}>{title}</Text><Text numberOfLines={2} style={styles.cardDetail}>{detail}</Text></View></View>)}</View>

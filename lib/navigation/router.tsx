@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useMemo } from "react";
 
 export type RouteParams = Record<string, string | string[] | undefined>;
 export type RouteTarget = string | { pathname: string; params?: RouteParams };

@@ -26,7 +26,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, NativeModules: {} }));
 vi.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true, accessPrivileges: "all" })),
   launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),

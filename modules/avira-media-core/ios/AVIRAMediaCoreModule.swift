@@ -35,20 +35,62 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   @objc public override static func requiresMainQueueSetup() -> Bool { false }
 
   #if canImport(AVFoundation)
-  private var feedbackAudioPlayer: AVAudioPlayer?
+  private var feedbackAudioEngine: AVAudioEngine?
   #endif
 
-  @objc(playFeedbackSound:)
-  public func rnPlayFeedbackSound(_ volume: NSNumber) {
+  @objc(playFeedbackSound:volume:)
+  public func rnPlayFeedbackSound(_ kind: String, volume: NSNumber) {
     #if canImport(AVFoundation)
     DispatchQueue.main.async {
-      self.feedbackAudioPlayer?.stop()
-      guard let url = Bundle.main.url(forResource: "avira-tap", withExtension: "wav"),
-            let player = try? AVAudioPlayer(contentsOf: url) else { return }
-      player.volume = max(0, min(1, volume.floatValue))
-      player.prepareToPlay()
-      player.play()
-      self.feedbackAudioPlayer = player
+      self.feedbackAudioEngine?.stop()
+      let cues: [(Double, Double)] = {
+        switch kind {
+        case "select": return [(2200, 0.024)]
+        case "commit": return [(880, 0.038), (1320, 0.052)]
+        case "success": return [(880, 0.038), (1175, 0.048), (1568, 0.066)]
+        case "warning": return [(740, 0.075), (587, 0.085)]
+        case "error": return [(440, 0.085), (330, 0.105)]
+        default: return [(1760, 0.028)]
+        }
+      }()
+      let sampleRate = 48_000.0
+      let frameCount = AVAudioFrameCount(cues.reduce(0.0) { $0 + $1.1 } * sampleRate)
+      guard frameCount > 0,
+            let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+            let samples = buffer.floatChannelData?[0] else { return }
+      buffer.frameLength = frameCount
+      let gain = max(0, min(1, volume.floatValue)) * 0.16
+      var cursor = 0
+      for (frequency, duration) in cues {
+        let count = Int(duration * sampleRate)
+        for index in 0..<count where cursor < Int(frameCount) {
+          let attack = min(1.0, Double(index) / (sampleRate * 0.004))
+          let release = min(1.0, Double(count - index) / (sampleRate * 0.012))
+          let envelope = min(attack, release)
+          samples[cursor] = frequency == 0 ? 0 : Float(sin(2.0 * Double.pi * frequency * Double(index) / sampleRate) * gain * envelope)
+          cursor += 1
+        }
+      }
+      let engine = AVAudioEngine()
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      engine.connect(player, to: engine.mainMixerNode, format: format)
+      do {
+        try engine.start()
+        player.scheduleBuffer(buffer, completionHandler: nil)
+        player.play()
+        self.feedbackAudioEngine = engine
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(frameCount) / sampleRate + 0.1) {
+          if self.feedbackAudioEngine === engine {
+            engine.stop()
+            self.feedbackAudioEngine = nil
+          }
+        }
+      } catch {
+        engine.stop()
+        self.feedbackAudioEngine = nil
+      }
     }
     #endif
   }

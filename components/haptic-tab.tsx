@@ -1,16 +1,7 @@
-import type { BottomTabBarButtonProps } from "expo-router/js-tabs";
-import { PlatformPressable } from "expo-router/react-navigation";
+import { Pressable, type PressableProps } from "react-native";
 import { useAviraFeedback } from "@/components/avira-feedback";
 
-export function HapticTab(props: BottomTabBarButtonProps) {
+export function HapticTab({ onPressIn, ...props }: PressableProps) {
   const feedback = useAviraFeedback();
-  return (
-    <PlatformPressable
-      {...props}
-      onPressIn={(ev) => {
-        feedback.trigger("select");
-        props.onPressIn?.(ev);
-      }}
-    />
-  );
+  return <Pressable {...props} onPressIn={(event) => { feedback.trigger("select"); onPressIn?.(event); }} />;
 }

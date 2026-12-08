@@ -2,7 +2,7 @@
 #import <React/RCTEventEmitter.h>
 #import <React/RCTViewManager.h>
 
-@interface RCT_EXTERN_MODULE(AVIRAMediaCoreModule, RCTEventEmitter)
+@interface RCT_EXTERN_MODULE(AVIRAMediaCore, RCTEventEmitter)
 RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(getCapabilities)
 RCT_EXTERN_METHOD(renderPreview:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(prepareProxy:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

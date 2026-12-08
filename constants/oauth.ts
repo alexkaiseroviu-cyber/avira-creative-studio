@@ -70,7 +70,7 @@ const encodeState = (value: string) => {
  * - Native: uses deep link scheme
  */
 export const getRedirectUri = () => {
-  if (ReactNative.Platform.OS === "web") {
+  if (Platform.OS === "web") {
     return `${getApiBaseUrl()}/api/oauth/callback`;
   } else {
     return `${env.deepLinkScheme}://oauth/callback`;
@@ -106,7 +106,7 @@ export const getLoginUrl = () => {
 export async function startOAuthLogin(): Promise<string | null> {
   const loginUrl = getLoginUrl();
 
-  if (ReactNative.Platform.OS === "web") {
+  if (Platform.OS === "web") {
     // On web, just redirect
     if (typeof window !== "undefined") {
       window.location.href = loginUrl;

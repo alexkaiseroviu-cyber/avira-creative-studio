@@ -16,7 +16,7 @@ type Props = PropsWithChildren<{
  * Content is deliberately not scrollable; callers must page or navigate
  * between bounded content panels instead of placing an unbounded list here.
  */
-export default function ParallaxScrollView({
+export default function FixedHeaderView({
   children,
   headerImage,
   headerBackgroundColor,

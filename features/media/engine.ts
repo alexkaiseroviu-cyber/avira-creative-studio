@@ -1,6 +1,5 @@
-import { requireNativeModule } from "expo-modules-core";
-import { Platform } from "react-native";
 import { validateProbeResult } from "@/features/media/probe";
+import { addAviraMediaCoreListener, getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
 import type { CompositionSpec } from "@/features/timeline/compiler";
 import {
   unavailableNativeMediaEngine,
@@ -35,13 +34,12 @@ type NativeMediaModule = {
   probeMedia?: (request: { uri: string }) => Promise<unknown>;
   extractWaveformPeaks?: (request: { uri: string; bucketCount: number }) => Promise<unknown>;
   buildComposition?: (request: unknown) => Promise<unknown>;
-  addListener?: (eventName: "onProxyProgress" | "onExportProgress", listener: (event: NativeMediaProgressEvent) => void) => NativeEventSubscription;
 };
 
 function nativeModule(): NativeMediaModule | null {
   if (Platform.OS === "web") return null;
   try {
-    return requireNativeModule<NativeMediaModule>("AVIRAMediaCore");
+    return getAviraMediaCore<NativeMediaModule>();
   } catch {
     return null;
   }
@@ -71,7 +69,7 @@ function nativeOperation<T extends ProxyRequest | ExportRequest | CompositionExp
     if (abortHandler && options?.signal) options.signal.removeEventListener("abort", abortHandler);
   };
   if (options?.onProgress && eventName && module.addListener) {
-    subscription = module.addListener(eventName, (event) => {
+    subscription = addAviraMediaCoreListener<NativeMediaProgressEvent>(eventName, (event) => {
       if (event.operationId === operationId) options.onProgress?.(Math.max(0, Math.min(1, event.progress)));
     });
   }

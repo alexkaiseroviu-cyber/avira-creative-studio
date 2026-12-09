@@ -1,6 +1,7 @@
 import Foundation
 import React
 import UIKit
+import Security
 
 #if canImport(AVFoundation)
 import AVFoundation
@@ -37,6 +38,65 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   #if canImport(AVFoundation)
   private var feedbackAudioEngine: AVAudioEngine?
   #endif
+
+
+  // Credentials are stored in the iOS Keychain and never in app preferences.
+  private let secureStorageService = "space.manus.avira.t109812631863021.secure-storage"
+
+  @objc(getSecureValue:resolver:rejecter:)
+  public func rnGetSecureValue(_ key: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne
+    ]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { resolve(NSNull()); return }
+    guard status == errSecSuccess, let data = result as? Data,
+          let value = String(data: data, encoding: .utf8) else {
+      reject("secure_storage_read", "iOS could not read the Keychain value (status \(status)).", nil)
+      return
+    }
+    resolve(value)
+  }
+
+  @objc(setSecureValue:value:resolver:rejecter:)
+  public func rnSetSecureValue(_ key: String, value: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard !key.isEmpty else { reject("secure_storage_write", "Secure storage key cannot be empty.", nil); return }
+    let base: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key
+    ]
+    let data = Data(value.utf8)
+    let updateStatus = SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    if updateStatus == errSecSuccess { resolve(true); return }
+    guard updateStatus == errSecItemNotFound else {
+      reject("secure_storage_write", "iOS could not update the Keychain value (status \(updateStatus)).", nil)
+      return
+    }
+    var add = base
+    add[kSecValueData as String] = data
+    add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    let addStatus = SecItemAdd(add as CFDictionary, nil)
+    if addStatus == errSecSuccess { resolve(true) }
+    else { reject("secure_storage_write", "iOS could not add the Keychain value (status \(addStatus)).", nil) }
+  }
+
+  @objc(deleteSecureValue:resolver:rejecter:)
+  public func rnDeleteSecureValue(_ key: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key
+    ]
+    let status = SecItemDelete(query as CFDictionary)
+    if status == errSecSuccess || status == errSecItemNotFound { resolve(true) }
+    else { reject("secure_storage_delete", "iOS could not delete the Keychain value (status \(status)).", nil) }
+  }
 
   @objc(pickMedia:multiple:resolver:rejecter:)
   public func rnPickMedia(_ kind: String, multiple: Bool, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {

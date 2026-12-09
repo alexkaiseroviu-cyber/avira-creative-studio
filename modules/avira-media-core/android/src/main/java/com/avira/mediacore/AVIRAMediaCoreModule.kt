@@ -28,6 +28,14 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
@@ -95,6 +103,82 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
   }
 
   override fun getName() = "AVIRAMediaCore"
+
+  // Session credentials are encrypted with an AES-256-GCM key protected by Android Keystore.
+  private val secureStorageAlias = "avira_secure_storage_v1"
+  private val secureStoragePreferences by lazy {
+    reactContext.getSharedPreferences("avira_secure_storage", android.content.Context.MODE_PRIVATE)
+  }
+
+  private fun secureStorageKey(): SecretKey {
+    val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (keyStore.getKey(secureStorageAlias, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(
+      KeyGenParameterSpec.Builder(
+        secureStorageAlias,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+      )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setRandomizedEncryptionRequired(true)
+        .build()
+    )
+    return generator.generateKey()
+  }
+
+  @ReactMethod
+  fun getSecureValue(key: String, promise: Promise) {
+    try {
+      val stored = secureStoragePreferences.getString(key, null)
+      if (stored == null) {
+        promise.resolve(null)
+        return
+      }
+      val payload = Base64.decode(stored, Base64.NO_WRAP)
+      if (payload.size <= 12) throw IllegalStateException("Stored secure value is malformed.")
+      val iv = payload.copyOfRange(0, 12)
+      val ciphertext = payload.copyOfRange(12, payload.size)
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.DECRYPT_MODE, secureStorageKey(), GCMParameterSpec(128, iv))
+      promise.resolve(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_read", "Android could not read the encrypted secure value.", error)
+    }
+  }
+
+  @ReactMethod
+  fun setSecureValue(key: String, value: String, promise: Promise) {
+    try {
+      require(key.isNotBlank()) { "Secure storage key cannot be empty." }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, secureStorageKey())
+      val iv = cipher.iv
+      val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+      val payload = iv + ciphertext
+      val saved = secureStoragePreferences.edit()
+        .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
+        .commit()
+      if (!saved) throw IllegalStateException("Encrypted secure value could not be persisted.")
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_write", "Android could not store the encrypted secure value.", error)
+    }
+  }
+
+  @ReactMethod
+  fun deleteSecureValue(key: String, promise: Promise) {
+    try {
+      val deleted = secureStoragePreferences.edit().remove(key).commit()
+      if (!deleted && secureStoragePreferences.contains(key)) {
+        throw IllegalStateException("Secure value could not be deleted.")
+      }
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_delete", "Android could not delete the secure value.", error)
+    }
+  }
+
 
   @ReactMethod
   fun captureMedia(promise: Promise) {

@@ -1,8 +1,8 @@
-import React from "react";
 import {
   requireNativeComponent,
   type ColorValue,
   type StyleProp,
+  type ViewProps,
   type ViewStyle,
 } from "react-native";
 
@@ -14,7 +14,7 @@ type IconSymbolName =
 
 type SymbolWeight = "ultraLight" | "thin" | "light" | "regular" | "medium" | "semibold" | "bold" | "heavy" | "black";
 
-type NativeSymbolProps = {
+type NativeSymbolProps = ViewProps & {
   symbolName: IconSymbolName;
   pointSize: number;
   weight: SymbolWeight;

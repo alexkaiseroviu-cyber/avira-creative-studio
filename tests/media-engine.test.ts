@@ -9,7 +9,9 @@ vi.mock("react-native", () => ({
   NativeEventEmitter: class { addListener() { return { remove: vi.fn() }; } },
 }));
 
+/* eslint-disable import/first -- vitest mock must precede imports */
 import { getMediaEngine } from "../features/media/engine";
+/* eslint-enable import/first */
 
 describe("A.V.I.R.A. native media bridge cancellation", () => {
   beforeEach(() => {

@@ -37,3 +37,10 @@ RCT_EXPORT_VIEW_PROPERTY(playerId, NSString)
 RCT_EXPORT_VIEW_PROPERTY(playing, BOOL)
 RCT_EXPORT_VIEW_PROPERTY(onPlaybackStatus, RCTDirectEventBlock)
 @end
+
+@interface RCT_EXTERN_MODULE(AVIRASF_SymbolViewManager, RCTViewManager)
+RCT_EXPORT_VIEW_PROPERTY(symbolName, NSString)
+RCT_EXPORT_VIEW_PROPERTY(pointSize, NSNumber)
+RCT_EXPORT_VIEW_PROPERTY(weight, NSString)
+RCT_EXPORT_VIEW_PROPERTY(symbolTintColor, UIColor)
+@end

@@ -53,7 +53,7 @@ export async function storagePut(
   // 2. PUT file directly to S3
   const blob =
     typeof data === "string"
-      ? new Blob([data], { type: contentType })
+      ? new Blob([data], { type: contentType, lastModified: Date.now() })
       : new Blob([data as any], { type: contentType });
 
   const uploadResp = await fetch(s3Url, {

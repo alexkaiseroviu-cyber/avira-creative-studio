@@ -44,7 +44,6 @@ export function IconSymbol({
       weight={weight}
       symbolTintColor={color}
       style={[{ width: size, height: size }, style]}
-      accessible={false}
     />
   );
 }

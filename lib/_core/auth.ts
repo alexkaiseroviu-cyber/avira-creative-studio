@@ -32,7 +32,7 @@ export async function getSessionToken(): Promise<string | null> {
       return null;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Getting session token...");
     const token = await getNativeSecureStorage().getSecureValue(SESSION_TOKEN_KEY);
     return token;
@@ -50,10 +50,10 @@ export async function setSessionToken(token: string): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Setting session token...");
     await getNativeSecureStorage().setSecureValue(SESSION_TOKEN_KEY, token);
-    console.log("[Auth] Session token stored in SecureStore successfully");
+    console.log("[Auth] Session token stored in native secure storage successfully");
   } catch (error) {
     console.error("[Auth] Failed to set session token");
     throw error;
@@ -68,10 +68,10 @@ export async function removeSessionToken(): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Removing session token...");
     await getNativeSecureStorage().deleteSecureValue(SESSION_TOKEN_KEY);
-    console.log("[Auth] Session token removed from SecureStore successfully");
+    console.log("[Auth] Session token removed from native secure storage successfully");
   } catch {
     console.error("[Auth] Failed to remove session token");
   }
@@ -86,8 +86,8 @@ export async function getUserInfo(): Promise<User | null> {
       // Use localStorage for web
       info = window.localStorage.getItem(USER_INFO_KEY);
     } else {
-      // Use SecureStore for native
-      info = await SecureStore.getItemAsync(USER_INFO_KEY);
+      // Use native secure storage for native
+      info = await getNativeSecureStorage().getSecureValue(USER_INFO_KEY);
     }
 
     if (!info) {
@@ -114,9 +114,9 @@ export async function setUserInfo(user: User): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
-    await SecureStore.setItemAsync(USER_INFO_KEY, JSON.stringify(user));
-    console.log("[Auth] User info stored in SecureStore successfully");
+    // Use native secure storage for native
+    await getNativeSecureStorage().setSecureValue(USER_INFO_KEY, JSON.stringify(user));
+    console.log("[Auth] User info stored in native secure storage successfully");
   } catch {
     console.error("[Auth] Failed to set user info");
   }
@@ -130,8 +130,8 @@ export async function clearUserInfo(): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
-    await SecureStore.deleteItemAsync(USER_INFO_KEY);
+    // Use native secure storage for native
+    await getNativeSecureStorage().deleteSecureValue(USER_INFO_KEY);
   } catch {
     console.error("[Auth] Failed to clear user info");
   }

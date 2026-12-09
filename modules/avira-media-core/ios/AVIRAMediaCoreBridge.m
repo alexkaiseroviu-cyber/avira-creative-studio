@@ -1,6 +1,7 @@
 #import <React/RCTBridgeModule.h>
 #import <React/RCTEventEmitter.h>
 #import <React/RCTViewManager.h>
+#import <UIKit/UIKit.h>
 
 @interface RCT_EXTERN_MODULE(AVIRAMediaCore, RCTEventEmitter)
 RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(getCapabilities)

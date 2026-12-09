@@ -69,7 +69,7 @@ function isValidInsets(payload: Record<string, unknown>): payload is SafeAreaIns
   );
 }
 
-function handleMessage(event: MessageEvent<unknown>): void {
+function handleMessage(event: MessageEvent): void {
   // NOTE: Validate event.origin if we need to transfer sensitive data
   const data = event.data as SpacePreviewerMessage | undefined;
   if (!data || data.type !== "SpacePreviewerChannel") return;

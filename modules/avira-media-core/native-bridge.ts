@@ -24,5 +24,5 @@ export function addAviraMediaCoreListener<T>(
 ): EventSubscription | undefined {
   const module = getAviraMediaCore<NativeMediaCoreModule>();
   if (!module) return undefined;
-  return new NativeEventEmitter(module as never).addListener(eventName, listener as (...args: readonly Object[]) => unknown);
+  return new NativeEventEmitter(module as never).addListener(eventName, listener as (...args: readonly object[]) => unknown);
 }

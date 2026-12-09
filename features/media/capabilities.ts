@@ -32,7 +32,7 @@ export function summarizeCapabilities(engine: NativeMediaEngine, modulePresent: 
   const base: CapabilityCheckResult[] = [
     { id: "module", label: "AVIRAMediaCore module present in build", state: modulePresent ? "compiled" : "implemented-in-source", detail: modulePresent ? "requireNativeModule resolved AVIRAMediaCore." : "Module not present (Expo Go / web / missing dev build). Source exists in modules/avira-media-core." },
   ];
-  const flags: Array<[keyof NativeMediaCapabilities, string]> = [
+  const flags: [keyof NativeMediaCapabilities, string][] = [
     ["decoding", "Video decoding / preview frames"],
     ["proxyGeneration", "Proxy generation"],
     ["compositing", "Multilayer compositing"],

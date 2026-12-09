@@ -1,3 +1,6 @@
+import { validateExportRequest, type ExportRequest } from "./native-engine";
+import { cloneDocument, type TimelineDocument } from "../timeline/model";
+
 export type ExportPreset = "draft" | "social1080" | "master4k";
 export type ExportFormat = "mp4" | "mov";
 export type ExportQuality = "balanced" | "high" | "maximum";
@@ -65,5 +68,3 @@ export function buildExportRequest(document: TimelineDocument, settings: ExportS
     timeline: cloneDocument(document),
   });
 }
-import { validateExportRequest, type ExportRequest } from "./native-engine";
-import { cloneDocument, type TimelineDocument } from "../timeline/model";

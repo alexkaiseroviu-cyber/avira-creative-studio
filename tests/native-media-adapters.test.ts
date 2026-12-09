@@ -18,6 +18,7 @@ vi.mock("@/modules/avira-media-core/native-bridge", () => ({
   getAviraMediaCore: () => nativeState.module,
 }));
 
+/* eslint-disable import/first -- vitest mock must precede imports */
 import { captureNativeMedia, pickNativeMedia } from "@/features/media/native-picker";
 import {
   copyPickedMediaIntoDurableStorage,
@@ -26,6 +27,7 @@ import {
   removeDurableMediaFile,
   saveWaveformPeaksSidecar,
 } from "@/features/media/storage";
+/* eslint-enable import/first */
 
 describe("native media picker", () => {
   beforeEach(() => {

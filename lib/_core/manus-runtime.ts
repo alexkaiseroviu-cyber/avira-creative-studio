@@ -45,15 +45,27 @@ function isWeb(): boolean {
   return Platform.OS === "web";
 }
 
+function getTrustedParentOrigin(): string | null {
+  if (!isWeb() || !isInIframe()) return null;
+  try {
+    const referrer = document.referrer;
+    if (!referrer) return null;
+    const origin = new URL(referrer).origin;
+    return origin === "null" ? null : origin;
+  } catch {
+    return null;
+  }
+}
+
 function sendToParent(type: MessageType, payload: Record<string, unknown> = {}): void {
-  // NOTE: Validate parent origin if we need to transfer sensitive data
-  if (!isWeb() || !isInIframe()) return;
+  const targetOrigin = getTrustedParentOrigin();
+  if (!targetOrigin) return;
 
   const message: SpacePreviewerMessage = {
     type: "SpacePreviewerChannel",
     payload: { type, from: "content", to: "container", payload },
   };
-  window.parent.postMessage(message, "*");
+  window.parent.postMessage(message, targetOrigin);
   log(`Sent to parent: ${type}`);
 }
 
@@ -70,7 +82,9 @@ function isValidInsets(payload: Record<string, unknown>): payload is SafeAreaIns
 }
 
 function handleMessage(event: MessageEvent): void {
-  // NOTE: Validate event.origin if we need to transfer sensitive data
+  const trustedOrigin = getTrustedParentOrigin();
+  if (!trustedOrigin || event.origin !== trustedOrigin || event.source !== window.parent) return;
+
   const data = event.data as SpacePreviewerMessage | undefined;
   if (!data || data.type !== "SpacePreviewerChannel") return;
 

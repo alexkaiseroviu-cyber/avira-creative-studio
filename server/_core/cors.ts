@@ -26,8 +26,7 @@ function pairedPreviewOrigin(packagerOrigin: string): string | null {
   const url = new URL(packagerOrigin);
   const previewHostname = url.hostname.replace(/^8081-/, "8328-");
   if (previewHostname === url.hostname) return null;
-  url.hostname = previewHostname;
-  return url.origin;
+  return new URL(packagerOrigin.replace(url.hostname, previewHostname)).origin;
 }
 
 export function trustedExpoWebOrigins(): Set<string> {

@@ -1,39 +1,22 @@
-const { getDefaultConfig } = require("expo/metro-config");
+const { getDefaultConfig, mergeConfig } = require("@react-native/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
-const config = getDefaultConfig(__dirname);
-
-const nativeWindConfig = withNativeWind(config, {
+const config = {};
+const nativeWindConfig = withNativeWind(mergeConfig(getDefaultConfig(__dirname), config), {
   input: "./global.css",
 });
 
-// Source Code Explorer needs the source map embedded in the exact bundle it
-// inspects. Metro accepts inlineSourceMap as a bundle-request query option;
-// it is not a top-level Metro config property.
-const expoRewriteRequestUrl = nativeWindConfig.server?.rewriteRequestUrl;
-
+const previousRewriteRequestUrl = nativeWindConfig.server?.rewriteRequestUrl;
 nativeWindConfig.server = {
   ...nativeWindConfig.server,
   rewriteRequestUrl: (requestUrl) => {
-    const rewrittenUrl = expoRewriteRequestUrl
-      ? expoRewriteRequestUrl(requestUrl)
-      : requestUrl;
-
-    const isAbsoluteUrl = rewrittenUrl.startsWith("http://") || rewrittenUrl.startsWith("https://");
-    const parsedUrl = new URL(rewrittenUrl, "http://metro.local");
-
-    if (!parsedUrl.pathname.endsWith(".bundle")) {
-      return rewrittenUrl;
-    }
-
-    // Force Metro to include a base64 inline source map for iOS and Android
-    // development bundle requests, even when the requesting debugger omits it.
-    parsedUrl.searchParams.set("sourceMap", "true");
-    parsedUrl.searchParams.set("inlineSourceMap", "true");
-
-    return isAbsoluteUrl
-      ? parsedUrl.toString()
-      : `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
+    const rewrittenUrl = previousRewriteRequestUrl ? previousRewriteRequestUrl(requestUrl) : requestUrl;
+    const absolute = rewrittenUrl.startsWith("http://") || rewrittenUrl.startsWith("https://");
+    const parsed = new URL(rewrittenUrl, "http://metro.local");
+    if (!parsed.pathname.endsWith(".bundle")) return rewrittenUrl;
+    parsed.searchParams.set("sourceMap", "true");
+    parsed.searchParams.set("inlineSourceMap", "true");
+    return absolute ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`;
   },
 };
 

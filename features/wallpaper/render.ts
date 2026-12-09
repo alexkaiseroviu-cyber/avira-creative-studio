@@ -55,12 +55,7 @@ export function buildWallpaperRenderRequest(
 }
 
 /**
- * Build the PR #60 composition record for the editor's current legacy
- * document: the canvas is the device panel size (with parallax overscan),
- * the background is the studio canvas colour, and the imported image —
- * when present — is a single full-canvas cover image layer. This is the
- * bridge that lets the composition model describe what the editor is
- * actually showing, instead of existing only as an orphaned model.
+ * Build the composition record for the editor's current legacy document.
  */
 export function buildWallpaperComposition(document: WallpaperDocument): WallpaperCompositionDocument {
   const size = getWallpaperExportSize(document);
@@ -100,13 +95,8 @@ export type WallpaperCompositionExportSupport = {
 };
 
 /**
- * Wallpaper composition export gate, mirroring the video composition
- * support matrix. The native wallpaper renderer (renderPhoto) renders
- * exactly one plain image layer: a centre-cropped, full-canvas source.
- * Anything beyond that — extra or non-image layers, a hidden image
- * layer, a mask, a non-normal blend mode, non-unity opacity, or a
- * partial-canvas transform — is blocked with a reason rather than
- * silently dropped from the exported file.
+ * Wallpaper composition export gate. Native renderer supports one plain
+ * full-canvas cover image layer; anything else is blocked with reasons.
  */
 export function getWallpaperCompositionExportSupport(
   composition: WallpaperCompositionDocument,
@@ -136,8 +126,6 @@ export function getWallpaperCompositionExportSupport(
     }
     if (image.fit !== "cover") blockReasons.push(`Image fit "${image.fit}" is not rendered by the wallpaper exporter yet; only cover fit can be exported.`);
   }
-  // The canvas must match the device panel the render plan targets
-  // (parallax overscan may widen it, never narrow it).
   const device = wallpaperDevices[composition.device];
   if (composition.canvas.width < device.pixelWidth || composition.canvas.height !== device.pixelHeight) {
     blockReasons.push("The composition canvas does not match the selected device panel size.");

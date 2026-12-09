@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: avira-quality-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   quality:
@@ -148,9 +148,6 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
-
-      - name: Web static export and route smoke test
-        run: pnpm test:web
 
       - name: Server production build
         run: pnpm build

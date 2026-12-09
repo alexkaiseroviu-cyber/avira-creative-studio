@@ -1,18 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireNativeModule } = vi.hoisted(() => ({
-  requireNativeModule: vi.fn(),
+const { nativeModules } = vi.hoisted(() => ({ nativeModules: {} as Record<string, unknown> }));
+
+
+vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  NativeModules: nativeModules,
+  NativeEventEmitter: class { addListener() { return { remove: vi.fn() }; } },
 }));
 
-vi.mock("expo-modules-core", () => ({ requireNativeModule }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
-
+/* eslint-disable import/first -- vitest mock must precede imports */
 import { getMediaEngine } from "../features/media/engine";
+/* eslint-enable import/first */
 
 describe("A.V.I.R.A. native media bridge cancellation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requireNativeModule.mockReturnValue({
+    delete nativeModules.AVIRAMediaCore;
+    nativeModules.AVIRAMediaCore = {
       getCapabilities: () => ({
         decoding: true,
         proxyGeneration: true,
@@ -25,7 +30,7 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
       cancelProxy: vi.fn().mockResolvedValue(undefined),
       exportProject: vi.fn().mockResolvedValue({ outputUri: "file://export.mp4", durationUs: 1_000_000 }),
       cancelExport: vi.fn().mockResolvedValue(undefined),
-    });
+    };
   });
 
   it("does not start proxy generation when the signal was already aborted", async () => {
@@ -45,8 +50,38 @@ describe("A.V.I.R.A. native media bridge cancellation", () => {
       message: "Native media operation was cancelled before it started.",
     });
 
-    expect(requireNativeModule).toHaveBeenCalledOnce();
-    expect(requireNativeModule.mock.results[0]?.value.prepareProxy).not.toHaveBeenCalled();
-    expect(requireNativeModule.mock.results[0]?.value.cancelProxy).not.toHaveBeenCalled();
+    expect(nativeModules.AVIRAMediaCore).toBeDefined();
+    expect((nativeModules.AVIRAMediaCore as { prepareProxy: ReturnType<typeof vi.fn> }).prepareProxy).not.toHaveBeenCalled();
+    expect((nativeModules.AVIRAMediaCore as { cancelProxy: ReturnType<typeof vi.fn> }).cancelProxy).not.toHaveBeenCalled();
   });
+
+  it("uses a registered React Native module", async () => {
+    const rnModule = {
+      getCapabilities: () => ({
+        decoding: true,
+        proxyGeneration: true,
+        compositing: false,
+        audioMixing: false,
+        productionExport: true,
+      }),
+      renderPreview: vi.fn(),
+      prepareProxy: vi.fn().mockResolvedValue({ proxyUri: "file://rn-proxy.mp4" }),
+      cancelProxy: vi.fn().mockResolvedValue(undefined),
+      exportProject: vi.fn().mockResolvedValue({ outputUri: "file://rn-export.mp4", durationUs: 1_000_000 }),
+      cancelExport: vi.fn().mockResolvedValue(undefined),
+    };
+    nativeModules.AVIRAMediaCore = rnModule;
+
+    const engine = getMediaEngine();
+    await expect(engine.prepareProxy({
+      assetId: "asset-rn",
+      inputUri: "file://source.mp4",
+      outputUri: "file://proxy.mp4",
+      kind: "video",
+      quality: "preview",
+    })).resolves.toEqual({ proxyUri: "file://rn-proxy.mp4" });
+
+    expect(rnModule.prepareProxy).toHaveBeenCalledOnce();
+  });
+
 });

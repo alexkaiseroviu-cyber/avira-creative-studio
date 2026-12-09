@@ -9,8 +9,8 @@ export const PARENT_COMPANY_ROLE = "The home and launcher for the VECTRA applica
 export type AviraSector = "studio" | "wallpaper" | "photo" | "video";
 
 /**
- * Resolve the active creative sector from the current Expo Router
- * pathname. Recovered from PR #59 (route-aware Kinetic-Prism identity);
+ * Resolve the active creative sector from the current route pathname.
+ * Recovered from PR #59 (route-aware Kinetic-Prism identity);
  * the editors render their sector mark from this mapping instead of
  * hard-coding a sector literal per screen.
  */

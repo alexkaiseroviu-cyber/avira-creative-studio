@@ -1,1 +1,1 @@
-// Native-only Expo module. JavaScript calls use requireNativeModule("AVIRAMediaCore").
+// AVIRAMediaCore is provided by the native React Native module registered through autolinking.

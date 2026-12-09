@@ -11,8 +11,8 @@ android {
 }
 
 dependencies {
-  implementation project(':expo-modules-core')
-  // Pinned for the Expo SDK 58-era Android toolchain. Keep all Media3 modules aligned.
+  implementation 'com.facebook.react:react-android'
+  // Keep all Media3 modules aligned to the same release.
   implementation 'androidx.media3:media3-transformer:1.5.1'
   implementation 'androidx.media3:media3-common:1.5.1'
   implementation 'androidx.media3:media3-effect:1.5.1'

@@ -1,6 +1,6 @@
-import { requireNativeModule } from "expo-modules-core";
 
 import type { CompositionSpec } from "../timeline/compiler";
+import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge";
 
 /**
  * Control surface for the native composition player view
@@ -29,7 +29,7 @@ interface NativeCompositionPlayerModule {
 
 function nativeModule(): NativeCompositionPlayerModule | null {
   try {
-    return requireNativeModule<NativeCompositionPlayerModule>("AVIRAMediaCore");
+    return getAviraMediaCore<NativeCompositionPlayerModule>();
   } catch {
     return null;
   }

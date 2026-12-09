@@ -21,8 +21,6 @@ import {
 let server: Server | null = null;
 
 beforeEach(() => {
-  // The real Mobile runtime injects both values. Each test owns its complete origin input so
-  // a platform URL cannot leak into a case that intentionally exercises only loopback data.
   vi.stubEnv("EXPO_PACKAGER_PROXY_URL", "");
   vi.stubEnv("EXPO_WEB_PREVIEW_URL", "");
 });
@@ -231,7 +229,7 @@ describe("Mobile API origin and cookie isolation", () => {
     const previousPackager = process.env.EXPO_PACKAGER_PROXY_URL;
     process.env.EXPO_PACKAGER_PROXY_URL =
       "https://8081-sandbox.preview.example.test";
-    const cleared: Array<{ name: string; options: unknown }> = [];
+    const cleared: { name: string; options: unknown }[] = [];
     try {
       const middleware = clearLegacySessionCookie();
       middleware(

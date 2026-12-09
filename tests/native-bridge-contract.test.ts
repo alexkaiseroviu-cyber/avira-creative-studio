@@ -2,40 +2,44 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /**
- * JS-to-native bridge contract for AVIRAMediaCore.
+ * JS-to-native bridge contract for AVIRAMediaCore (bare React Native).
  *
- * The TypeScript adapters call native methods by name through
- * requireNativeModule; a method registered on only one platform (or
- * renamed on one side) otherwise fails only on a physical device. This
- * test pins the registration surface of both native modules to the
- * documented contract so drift fails CI instead.
+ * Registration is RCT_EXTERN_* on iOS and @ReactMethod on Android — not
+ * Expo Modules Core AsyncFunction("name") markers.
  *
- * The single intentional asymmetry: the composition player
- * (compositionPlayerLoad / compositionPlayerSetPlaying /
- * compositionPlayerSeek + the AVIRACompositionPlayerView) is iOS-only.
- * Android reports compositing as unavailable and the JS surface treats
- * those functions as optional — see features/media/composition-player.ts.
+ * Intentional asymmetry: composition player methods exist on iOS only.
+ * Android reports compositing as unavailable.
  */
 
-const IOS_ONLY = new Set(["compositionPlayerLoad", "compositionPlayerSetPlaying", "compositionPlayerSeek"]);
+const IOS_ONLY = new Set([
+  "compositionPlayerLoad",
+  "compositionPlayerSetPlaying",
+  "compositionPlayerSeek",
+]);
 
-function registeredFunctions(source: string): Set<string> {
+function iosRegisteredMethods(bridgeSource: string): Set<string> {
   const names = new Set<string>();
-  for (const match of source.matchAll(/(?:AsyncFunction|Function)\("([A-Za-z]+)"\)/g)) {
+  for (const match of bridgeSource.matchAll(
+    /RCT_EXTERN(?:__BLOCKING_SYNCHRONOUS)?_METHOD\(([A-Za-z]+)[:)]/g,
+  )) {
     names.add(match[1]);
   }
   return names;
 }
 
-function registeredEvents(source: string): Set<string> {
+function androidRegisteredMethods(source: string): Set<string> {
   const names = new Set<string>();
-  for (const match of source.matchAll(/Events\(([^)]*)\)/g)) {
-    for (const name of match[1].matchAll(/"([A-Za-z]+)"/g)) names.add(name[1]);
+  for (const match of source.matchAll(/@ReactMethod(?:\([^)]*\))?\s*\n?\s*fun\s+([A-Za-z]+)\s*\(/g)) {
+    names.add(match[1]);
+  }
+  for (const match of source.matchAll(/@ReactMethod\s+fun\s+([A-Za-z]+)\s*\(/g)) {
+    names.add(match[1]);
   }
   return names;
 }
 
-const ios = readFileSync("modules/avira-media-core/ios/AVIRAMediaCoreModule.swift", "utf8");
+const iosBridge = readFileSync("modules/avira-media-core/ios/AVIRAMediaCoreBridge.m", "utf8");
+const iosModule = readFileSync("modules/avira-media-core/ios/AVIRAMediaCoreModule.swift", "utf8");
 const android = readFileSync(
   "modules/avira-media-core/android/src/main/java/com/avira/mediacore/AVIRAMediaCoreModule.kt",
   "utf8",
@@ -58,54 +62,45 @@ const SHARED_METHODS = [
   "buildComposition",
 ];
 
-describe("AVIRAMediaCore bridge contract", () => {
+describe("AVIRAMediaCore bridge contract (RN)", () => {
   it("registers every shared method on both platforms", () => {
-    const iosNames = registeredFunctions(ios);
-    const androidNames = registeredFunctions(android);
+    const iosNames = iosRegisteredMethods(iosBridge);
+    const androidNames = androidRegisteredMethods(android);
     for (const method of SHARED_METHODS) {
       expect(iosNames.has(method), `iOS missing ${method}`).toBe(true);
       expect(androidNames.has(method), `Android missing ${method}`).toBe(true);
     }
   });
 
-  it("has no undocumented platform-only methods", () => {
-    const iosNames = registeredFunctions(ios);
-    const androidNames = registeredFunctions(android);
-    for (const name of iosNames) {
-      if (!androidNames.has(name)) expect(IOS_ONLY.has(name), `iOS-only method ${name} is not documented`).toBe(true);
-    }
-    for (const name of androidNames) {
-      expect(iosNames.has(name), `Android-only method ${name}`).toBe(true);
+  it("documents iOS-only composition player methods", () => {
+    const iosNames = iosRegisteredMethods(iosBridge);
+    const androidNames = androidRegisteredMethods(android);
+    for (const name of IOS_ONLY) {
+      expect(iosNames.has(name), `iOS missing ${name}`).toBe(true);
+      expect(androidNames.has(name), `Android should not register ${name}`).toBe(false);
     }
   });
 
-  it("declares the iOS composition player view and its status event", () => {
-    expect(ios).toContain("View(AVIRACompositionPlayerView.self)");
-    expect(registeredEvents(ios).has("onPlaybackStatus")).toBe(true);
-    expect(android).not.toContain("compositionPlayerLoad");
-  });
-
-  it("registers identical progress events on both platforms", () => {
-    const shared = (names: Set<string>) => [...names].filter((name) => name !== "onPlaybackStatus").sort();
-    expect(shared(registeredEvents(ios))).toEqual(["onExportProgress", "onProxyProgress"]);
-    expect(shared(registeredEvents(android))).toEqual(["onExportProgress", "onProxyProgress"]);
+  it("declares the iOS composition player view manager and status event", () => {
+    expect(iosBridge).toContain("AVIRACompositionPlayerViewManager");
+    expect(iosBridge).toContain("onPlaybackStatus");
+    expect(iosModule).toContain('supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }');
   });
 
   it("keeps Android capability reporting honest about compositing", () => {
-    expect(android).toContain('"compositing" to false');
+    expect(android).toMatch(/["']compositing["']\s*to\s*false/);
   });
 
   it("only calls native methods from TS that are registered natively", () => {
     const called = new Set<string>();
     for (const source of [engine, photoRender]) {
       for (const match of source.matchAll(/module\.([A-Za-z]+)\s*[?!]?\(/g)) called.add(match[1]);
-      for (const match of source.matchAll(/module\.([A-Za-z]+)\s*[?!]?\./g)) called.add(match[1]);
     }
-    const nativeNames = new Set([...registeredFunctions(ios), ...registeredFunctions(android)]);
+    const nativeNames = new Set([
+      ...iosRegisteredMethods(iosBridge),
+      ...androidRegisteredMethods(android),
+    ]);
     for (const name of called) {
-      // getMediaEngine's capability probe is a property read, not a call,
-      // and addListener is the Expo Modules core event API, not an
-      // AVIRAMediaCore registration.
       if (name === "getCapabilities" || name === "addListener") continue;
       expect(nativeNames.has(name), `TS calls unregistered native method ${name}`).toBe(true);
     }

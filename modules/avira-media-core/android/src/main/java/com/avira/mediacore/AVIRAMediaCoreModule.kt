@@ -1,6 +1,10 @@
 package com.avira.mediacore
 
 import android.content.ContentValues
+import android.content.Intent
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Environment
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,18 +15,36 @@ import android.graphics.Paint
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.annotation.OptIn
+import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -37,16 +59,22 @@ import androidx.media3.transformer.Effects
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import expo.modules.kotlin.Promise
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReactContextBaseJavaModule
 
 /**
  * Android native media adapter. Media3 Transformer is used for local proxy
  * preparation once the Android build includes the matching Media3 dependency.
  */
 @OptIn(UnstableApi::class)
-class AVIRAMediaCoreModule : Module() {
+class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   // Phase 0: proxy and export operations use separate registries and
   // cancellation sets, so cancelling an operation in one domain can never
   // cancel an operation that happens to share its identifier in the other.
@@ -54,59 +82,498 @@ class AVIRAMediaCoreModule : Module() {
   private val activeExportTransformers = ConcurrentHashMap<String, Transformer>()
   private val cancelledProxyOperations = ConcurrentHashMap.newKeySet<String>()
   private val cancelledExportOperations = ConcurrentHashMap.newKeySet<String>()
+  // Keep interface feedback single-voice: rapid taps replace, rather than
+  // stack, the previous short confirmation sound.
+  private var feedbackTrack: AudioTrack? = null
+  private var pendingPickerPromise: Promise? = null
+  private val mediaPickerRequestCode = 7418
+  private val captureRequestCode = 7419
+  private var pendingCapturePromise: Promise? = null
+  private var pendingCaptureKind: String? = null
+  private var pendingCaptureOutputUri: Uri? = null
+  private var pendingCapturePhotoFile: File? = null
 
-  override fun definition() = ModuleDefinition {
-    Name("AVIRAMediaCore")
-    Events("onProxyProgress", "onExportProgress")
-    Function("getCapabilities") { getCapabilities() }
-    AsyncFunction("renderPreview") { request: Map<String, Any?>, promise: Promise ->
-      renderPreview(request, promise)
-    }
-    AsyncFunction("prepareProxy") { request: Map<String, Any?>, promise: Promise ->
-      prepareProxy(
-        request,
-        onProgress = { progress ->
-          val operationId = request["operationId"] as? String
-          if (operationId != null) sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
-        },
-        completion = { result ->
-          result.onSuccess { promise.resolve(it) }.onFailure { error ->
-            val aviraError = error as? AVIRAMediaError
-            promise.reject(aviraError?.aviraCode ?: "proxy_failed", error.message, error)
-          }
-        },
+  init {
+    reactContext.addActivityEventListener(object : BaseActivityEventListener() {
+      override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == mediaPickerRequestCode) handleMediaPickerResult(resultCode, data)
+        else if (requestCode == captureRequestCode) handleCaptureResult(resultCode, data)
+      }
+    })
+  }
+
+  override fun getName() = "AVIRAMediaCore"
+
+  // Session credentials are encrypted with an AES-256-GCM key protected by Android Keystore.
+  private val secureStorageAlias = "avira_secure_storage_v1"
+  private val secureStoragePreferences by lazy {
+    reactContext.getSharedPreferences("avira_secure_storage", android.content.Context.MODE_PRIVATE)
+  }
+
+  private fun secureStorageKey(): SecretKey {
+    val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (keyStore.getKey(secureStorageAlias, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(
+      KeyGenParameterSpec.Builder(
+        secureStorageAlias,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
       )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setRandomizedEncryptionRequired(true)
+        .build()
+    )
+    return generator.generateKey()
+  }
+
+  @ReactMethod
+  fun getSecureValue(key: String, promise: Promise) {
+    try {
+      val stored = secureStoragePreferences.getString(key, null)
+      if (stored == null) {
+        promise.resolve(null)
+        return
+      }
+      val payload = Base64.decode(stored, Base64.NO_WRAP)
+      if (payload.size <= 12) throw IllegalStateException("Stored secure value is malformed.")
+      val iv = payload.copyOfRange(0, 12)
+      val ciphertext = payload.copyOfRange(12, payload.size)
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.DECRYPT_MODE, secureStorageKey(), GCMParameterSpec(128, iv))
+      promise.resolve(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_read", "Android could not read the encrypted secure value.", error)
     }
-    AsyncFunction("cancelProxy") { operationId: String -> cancelProxy(operationId) }
-    AsyncFunction("exportProject") { request: Map<String, Any?>, promise: Promise ->
-      exportProject(request, promise)
+  }
+
+  @ReactMethod
+  fun setSecureValue(key: String, value: String, promise: Promise) {
+    try {
+      require(key.isNotBlank()) { "Secure storage key cannot be empty." }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, secureStorageKey())
+      val iv = cipher.iv
+      val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+      val payload = iv + ciphertext
+      val saved = secureStoragePreferences.edit()
+        .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
+        .commit()
+      if (!saved) throw IllegalStateException("Encrypted secure value could not be persisted.")
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_write", "Android could not store the encrypted secure value.", error)
     }
-    AsyncFunction("cancelExport") { operationId: String -> cancelExport(operationId) }
-    AsyncFunction("exportComposition") { request: Map<String, Any?>, promise: Promise ->
-      exportComposition(request, promise)
+  }
+
+  @ReactMethod
+  fun deleteSecureValue(key: String, promise: Promise) {
+    try {
+      val deleted = secureStoragePreferences.edit().remove(key).commit()
+      if (!deleted && secureStoragePreferences.contains(key)) {
+        throw IllegalStateException("Secure value could not be deleted.")
+      }
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("secure_storage_delete", "Android could not delete the secure value.", error)
     }
-    AsyncFunction("renderPhoto") { request: Map<String, Any?>, promise: Promise ->
-      renderPhoto(request, promise)
+  }
+
+
+  @ReactMethod
+  fun captureMedia(promise: Promise) {
+    val activity = reactContext.currentActivity
+    if (activity == null) {
+      promise.reject("camera_unavailable", "Camera capture requires an active Android screen.")
+      return
     }
-    AsyncFunction("saveToPhotoLibrary") { request: Map<String, Any?>, promise: Promise ->
-      saveToPhotoLibrary(request, promise)
+    if (pendingCapturePromise != null || pendingPickerPromise != null) {
+      promise.reject("picker_busy", "Another media selection is already open.")
+      return
     }
-    AsyncFunction("probeMedia") { request: Map<String, Any?>, promise: Promise ->
-      probeMedia(request, promise)
+    Handler(Looper.getMainLooper()).post {
+      AlertDialog.Builder(activity)
+        .setTitle("Capture media")
+        .setItems(arrayOf("Photo", "Video")) { _, which ->
+          launchCaptureIntent(activity, if (which == 0) "photo" else "video", promise)
+        }
+        .setNegativeButton("Cancel") { _, _ -> promise.resolve(Arguments.createArray()) }
+        .setOnCancelListener { promise.resolve(Arguments.createArray()) }
+        .show()
     }
-    AsyncFunction("extractWaveformPeaks") { request: Map<String, Any?>, promise: Promise ->
-      // Phase 1: Android peak extraction via MediaExtractor + MediaCodec
-      // cannot be done simply and honestly in this module yet, so it
-      // returns a typed unsupported result. No peaks are ever fabricated.
-      promise.resolve(mapOf("supported" to false, "reason" to "Waveform peak extraction is not implemented on Android in this build."))
+  }
+
+  private fun launchCaptureIntent(activity: Activity, kind: String, promise: Promise) {
+    try {
+      val intent: Intent
+      if (kind == "photo") {
+        val cameraDirectory = File(activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "AVIRA")
+        if (!cameraDirectory.exists() && !cameraDirectory.mkdirs()) throw IllegalStateException("Android could not prepare the camera output directory.")
+        val outputFile = File(cameraDirectory, "AVIRA-camera-${System.currentTimeMillis()}.jpg")
+        val outputUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outputFile)
+        pendingCaptureOutputUri = outputUri
+        pendingCapturePhotoFile = outputFile
+        intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+          putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+      } else {
+        intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+          putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+        }
+      }
+      if (intent.resolveActivity(activity.packageManager) == null) {
+        pendingCapturePhotoFile?.delete()
+        pendingCaptureOutputUri?.let { if (it.scheme == "content") reactContext.contentResolver.delete(it, null, null) }
+        pendingCaptureOutputUri = null
+        pendingCapturePhotoFile = null
+        throw IllegalStateException("No compatible camera application is available.")
+      }
+      pendingCaptureKind = kind
+      pendingCapturePromise = promise
+      activity.startActivityForResult(intent, captureRequestCode)
+    } catch (error: Throwable) {
+      pendingCapturePromise = null
+      pendingCaptureKind = null
+      pendingCapturePhotoFile?.delete()
+      pendingCaptureOutputUri?.let { if (it.scheme == "content") reactContext.contentResolver.delete(it, null, null) }
+      pendingCaptureOutputUri = null
+      pendingCapturePhotoFile = null
+      promise.reject("camera_unavailable", error.message ?: "Android could not start camera capture.", error)
     }
-    AsyncFunction("buildComposition") { request: Map<String, Any?>, promise: Promise ->
-      // Phase 1: the Android composition is built for export via Media3
-      // Transformer, but no ExoPlayer composition player view is shipped in
-      // this build, so composition building for preview reports a typed
-      // unsupported result instead of pretending playback exists.
-      promise.resolve(mapOf("supported" to false, "durationUs" to 0L, "videoTrackCount" to 0, "audioTrackCount" to 0, "reason" to "Android composition preview building is not shipped in this build."))
+  }
+
+  private fun handleCaptureResult(resultCode: Int, data: Intent?) {
+    val promise = pendingCapturePromise ?: return
+    val kind = pendingCaptureKind ?: "photo"
+    val sourceUri = pendingCaptureOutputUri ?: data?.data
+    pendingCapturePromise = null
+    pendingCaptureKind = null
+    pendingCaptureOutputUri = null
+    val photoFile = pendingCapturePhotoFile
+    pendingCapturePhotoFile = null
+    if (resultCode != Activity.RESULT_OK || sourceUri == null) {
+      photoFile?.delete()
+      sourceUri?.let { if (it.scheme == "content" && photoFile == null) reactContext.contentResolver.delete(it, null, null) }
+      promise.resolve(Arguments.createArray())
+      return
     }
+    try {
+      val mimeType = reactContext.contentResolver.getType(sourceUri) ?: if (kind == "photo") "image/jpeg" else "video/mp4"
+      val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: if (kind == "photo") "jpg" else "mp4"
+      val directory = File(reactContext.filesDir, "avira-media/imports")
+      if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA camera import directory.")
+      val destination = File(directory, "${UUID.randomUUID()}.${extension}")
+      val sourceStream = if (photoFile != null) photoFile.inputStream() else reactContext.contentResolver.openInputStream(sourceUri)
+      sourceStream?.use { input -> FileOutputStream(destination).use { output -> input.copyTo(output) } }
+        ?: throw IllegalStateException("Android could not read the captured media.")
+      photoFile?.delete()
+      if (photoFile == null && sourceUri.scheme == "content") reactContext.contentResolver.delete(sourceUri, null, null)
+      val item = Arguments.createMap().apply {
+        putString("uri", destination.toURI().toString())
+        putString("name", if (kind == "photo") "Camera photo.$extension" else "Camera video.$extension")
+        putString("mimeType", mimeType)
+        putString("kind", kind)
+        putDouble("sizeBytes", destination.length().toDouble())
+      }
+      promise.resolve(Arguments.createArray().apply { pushMap(item) })
+    } catch (error: Throwable) {
+      photoFile?.delete()
+      if (photoFile == null && sourceUri.scheme == "content") reactContext.contentResolver.delete(sourceUri, null, null)
+      promise.reject("camera_import_failed", error.message ?: "Android could not import the captured media.", error)
+    }
+  }
+
+  @ReactMethod
+  fun pickMedia(kind: String, multiple: Boolean, promise: Promise) {
+    if (pendingPickerPromise != null) {
+      promise.reject("picker_busy", "Another media selection is already open.")
+      return
+    }
+    val activity = reactContext.currentActivity
+    if (activity == null) {
+      promise.reject("picker_unavailable", "The media picker requires an active Android screen.")
+      return
+    }
+    val mimeTypes = when (kind) {
+      "photo" -> arrayOf("image/*")
+      "video" -> arrayOf("video/*")
+      "audio" -> arrayOf("audio/*")
+      else -> arrayOf("image/*", "video/*", "audio/*")
+    }
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = "*/*"
+      putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+    }
+    pendingPickerPromise = promise
+    try {
+      activity.startActivityForResult(intent, mediaPickerRequestCode)
+    } catch (error: Throwable) {
+      pendingPickerPromise = null
+      promise.reject("picker_unavailable", error.message ?: "Android could not open the media picker.", error)
+    }
+  }
+
+  private fun handleMediaPickerResult(resultCode: Int, data: Intent?) {
+    val promise = pendingPickerPromise ?: return
+    pendingPickerPromise = null
+    if (resultCode != Activity.RESULT_OK || data == null) {
+      promise.resolve(Arguments.createArray())
+      return
+    }
+    val selectedUris = mutableListOf<Uri>()
+    data.clipData?.let { clip ->
+      for (index in 0 until clip.itemCount) selectedUris.add(clip.getItemAt(index).uri)
+    }
+    if (selectedUris.isEmpty()) data.data?.let(selectedUris::add)
+    val results = Arguments.createArray()
+    try {
+      selectedUris.distinct().forEach { sourceUri ->
+        val resolver = reactContext.contentResolver
+        val mimeType = resolver.getType(sourceUri) ?: "application/octet-stream"
+        val mediaKind = when {
+          mimeType.startsWith("image/") -> "photo"
+          mimeType.startsWith("video/") -> "video"
+          mimeType.startsWith("audio/") -> "audio"
+          else -> return@forEach
+        }
+        val displayName = resolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "Imported media"
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+          ?: displayName.substringAfterLast('.', "").takeIf { it.length in 2..5 }
+          ?: when (mediaKind) { "photo" -> "jpg"; "video" -> "mp4"; else -> "m4a" }
+        val directory = File(reactContext.filesDir, "avira-media/imports")
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("AVIRA could not create its media import directory.")
+        val destination = File(directory, "${UUID.randomUUID()}.${extension.lowercase()}")
+        resolver.openInputStream(sourceUri)?.use { input ->
+          FileOutputStream(destination).use { output -> input.copyTo(output) }
+        } ?: throw IllegalStateException("Android could not read the selected media file.")
+        val item = Arguments.createMap().apply {
+          putString("uri", destination.toURI().toString())
+          putString("name", displayName)
+          putString("mimeType", mimeType)
+          putString("kind", mediaKind)
+          putDouble("sizeBytes", destination.length().toDouble())
+        }
+        results.pushMap(item)
+      }
+      promise.resolve(results)
+    } catch (error: Throwable) {
+      promise.reject("media_import_failed", error.message ?: "Android could not import the selected media.", error)
+    }
+  }
+
+  @ReactMethod
+  fun ensureMediaDirectories(promise: Promise) {
+    try {
+      val root = File(reactContext.filesDir, "avira-media")
+      listOf("imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers").forEach { name ->
+        val directory = File(root, name)
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA media directory: $name")
+      }
+      promise.resolve(true)
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not prepare AVIRA media storage.", error)
+    }
+  }
+
+  @ReactMethod
+  fun inspectMediaFile(request: ReadableMap, promise: Promise) {
+    val uri = request.getString("uri")
+    val path = uri?.let { exportPath(reactContext, it) }
+    val file = path?.let(::File)
+    promise.resolve(Arguments.createMap().apply {
+      putBoolean("exists", file?.isFile == true && (file?.length() ?: 0L) > 0L)
+      putDouble("sizeBytes", if (file?.isFile == true) file.length().toDouble() else 0.0)
+    })
+  }
+
+  @ReactMethod
+  fun deleteMediaFile(request: ReadableMap, promise: Promise) {
+    val uri = request.getString("uri")
+    val path = uri?.let { exportPath(reactContext, it) }
+    val file = path?.let(::File)
+    promise.resolve(Arguments.createMap().apply { putBoolean("deleted", file?.let { !it.exists() || it.delete() } ?: false) })
+  }
+
+  @ReactMethod
+  fun copyMediaFile(request: ReadableMap, promise: Promise) {
+    try {
+      val sourceUri = request.getString("sourceUri") ?: throw IllegalArgumentException("Missing sourceUri.")
+      val assetId = request.getString("assetId") ?: UUID.randomUUID().toString()
+      val kind = request.getString("kind") ?: "video"
+      val sourcePath = exportPath(reactContext, sourceUri) ?: throw IllegalArgumentException("Unsupported media source URI.")
+      val source = File(sourcePath)
+      if (!source.isFile) throw IllegalStateException("The selected source media file does not exist.")
+      val directory = File(reactContext.filesDir, "avira-media/imports")
+      if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create AVIRA imports directory.")
+      val extension = source.extension.ifBlank { when (kind) { "photo" -> "jpg"; "audio" -> "m4a"; else -> "mp4" } }
+      val destination = File(directory, "$assetId.$extension")
+      if (destination.exists() && !destination.delete()) throw IllegalStateException("Could not replace the existing AVIRA media copy.")
+      source.inputStream().use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+      if (!destination.isFile || destination.length() <= 0L) throw IllegalStateException("The copied media file is empty.")
+      promise.resolve(Arguments.createMap().apply {
+        putString("uri", destination.toURI().toString())
+        putDouble("sizeBytes", destination.length().toDouble())
+        putBoolean("durable", true)
+      })
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not copy the selected media.", error)
+    }
+  }
+
+  @ReactMethod
+  fun writeTextFile(request: ReadableMap, promise: Promise) {
+    try {
+      val uri = request.getString("uri") ?: throw IllegalArgumentException("Missing destination URI.")
+      val contents = request.getString("contents") ?: ""
+      val path = exportPath(reactContext, uri) ?: throw IllegalArgumentException("Unsupported destination URI.")
+      val file = File(path)
+      file.parentFile?.mkdirs()
+      file.writeText(contents, Charsets.UTF_8)
+      promise.resolve(Arguments.createMap().apply {
+        putString("uri", file.toURI().toString())
+        putDouble("sizeBytes", file.length().toDouble())
+      })
+    } catch (error: Throwable) {
+      promise.reject("storage", error.message ?: "Android could not write the AVIRA file.", error)
+    }
+  }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun getCapabilities(): WritableMap = Arguments.createMap().apply {
+    getCapabilitiesInternal().forEach { (key, value) -> putBoolean(key, value) }
+  }
+
+  @ReactMethod fun playFeedbackSound(kind: String, volume: Double) {
+    Handler(Looper.getMainLooper()).post {
+      var track: AudioTrack? = null
+      try {
+        val cues = when (kind) {
+          "select" -> listOf(2200.0 to 0.024)
+          "commit" -> listOf(880.0 to 0.038, 1320.0 to 0.052)
+          "success" -> listOf(880.0 to 0.038, 1175.0 to 0.048, 1568.0 to 0.066)
+          "warning" -> listOf(740.0 to 0.075, 587.0 to 0.085)
+          "error" -> listOf(440.0 to 0.085, 330.0 to 0.105)
+          else -> listOf(1760.0 to 0.028)
+        }
+        val sampleRate = 48_000
+        val frameCount = (cues.sumOf { it.second } * sampleRate).toInt()
+        if (frameCount <= 0) return@post
+        val samples = ShortArray(frameCount)
+        var cursor = 0
+        val gain = volume.coerceIn(0.0, 1.0) * 0.16
+        cues.forEach { (frequency, duration) ->
+          val count = (duration * sampleRate).toInt()
+          for (index in 0 until count) {
+            if (cursor >= samples.size) break
+            val attack = (index / (sampleRate * 0.004)).coerceAtMost(1.0)
+            val release = ((count - index) / (sampleRate * 0.012)).coerceAtMost(1.0)
+            val envelope = minOf(attack, release)
+            val wave = sin(2.0 * Math.PI * frequency * index / sampleRate)
+            samples[cursor++] = (wave * gain * envelope * Short.MAX_VALUE).toInt().toShort()
+          }
+        }
+        feedbackTrack?.let { previous ->
+          try { previous.pause(); previous.flush(); previous.stop() } catch (_: Throwable) { }
+          try { previous.release() } catch (_: Throwable) { }
+        }
+        val createdTrack = AudioTrack(
+          AudioManager.STREAM_SYSTEM,
+          sampleRate,
+          AudioFormat.CHANNEL_OUT_MONO,
+          AudioFormat.ENCODING_PCM_16BIT,
+          samples.size * 2,
+          AudioTrack.MODE_STATIC
+        )
+        track = createdTrack
+        if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+          createdTrack.release()
+          return@post
+        }
+        feedbackTrack = createdTrack
+        createdTrack.write(samples, 0, samples.size)
+        createdTrack.play()
+        val activeTrack = createdTrack
+        Handler(Looper.getMainLooper()).postDelayed({
+          if (feedbackTrack === activeTrack) {
+            feedbackTrack = null
+            try { activeTrack.stop() } catch (_: Throwable) { }
+            activeTrack.release()
+          }
+        }, (frameCount * 1000L / sampleRate) + 100L)
+      } catch (_: Throwable) {
+        if (feedbackTrack === track) feedbackTrack = null
+        try { track?.release() } catch (_: Throwable) { }
+        // Interface feedback is best-effort and must not interrupt editing.
+      }
+    }
+  }
+
+  @ReactMethod fun playFeedbackHaptic(kind: String) {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      reactContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+      @Suppress("DEPRECATION")
+      reactContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
+    } ?: return
+    if (!vibrator.hasVibrator()) return
+    // A new deliberate interaction supersedes any still-running pattern.
+    vibrator.cancel()
+    val (timings, amplitudes) = when (kind) {
+      "select" -> longArrayOf(0, 8) to intArrayOf(0, 42)
+      "commit" -> longArrayOf(0, 22) to intArrayOf(0, 105)
+      "success" -> longArrayOf(0, 16, 55, 24) to intArrayOf(0, 78, 0, 112)
+      "warning" -> longArrayOf(0, 28, 65, 28) to intArrayOf(0, 105, 0, 105)
+      "error" -> longArrayOf(0, 35, 45, 35) to intArrayOf(0, 125, 0, 125)
+      else -> longArrayOf(0, 12) to intArrayOf(0, 58)
+    }
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(timings, -1)
+      }
+    } catch (_: SecurityException) {
+      // Haptics are best-effort and must not interrupt the user's action.
+    }
+  }
+
+  @ReactMethod fun renderPreview(request: ReadableMap, promise: Promise) = renderPreviewInternal(request.toHashMap(), promise)
+  @ReactMethod fun prepareProxy(request: ReadableMap, promise: Promise) {
+    val values = request.toHashMap()
+    prepareProxyInternal(values, onProgress = { progress ->
+      val operationId = values["operationId"] as? String
+      if (operationId != null) emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+    }, completion = { result ->
+      result.onSuccess { promise.resolve(it) }.onFailure { error ->
+        val aviraError = error as? AVIRAMediaError
+        promise.reject(aviraError?.aviraCode ?: "proxy_failed", error.message, error)
+      }
+    })
+  }
+  @ReactMethod fun cancelProxy(operationId: String) = cancelProxyInternal(operationId)
+  @ReactMethod fun exportProject(request: ReadableMap, promise: Promise) = exportProjectInternal(request.toHashMap(), promise)
+  @ReactMethod fun cancelExport(operationId: String) = cancelExportInternal(operationId)
+  @ReactMethod fun exportComposition(request: ReadableMap, promise: Promise) = exportCompositionInternal(request.toHashMap(), promise)
+  @ReactMethod fun renderPhoto(request: ReadableMap, promise: Promise) = renderPhotoInternal(request.toHashMap(), promise)
+  @ReactMethod fun saveToPhotoLibrary(request: ReadableMap, promise: Promise) = saveToPhotoLibraryInternal(request.toHashMap(), promise)
+  @ReactMethod fun probeMedia(request: ReadableMap, promise: Promise) = probeMediaInternal(request.toHashMap(), promise)
+  @ReactMethod fun extractWaveformPeaks(request: ReadableMap, promise: Promise) {
+    promise.resolve(mapOf("supported" to false, "reason" to "Waveform peak extraction is not implemented on Android in this build."))
+  }
+  @ReactMethod fun buildComposition(request: ReadableMap, promise: Promise) {
+    promise.resolve(mapOf("supported" to false, "durationUs" to 0L, "videoTrackCount" to 0, "audioTrackCount" to 0, "reason" to "Android composition preview building is not shipped in this build."))
+  }
+  @ReactMethod fun addListener(eventName: String) {}
+  @ReactMethod fun removeListeners(count: Int) {}
+  private fun emitEvent(eventName: String, payload: Map<String, Any?>) {
+    reactApplicationContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+      .emit(eventName, Arguments.makeNativeMap(payload))
   }
 
   class AVIRAMediaError(
@@ -115,7 +582,7 @@ class AVIRAMediaCoreModule : Module() {
     override val message: String,
   ) : IllegalStateException(message)
 
-  fun getCapabilities(): Map<String, Boolean> = mapOf(
+  private fun getCapabilitiesInternal(): Map<String, Boolean> = mapOf(
     "decoding" to true,
     "proxyGeneration" to true,
     // Compositing stays false: Android ships no composition player and
@@ -128,7 +595,7 @@ class AVIRAMediaCoreModule : Module() {
     "productionExport" to true,
   )
 
-  private fun renderPreview(request: Map<String, Any?>, promise: Promise) {
+  private fun renderPreviewInternal(request: Map<String, Any?>, promise: Promise) {
     val sourceUri = request["sourceUri"] as? String
     val timeUs = (request["timeUs"] as? Number)?.toLong()
     if (sourceUri.isNullOrBlank() || timeUs == null) {
@@ -139,7 +606,7 @@ class AVIRAMediaCoreModule : Module() {
     val height = (request["height"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1280
     val retriever = MediaMetadataRetriever()
     try {
-      val context = appContext.reactContext
+      val context = reactApplicationContext
         ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
       val uri = Uri.parse(sourceUri)
       if (uri.scheme.isNullOrBlank()) retriever.setDataSource(sourceUri) else retriever.setDataSource(context, uri)
@@ -166,7 +633,7 @@ class AVIRAMediaCoreModule : Module() {
     }
   }
 
-  fun prepareProxy(
+  private fun prepareProxyInternal(
     request: Map<String, Any?>,
     onProgress: (Float) -> Unit,
     completion: (Result<Map<String, Any?>>) -> Unit,
@@ -186,7 +653,7 @@ class AVIRAMediaCoreModule : Module() {
 
     val maxWidth = (request["maxWidth"] as? Number)?.toInt()
     val maxHeight = (request["maxHeight"] as? Number)?.toInt()
-    val context = appContext.reactContext
+    val context = reactApplicationContext
       ?: throw AVIRAMediaError("unavailable", true, "Android React context is unavailable.")
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) {
@@ -257,7 +724,7 @@ class AVIRAMediaCoreModule : Module() {
               return
             }
             onProgress(1f)
-            sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+            emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
             completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
           }
         }
@@ -282,7 +749,7 @@ class AVIRAMediaCoreModule : Module() {
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
           val progress = progressHolder.progress / 100f
           onProgress(progress)
-          sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
+          emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to progress))
         }
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
@@ -366,7 +833,7 @@ class AVIRAMediaCoreModule : Module() {
         }
         checkCancelled()
         onProgress(1f)
-        sendEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onProxyProgress", mapOf("operationId" to operationId, "progress" to 1f))
         completion(Result.success(mapOf("proxyUri" to File(outputPath).toURI().toString())))
       } catch (error: Throwable) {
         File(outputPath).delete()
@@ -379,12 +846,12 @@ class AVIRAMediaCoreModule : Module() {
     }.start()
   }
 
-  private fun cancelProxy(operationId: String) {
+  private fun cancelProxyInternal(operationId: String) {
     cancelledProxyOperations.add(operationId)
     activeProxyTransformers[operationId]?.cancel()
   }
 
-  private fun exportProject(request: Map<String, Any?>, promise: Promise) {
+  private fun exportProjectInternal(request: Map<String, Any?>, promise: Promise) {
     val sourceUri = request["sourceUri"] as? String
     val outputUri = request["outputUri"] as? String
     val operationId = request["operationId"] as? String
@@ -394,7 +861,7 @@ class AVIRAMediaCoreModule : Module() {
     if ((request["format"] as? String ?: "mp4") != "mp4") {
       promise.reject("export_failed", "Android production export currently supports MP4 output only.", null); return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) { promise.reject("export_failed", "Android production export requires a local file destination.", null); return }
@@ -439,7 +906,7 @@ class AVIRAMediaCoreModule : Module() {
         if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android production export produced an empty output file.", null); return }
         File(outputPath).delete()
         if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated export output.", null); return }
-        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         val durationUs = if (sourceEndUs != null && sourceEndUs > sourceStartUs) sourceEndUs - sourceStartUs else {
           val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, Uri.parse(sourceUri)); (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L } finally { retriever.release() }
         }
@@ -454,7 +921,7 @@ class AVIRAMediaCoreModule : Module() {
     progressPoller = object : Runnable {
       override fun run() {
         val state = transformer.getProgress(progressHolder)
-        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
@@ -473,7 +940,7 @@ class AVIRAMediaCoreModule : Module() {
    * per-clip gain/transforms) before a request can reach here; the
    * gain check below is defence in depth, not a silent drop.
    */
-  private fun exportComposition(request: Map<String, Any?>, promise: Promise) {
+  private fun exportCompositionInternal(request: Map<String, Any?>, promise: Promise) {
     val operationId = request["operationId"] as? String
     val outputUri = request["outputUri"] as? String
     @Suppress("UNCHECKED_CAST")
@@ -484,7 +951,7 @@ class AVIRAMediaCoreModule : Module() {
     if ((request["format"] as? String ?: "mp4") != "mp4") {
       promise.reject("export_failed", "Android composition export supports MP4 output only.", null); return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val outputPath = exportPath(context, outputUri)
     if (outputPath == null) { promise.reject("export_failed", "Android composition export requires a local file destination.", null); return }
@@ -567,7 +1034,7 @@ class AVIRAMediaCoreModule : Module() {
         if (File(tempOutputPath).length() <= 0L) { File(tempOutputPath).delete(); promise.reject("export_failed", "Android composition export produced an empty output file.", null); return }
         File(outputPath).delete()
         if (!File(tempOutputPath).renameTo(File(outputPath))) { File(tempOutputPath).delete(); promise.reject("storage", "Android could not publish the validated composition export output.", null); return }
-        sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
+        emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to 1f))
         promise.resolve(mapOf("outputUri" to File(outputPath).toURI().toString(), "durationUs" to durationUs, "width" to width, "height" to height, "frameRateCeiling" to frameRate))
       }
       override fun onError(errorComposition: Composition, result: ExportResult, exception: ExportException) {
@@ -579,7 +1046,7 @@ class AVIRAMediaCoreModule : Module() {
     progressPoller = object : Runnable {
       override fun run() {
         val state = transformer.getProgress(progressHolder)
-        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) sendEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
+        if (state != Transformer.PROGRESS_STATE_NOT_STARTED) emitEvent("onExportProgress", mapOf("operationId" to operationId, "progress" to (progressHolder.progress / 100f)))
         if (state != Transformer.PROGRESS_STATE_NOT_STARTED && state != Transformer.PROGRESS_STATE_UNAVAILABLE) handler.postDelayed(this, 500L)
       }
     }
@@ -608,13 +1075,13 @@ class AVIRAMediaCoreModule : Module() {
    * omitted (the TS normaliser maps them to null). Colour values follow the
    * MediaFormat KEY_COLOR_* constants.
    */
-  private fun probeMedia(request: Map<String, Any?>, promise: Promise) {
+  private fun probeMediaInternal(request: Map<String, Any?>, promise: Promise) {
     val uri = request["uri"] as? String
     if (uri.isNullOrBlank()) {
       promise.reject("unavailable", "Probe request is missing uri.", null)
       return
     }
-    val context = appContext.reactContext
+    val context = reactApplicationContext
     if (context == null) {
       promise.reject("unavailable", "Android React context is unavailable.", null)
       return
@@ -695,7 +1162,7 @@ class AVIRAMediaCoreModule : Module() {
     }
   }
 
-  private fun cancelExport(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
+  private fun cancelExportInternal(operationId: String) { cancelledExportOperations.add(operationId); activeExportTransformers[operationId]?.cancel() }
 
   /**
    * Photo-editor render: bake rotation, center crop, and colour
@@ -707,8 +1174,8 @@ class AVIRAMediaCoreModule : Module() {
    * Output is written to a temp sibling and renamed after validation,
    * matching the export pipeline's atomicity rule.
    */
-  private fun renderPhoto(request: Map<String, Any?>, promise: Promise) {
-    val context = appContext.reactContext
+  private fun renderPhotoInternal(request: Map<String, Any?>, promise: Promise) {
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val sourceUri = request["sourceUri"] as? String
     val outputUri = request["outputUri"] as? String
@@ -854,8 +1321,8 @@ class AVIRAMediaCoreModule : Module() {
    * There is no Android API for a regular app to set the system wallpaper
    * directly either — the gallery copy is what the user picks from.
    */
-  private fun saveToPhotoLibrary(request: Map<String, Any?>, promise: Promise) {
-    val context = appContext.reactContext
+  private fun saveToPhotoLibraryInternal(request: Map<String, Any?>, promise: Promise) {
+    val context = reactApplicationContext
     if (context == null) { promise.reject("unavailable", "Android React context is unavailable.", null); return }
     val uri = request["uri"] as? String
     if (uri.isNullOrBlank()) { promise.reject("storage", "Photo library save request is missing uri.", null); return }

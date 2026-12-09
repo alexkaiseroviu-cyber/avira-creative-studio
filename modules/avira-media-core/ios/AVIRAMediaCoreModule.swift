@@ -1,5 +1,7 @@
 import Foundation
-import ExpoModulesCore
+import React
+import UIKit
+import Security
 
 #if canImport(AVFoundation)
 import AVFoundation
@@ -21,116 +23,334 @@ import CoreAudio
 #endif
 
 /// Native iOS media adapter. The TypeScript fallback remains active until this
-/// module is compiled into an Expo/RN development build.
-public final class AVIRAMediaCoreModule: Module {
+/// module is compiled into the native React Native application.
+@objc(AVIRAMediaCore)
+public final class AVIRAMediaCoreModule: RCTEventEmitter {
   // Phase 0: proxy and production-export sessions live in separate
   // registries so cancelling one domain can never cancel the other.
   private var activeProxyExporters: [String: AVAssetExportSession] = [:]
   private var activeExportExporters: [String: AVAssetExportSession] = [:]
   private let exporterLock = NSLock()
 
-  public func definition() -> ModuleDefinition {
-    Name("AVIRAMediaCore")
-    Events("onProxyProgress", "onExportProgress")
-    Function("getCapabilities") { self.getCapabilities() }
-    AsyncFunction("renderPreview") { (request: [String: Any], promise: Promise) in
-      self.renderPreview(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
+  public override func supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }
+  @objc public override static func requiresMainQueueSetup() -> Bool { false }
+
+  #if canImport(AVFoundation)
+  private var feedbackAudioEngine: AVAudioEngine?
+  #endif
+
+
+  // Credentials are stored in the iOS Keychain and never in app preferences.
+  private let secureStorageService = "space.manus.avira.t109812631863021.secure-storage"
+
+  @objc(getSecureValue:resolver:rejecter:)
+  public func rnGetSecureValue(_ key: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne
+    ]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { resolve(NSNull()); return }
+    guard status == errSecSuccess, let data = result as? Data,
+          let value = String(data: data, encoding: .utf8) else {
+      reject("secure_storage_read", "iOS could not read the Keychain value (status \(status)).", nil)
+      return
+    }
+    resolve(value)
+  }
+
+  @objc(setSecureValue:value:resolver:rejecter:)
+  public func rnSetSecureValue(_ key: String, value: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard !key.isEmpty else { reject("secure_storage_write", "Secure storage key cannot be empty.", nil); return }
+    let base: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key
+    ]
+    let data = Data(value.utf8)
+    let updateStatus = SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    if updateStatus == errSecSuccess { resolve(true); return }
+    guard updateStatus == errSecItemNotFound else {
+      reject("secure_storage_write", "iOS could not update the Keychain value (status \(updateStatus)).", nil)
+      return
+    }
+    var add = base
+    add[kSecValueData as String] = data
+    add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    let addStatus = SecItemAdd(add as CFDictionary, nil)
+    if addStatus == errSecSuccess { resolve(true) }
+    else { reject("secure_storage_write", "iOS could not add the Keychain value (status \(addStatus)).", nil) }
+  }
+
+  @objc(deleteSecureValue:resolver:rejecter:)
+  public func rnDeleteSecureValue(_ key: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: secureStorageService,
+      kSecAttrAccount as String: key
+    ]
+    let status = SecItemDelete(query as CFDictionary)
+    if status == errSecSuccess || status == errSecItemNotFound { resolve(true) }
+    else { reject("secure_storage_delete", "iOS could not delete the Keychain value (status \(status)).", nil) }
+  }
+
+  @objc(pickMedia:multiple:resolver:rejecter:)
+  public func rnPickMedia(_ kind: String, multiple: Bool, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    AVIRAMediaPicker.present(kind: kind, multiple: multiple, resolver: resolve, rejecter: reject)
+  }
+
+  @objc(captureMedia:rejecter:)
+  public func rnCaptureMedia(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    AVIRAMediaPicker.capture(resolver: resolve, rejecter: reject)
+  }
+
+  @objc(ensureMediaDirectories:rejecter:)
+  public func rnEnsureMediaDirectories(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    do {
+      let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("avira-media", isDirectory: true)
+      for name in ["imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers"] {
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(name, isDirectory: true), withIntermediateDirectories: true)
+      }
+      resolve(true)
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(inspectMediaFile:resolver:rejecter:)
+  public func rnInspectMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Media inspection request is missing uri.", nil)
+      return
+    }
+    let file = mediaURL(uri)
+    let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+    let size = (attributes?[.size] as? NSNumber)?.doubleValue ?? 0
+    resolve(["exists": size > 0, "sizeBytes": size])
+  }
+
+  @objc(deleteMediaFile:resolver:rejecter:)
+  public func rnDeleteMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Media delete request is missing uri.", nil)
+      return
+    }
+    let file = mediaURL(uri)
+    do {
+      if FileManager.default.fileExists(atPath: file.path) {
+        try FileManager.default.removeItem(at: file)
+      }
+      resolve(["deleted": !FileManager.default.fileExists(atPath: file.path)])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(copyMediaFile:resolver:rejecter:)
+  public func rnCopyMediaFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let sourceUri = request["sourceUri"] as? String else {
+      reject("storage", "Media copy request is missing sourceUri.", nil)
+      return
+    }
+    let kind = request["kind"] as? String ?? "video"
+    let assetId = (request["assetId"] as? String ?? UUID().uuidString).replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
+    let source = mediaURL(sourceUri)
+    let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("avira-media/imports", isDirectory: true)
+    let ext = source.pathExtension.isEmpty ? (kind == "photo" ? "jpg" : kind == "audio" ? "m4a" : "mp4") : source.pathExtension
+    let destination = root.appendingPathComponent("\(assetId).\(ext)")
+    do {
+      guard FileManager.default.fileExists(atPath: source.path) else {
+        reject("storage", "The selected source media file does not exist.", nil)
+        return
+      }
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+      try FileManager.default.copyItem(at: source, to: destination)
+      let size = (try FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.doubleValue ?? 0
+      guard size > 0 else {
+        try? FileManager.default.removeItem(at: destination)
+        reject("storage", "The copied media file is empty.", nil)
+        return
+      }
+      resolve(["uri": destination.absoluteString, "sizeBytes": size, "durable": true])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(writeTextFile:resolver:rejecter:)
+  public func rnWriteTextFile(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let uri = request["uri"] as? String else {
+      reject("storage", "Text file request is missing uri.", nil)
+      return
+    }
+    let contents = request["contents"] as? String ?? ""
+    let file = exportURL(uri)
+    do {
+      try Data(contents.utf8).write(to: file, options: .atomic)
+      let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.doubleValue ?? 0
+      resolve(["uri": file.absoluteString, "sizeBytes": size])
+    } catch {
+      reject("storage", error.localizedDescription, error as NSError)
+    }
+  }
+
+  @objc(playFeedbackSound:volume:)
+  public func rnPlayFeedbackSound(_ kind: String, volume: NSNumber) {
+    #if canImport(AVFoundation)
+    DispatchQueue.main.async {
+      self.feedbackAudioEngine?.stop()
+      let cues: [(Double, Double)] = {
+        switch kind {
+        case "select": return [(2200, 0.024)]
+        case "commit": return [(880, 0.038), (1320, 0.052)]
+        case "success": return [(880, 0.038), (1175, 0.048), (1568, 0.066)]
+        case "warning": return [(740, 0.075), (587, 0.085)]
+        case "error": return [(440, 0.085), (330, 0.105)]
+        default: return [(1760, 0.028)]
+        }
+      }()
+      let sampleRate = 48_000.0
+      let frameCount = AVAudioFrameCount(cues.reduce(0.0) { $0 + $1.1 } * sampleRate)
+      guard frameCount > 0,
+            let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+            let samples = buffer.floatChannelData?[0] else { return }
+      buffer.frameLength = frameCount
+      let gain = max(0, min(1, volume.floatValue)) * 0.16
+      var cursor = 0
+      for (frequency, duration) in cues {
+        let count = Int(duration * sampleRate)
+        for index in 0..<count where cursor < Int(frameCount) {
+          let attack = min(1.0, Double(index) / (sampleRate * 0.004))
+          let release = min(1.0, Double(count - index) / (sampleRate * 0.012))
+          let envelope = min(attack, release)
+          samples[cursor] = frequency == 0 ? 0 : Float(sin(2.0 * Double.pi * frequency * Double(index) / sampleRate) * gain * envelope)
+          cursor += 1
         }
       }
-    }
-    AsyncFunction("prepareProxy") { (request: [String: Any], promise: Promise) in
-      self.prepareProxy(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
+      let engine = AVAudioEngine()
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      engine.connect(player, to: engine.mainMixerNode, format: format)
+      do {
+        try engine.start()
+        player.scheduleBuffer(buffer, completionHandler: nil)
+        player.play()
+        self.feedbackAudioEngine = engine
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(frameCount) / sampleRate + 0.1) {
+          if self.feedbackAudioEngine === engine {
+            engine.stop()
+            self.feedbackAudioEngine = nil
+          }
         }
+      } catch {
+        engine.stop()
+        self.feedbackAudioEngine = nil
       }
     }
-    AsyncFunction("cancelProxy") { (operationId: String) in
-      self.cancelProxy(operationId)
-    }
-    AsyncFunction("exportProject") { (request: [String: Any], promise: Promise) in
-      self.exportProject(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("cancelExport") { (operationId: String) in self.cancelExport(operationId) }
-    AsyncFunction("exportComposition") { (request: [String: Any], promise: Promise) in
-      self.exportComposition(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("compositionPlayerLoad") { (playerId: String, spec: [String: Any]) -> Bool in
-      AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self)
-    }
-    AsyncFunction("compositionPlayerSetPlaying") { (playerId: String, playing: Bool) in
-      AVIRACompositionPlayerRegistry.shared.setPlaying(playerId: playerId, playing: playing)
-    }
-    AsyncFunction("compositionPlayerSeek") { (playerId: String, timeUs: Double) in
-      AVIRACompositionPlayerRegistry.shared.seek(playerId: playerId, timeUs: timeUs)
-    }
-    View(AVIRACompositionPlayerView.self) {
-      Prop("playerId") { (view: AVIRACompositionPlayerView, playerId: String) in
-        view.playerId = playerId
-        AVIRACompositionPlayerRegistry.shared.register(view, playerId: playerId)
-      }
-      Prop("playing") { (view: AVIRACompositionPlayerView, playing: Bool) in
-        view.setPlaying(playing)
-      }
-      Events("onPlaybackStatus")
-    }
-    AsyncFunction("renderPhoto") { (request: [String: Any], promise: Promise) in
-      self.renderPhoto(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("saveToPhotoLibrary") { (request: [String: Any], promise: Promise) in
-      self.saveToPhotoLibrary(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("probeMedia") { (request: [String: Any], promise: Promise) in
-      self.probeMedia(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("extractWaveformPeaks") { (request: [String: Any], promise: Promise) in
-      self.extractWaveformPeaks(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-    }
-    AsyncFunction("buildComposition") { (request: [String: Any], promise: Promise) in
-      self.buildComposition(request) { result in
-        switch result {
-        case .success(let value): promise.resolve(value)
-        case .failure(let error): promise.reject(error)
-        }
+    #endif
+  }
+
+  @objc(playFeedbackHaptic:)
+  public func rnPlayFeedbackHaptic(_ kind: String) {
+    DispatchQueue.main.async {
+      switch kind {
+      case "select":
+        let generator = UISelectionFeedbackGenerator()
+        generator.prepare()
+        generator.selectionChanged()
+      case "commit":
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred()
+      case "success":
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+      case "warning":
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+      case "error":
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+      default:
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred()
       }
     }
   }
 
-  func getCapabilities() -> [String: Bool] {
+  @objc(getCapabilities)
+  public func getCapabilitiesForBridge() -> [String: Bool] { getCapabilitiesInternal() }
+
+  @objc(renderPreview:resolver:rejecter:)
+  public func rnRenderPreview(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    renderPreview(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(prepareProxy:resolver:rejecter:)
+  public func rnPrepareProxy(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    prepareProxy(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(cancelProxy:)
+  public func rnCancelProxy(_ operationId: String) { cancelProxy(operationId) }
+  @objc(exportProject:resolver:rejecter:)
+  public func rnExportProject(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    exportProject(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(cancelExport:)
+  public func rnCancelExport(_ operationId: String) { cancelExport(operationId) }
+  @objc(exportComposition:resolver:rejecter:)
+  public func rnExportComposition(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    exportComposition(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(compositionPlayerLoad:spec:)
+  public func rnCompositionPlayerLoad(_ playerId: String, spec: [String: Any]) -> NSNumber {
+    NSNumber(value: AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self))
+  }
+  @objc(compositionPlayerSetPlaying:playing:)
+  public func rnCompositionPlayerSetPlaying(_ playerId: String, playing: Bool) {
+    AVIRACompositionPlayerRegistry.shared.setPlaying(playerId: playerId, playing: playing)
+  }
+  @objc(compositionPlayerSeek:timeUs:)
+  public func rnCompositionPlayerSeek(_ playerId: String, timeUs: Double) {
+    AVIRACompositionPlayerRegistry.shared.seek(playerId: playerId, timeUs: timeUs)
+  }
+  @objc(renderPhoto:resolver:rejecter:)
+  public func rnRenderPhoto(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    renderPhoto(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(saveToPhotoLibrary:resolver:rejecter:)
+  public func rnSaveToPhotoLibrary(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    saveToPhotoLibrary(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(probeMedia:resolver:rejecter:)
+  public func rnProbeMedia(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    probeMedia(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(extractWaveformPeaks:resolver:rejecter:)
+  public func rnExtractWaveformPeaks(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    extractWaveformPeaks(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+  @objc(buildComposition:resolver:rejecter:)
+  public func rnBuildComposition(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    buildComposition(request) { self.resolve($0, resolve: resolve, reject: reject) }
+  }
+
+  private func resolve(_ result: Result<[String: Any], Error>, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    switch result {
+    case .success(let value): resolve(value)
+    case .failure(let error):
+      let nativeError = error as NSError
+      reject(nativeError.domain, nativeError.localizedDescription, nativeError)
+    }
+  }
+  private func sendEvent(_ eventName: String, _ body: [String: Any]) {
+    sendEvent(withName: eventName, body: body)
+  }
+
+  private func getCapabilitiesInternal() -> [String: Bool] {
     #if canImport(AVFoundation) && canImport(ImageIO) && canImport(CoreGraphics)
     let proxyGeneration = true
     #else

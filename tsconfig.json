@@ -15,6 +15,7 @@
     "skipLibCheck": true,
     "types": ["node", "nativewind/types"],
     "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
     "paths": {
       "@/*": ["./*"],
       "@shared/*": ["./shared/*"]

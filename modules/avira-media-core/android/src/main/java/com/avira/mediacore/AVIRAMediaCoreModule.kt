@@ -98,7 +98,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
 
   @ReactMethod
   fun captureMedia(promise: Promise) {
-    val activity = currentActivity
+    val activity = reactContext.currentActivity
     if (activity == null) {
       promise.reject("camera_unavailable", "Camera capture requires an active Android screen.")
       return
@@ -206,7 +206,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
       promise.reject("picker_busy", "Another media selection is already open.")
       return
     }
-    val activity = currentActivity
+    val activity = reactContext.currentActivity
     if (activity == null) {
       promise.reject("picker_unavailable", "The media picker requires an active Android screen.")
       return

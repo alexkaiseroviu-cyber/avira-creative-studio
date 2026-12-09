@@ -1,6 +1,19 @@
-import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import { SESSION_TOKEN_KEY, USER_INFO_KEY } from "@/constants/oauth";
+
+type NativeSecureStorage = {
+  getSecureValue(key: string): Promise<string | null>;
+  setSecureValue(key: string, value: string): Promise<boolean>;
+  deleteSecureValue(key: string): Promise<boolean>;
+};
+
+function getNativeSecureStorage(): NativeSecureStorage {
+  const module = NativeModules.AVIRAMediaCore as NativeSecureStorage | undefined;
+  if (!module?.getSecureValue || !module?.setSecureValue || !module?.deleteSecureValue) {
+    throw new Error("AVIRA native secure storage is unavailable.");
+  }
+  return module;
+}
 
 export type User = {
   id: number;
@@ -21,7 +34,7 @@ export async function getSessionToken(): Promise<string | null> {
 
     // Use SecureStore for native
     console.log("[Auth] Getting session token...");
-    const token = await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
+    const token = await getNativeSecureStorage().getSecureValue(SESSION_TOKEN_KEY);
     return token;
   } catch {
     console.error("[Auth] Failed to get session token");
@@ -39,7 +52,7 @@ export async function setSessionToken(token: string): Promise<void> {
 
     // Use SecureStore for native
     console.log("[Auth] Setting session token...");
-    await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
+    await getNativeSecureStorage().setSecureValue(SESSION_TOKEN_KEY, token);
     console.log("[Auth] Session token stored in SecureStore successfully");
   } catch (error) {
     console.error("[Auth] Failed to set session token");
@@ -57,7 +70,7 @@ export async function removeSessionToken(): Promise<void> {
 
     // Use SecureStore for native
     console.log("[Auth] Removing session token...");
-    await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
+    await getNativeSecureStorage().deleteSecureValue(SESSION_TOKEN_KEY);
     console.log("[Auth] Session token removed from SecureStore successfully");
   } catch {
     console.error("[Auth] Failed to remove session token");

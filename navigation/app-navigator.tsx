@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { Fonts } from "@/lib/_core/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { AVIRA_COLORS } from "@/components/avira-brand";
@@ -135,5 +136,5 @@ const styles = StyleSheet.create({
   verticalBar: { width: 78, minHeight: "100%", flexDirection: "column", justifyContent: "center", gap: 18, borderTopWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: AVIRA_COLORS.border },
   tabButton: { minWidth: 54, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 8 },
   verticalButton: { minHeight: 58, width: "100%" },
-  tabLabel: { fontSize: 10, fontWeight: "700" },
+  tabLabel: { fontFamily: Fonts.sans, fontSize: 10, fontWeight: "700" },
 });

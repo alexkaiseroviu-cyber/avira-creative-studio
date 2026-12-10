@@ -7,7 +7,7 @@ on:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
   push:
-    branches: [migration/issue-64-complete-bare-rn]
+    branches: [main]
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"

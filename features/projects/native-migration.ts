@@ -68,10 +68,7 @@ export async function migrateLocalProjectsToNativeStore(): Promise<NativeProject
     };
   }
 
-  const bridge = NativeModules.AVIRAMediaCore as AVIRAMediaCoreMigrationBridge | undefined;
-  if (!bridge || typeof bridge.importLegacyProjects !== "function") {
-    throw new Error("The AVIRA native project migration bridge is not available in this iOS build.");
-  }
+  const bridge = nativeMigrationBridge();
 
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PROJECT_STORAGE_PREFIX));
   const records: Record<string, string> = {};
@@ -83,4 +80,39 @@ export async function migrateLocalProjectsToNativeStore(): Promise<NativeProject
   }
 
   return parseReport(await bridge.importLegacyProjects(records));
+}
+ 
+const OUTBOX_STORAGE_KEY = PROJECT_STORAGE_PREFIX + "sync-outbox";
+
+function nativeMigrationBridge(): AVIRAMediaCoreMigrationBridge {
+  const bridge = NativeModules.AVIRAMediaCore as AVIRAMediaCoreMigrationBridge | undefined;
+  if (!bridge || typeof bridge.importLegacyProjects !== "function") {
+    throw new Error("The AVIRA native project migration bridge is not available in this iOS build.");
+  }
+  return bridge;
+}
+
+/** Mirrors one durable project save and the current complete sync-outbox snapshot. */
+export async function mirrorLocalProjectToNativeStore(
+  projectId: string,
+  serializedProject: string,
+  syncOutboxJSON: string | null,
+): Promise<NativeProjectImportReport | null> {
+  if (Platform.OS !== "ios") return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(projectId)) {
+    throw new Error("The project identifier is not safe for native storage.");
+  }
+  const records: Record<string, string> = {
+    [PROJECT_STORAGE_PREFIX + projectId]: serializedProject,
+  };
+  if (syncOutboxJSON !== null) records[OUTBOX_STORAGE_KEY] = syncOutboxJSON;
+  return parseReport(await nativeMigrationBridge().importLegacyProjects(records));
+}
+
+/** Mirrors a complete outbox snapshot after successful/failed sync processing. */
+export async function mirrorSyncOutboxToNativeStore(syncOutboxJSON: string): Promise<NativeProjectImportReport | null> {
+  if (Platform.OS !== "ios") return null;
+  return parseReport(await nativeMigrationBridge().importLegacyProjects({
+    [OUTBOX_STORAGE_KEY]: syncOutboxJSON,
+  }));
 }

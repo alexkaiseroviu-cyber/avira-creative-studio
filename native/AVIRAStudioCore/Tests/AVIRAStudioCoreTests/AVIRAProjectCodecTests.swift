@@ -78,6 +78,56 @@ final class AVIRAProjectCodecTests: XCTestCase {
         XCTAssertEqual(decoded.stored.document.id, "future")
     }
 
+
+    func testLegacyImportChoosesNewestRecoveryAndPreservesOutbox() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AVIRAProjectFileStore(directoryURL: root)
+        let primary = """
+        {"schemaVersion":3,"savedAt":"2026-01-01T00:00:00Z","document":{"id":"project-import","title":"Primary","durationUs":1000000,"playheadUs":0,"revision":1,"tracks":[]}}
+        """
+        let recovery = """
+        {"schemaVersion":3,"savedAt":"2026-01-02T00:00:00Z","document":{"id":"project-import","title":"Recovered","durationUs":2000000,"playheadUs":0,"revision":2,"tracks":[]}}
+        """
+        let outbox = """
+        [{"id":"project-import:2","projectId":"project-import","revision":2,"queuedAt":"2026-01-02T00:00:00Z"}]
+        """
+        let report = try await store.importLegacyRecords([
+            "avira.project.project-import": primary,
+            "avira.project.project-import.recovery": recovery,
+            "avira.project.sync-outbox": outbox
+        ])
+        XCTAssertEqual(report.importedProjects, 1)
+        XCTAssertEqual(report.importedOutboxEntries, 1)
+        XCTAssertTrue(report.preservedOutbox)
+        let loaded = try await store.load(projectID: "project-import")
+        XCTAssertEqual(loaded?.stored.document.title, "Recovered")
+        XCTAssertEqual(try await store.loadSyncOutbox().first?.id, "project-import:2")
+    }
+
+    func testLegacyImportPreservesFutureSchemaBytesWithoutDowngrade() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AVIRAProjectFileStore(directoryURL: root)
+        let future = """
+        {"schemaVersion":8,"savedAt":"2026-01-01T00:00:00Z","document":{"id":"project-future","futureField":{"opaque":true}}}
+        """
+        let report = try await store.importLegacyRecords([
+            "avira.project.project-future": future
+        ])
+        XCTAssertEqual(report.importedProjects, 1)
+        XCTAssertEqual(report.preservedFutureProjects, 1)
+        let loaded = try await store.load(projectID: "project-future")
+        XCTAssertTrue(loaded?.isReadOnly == true)
+        XCTAssertEqual(loaded?.originalData, Data(future.utf8))
+        do {
+            try await store.save(loaded!.stored.document)
+            XCTFail("A future-schema project must remain read-only.")
+        } catch {
+            XCTAssertEqual(error as? AVIRAProjectError, .futureSchemaIsReadOnly(5))
+        }
+    }
+
     func testRationalTimebaseRoundTripsFrameBoundaries() throws {
         let timebase = try AVIRATimebase(num: 30_000, den: 1_001)
         XCTAssertEqual(timebase.num, 30_000)

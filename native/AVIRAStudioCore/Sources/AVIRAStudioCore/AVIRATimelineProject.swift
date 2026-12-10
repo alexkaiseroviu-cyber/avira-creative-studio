@@ -231,10 +231,20 @@ public struct AVIRATimelineSelection: Codable, Equatable, Sendable {
     public var clipIds: [String]
     public var trackIds: [String]
     public var range: AVIRATimeRange?
+
+    enum CodingKeys: String, CodingKey { case clipIds, trackIds, range }
+
     public init(clipIds: [String] = [], trackIds: [String] = [], range: AVIRATimeRange? = nil) {
         self.clipIds = clipIds
         self.trackIds = trackIds
         self.range = range
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        clipIds = try container.decodeIfPresent([String].self, forKey: .clipIds) ?? []
+        trackIds = try container.decodeIfPresent([String].self, forKey: .trackIds) ?? []
+        range = try container.decodeIfPresent(AVIRATimeRange.self, forKey: .range)
     }
 }
 

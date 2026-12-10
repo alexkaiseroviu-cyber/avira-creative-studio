@@ -1,0 +1,372 @@
+import Foundation
+
+public enum AVIRAProjectSchema {
+    public static let currentVersion = 4
+}
+
+public enum AVIRAProjectError: Error, Equatable {
+    case invalidProjectID
+    case unsupportedSchema(Int)
+    case futureSchemaIsReadOnly(Int)
+    case invalidDocument
+}
+
+public enum AVIRAJSONValue: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case integer(Int64)
+    case number(Double)
+    case string(String)
+    case array([AVIRAJSONValue])
+    case object([String: AVIRAJSONValue])
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { self = .null }
+        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
+        else if let value = try? container.decode(Int64.self) { self = .integer(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else if let value = try? container.decode(String.self) { self = .string(value) }
+        else if let value = try? container.decode([AVIRAJSONValue].self) { self = .array(value) }
+        else if let value = try? container.decode([String: AVIRAJSONValue].self) { self = .object(value) }
+        else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value.") }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null: try container.encodeNil()
+        case .bool(let value): try container.encode(value)
+        case .integer(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        }
+    }
+}
+
+public struct AVIRATimebase: Codable, Equatable, Sendable {
+    public var num: Int
+    public var den: Int
+
+    public init(num: Int, den: Int) throws {
+        guard num > 0, den > 0 else { throw AVIRAProjectError.invalidDocument }
+        let divisor = Self.gcd(num, den)
+        self.num = num / divisor
+        self.den = den / divisor
+    }
+
+    public static let fps24 = try! AVIRATimebase(num: 24, den: 1)
+    public static let fps30 = try! AVIRATimebase(num: 30, den: 1)
+    public static let fps60 = try! AVIRATimebase(num: 60, den: 1)
+    public static let fps23976 = try! AVIRATimebase(num: 24_000, den: 1_001)
+    public static let fps2997 = try! AVIRATimebase(num: 30_000, den: 1_001)
+    public static let fps5994 = try! AVIRATimebase(num: 60_000, den: 1_001)
+
+    public func frameStartMicroseconds(_ frameIndex: Int64) -> Int64 {
+        guard frameIndex > 0 else { return 0 }
+        let (product, overflow) = frameIndex.multipliedReportingOverflow(by: Int64(den) * 1_000_000)
+        guard !overflow else {
+            let seconds = Double(frameIndex) * Double(den) * 1_000_000 / Double(num)
+            return seconds >= Double(Int64.max) ? Int64.max : Int64(ceil(seconds))
+        }
+        let quotient = product / Int64(num)
+        return product % Int64(num) == 0 ? quotient : quotient + 1
+    }
+
+    public func frameIndex(containing microseconds: Int64) -> Int64 {
+        guard microseconds > 0 else { return 0 }
+        let value = Double(microseconds) * Double(num) / (Double(den) * 1_000_000)
+        return value >= Double(Int64.max) ? Int64.max : Int64(floor(value))
+    }
+
+    private static func gcd(_ lhs: Int, _ rhs: Int) -> Int {
+        var a = lhs
+        var b = rhs
+        while b != 0 {
+            let remainder = a % b
+            a = b
+            b = remainder
+        }
+        return max(1, a)
+    }
+}
+
+public enum AVIRAClipKind: String, Codable, Sendable { case video, audio, text }
+public enum AVIRASourceKind: String, Codable, Sendable { case photo, video, audio }
+public enum AVIRAKeyframeParameter: String, Codable, Sendable { case positionX, positionY, opacity, scale, rotation, volume }
+public enum AVIRAKeyframeInterpolation: String, Codable, Sendable { case linear, hold, bezier }
+
+public struct AVIRAKeyframe: Codable, Equatable, Sendable {
+    public var id: String
+    public var parameter: AVIRAKeyframeParameter
+    public var timeUs: Int64
+    public var value: Double
+    public var interpolation: AVIRAKeyframeInterpolation?
+    public var controlPoints: [Double]?
+}
+
+public struct AVIRAClipColorGrade: Codable, Equatable, Sendable {
+    public var exposure: Double
+    public var contrast: Double
+    public var saturation: Double
+    public var temperature: Double
+}
+
+public struct AVIRAClipTransition: Codable, Equatable, Sendable {
+    public var type: String
+    public var durationUs: Int64
+}
+
+public struct AVIRATimelineClip: Codable, Equatable, Sendable {
+    public var id: String
+    public var kind: AVIRAClipKind
+    public var name: String
+    public var assetId: String?
+    public var sourceUri: String?
+    public var sourceKind: AVIRASourceKind?
+    public var sourceStartUs: Int64?
+    public var startUs: Int64
+    public var durationUs: Int64
+    public var color: String
+    public var text: String?
+    public var positionX: Double
+    public var positionY: Double
+    public var opacity: Double
+    public var scale: Double?
+    public var rotation: Double?
+    public var volume: Double?
+    public var colorGrade: AVIRAClipColorGrade?
+    public var transitionIn: AVIRAClipTransition?
+    public var transitionOut: AVIRAClipTransition?
+    public var keyframes: [AVIRAKeyframe]
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, assetId, sourceUri, sourceKind, sourceStartUs, startUs, durationUs
+        case color, text, positionX, positionY, opacity, scale, rotation, volume, colorGrade
+        case transitionIn, transitionOut, keyframes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.decode(AVIRAClipKind.self, forKey: .kind)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled clip"
+        assetId = try c.decodeIfPresent(String.self, forKey: .assetId)
+        sourceUri = try c.decodeIfPresent(String.self, forKey: .sourceUri)
+        sourceKind = try c.decodeIfPresent(AVIRASourceKind.self, forKey: .sourceKind)
+        sourceStartUs = try c.decodeIfPresent(Int64.self, forKey: .sourceStartUs)
+        startUs = try c.decodeIfPresent(Int64.self, forKey: .startUs) ?? 0
+        durationUs = try c.decodeIfPresent(Int64.self, forKey: .durationUs) ?? 0
+        color = try c.decodeIfPresent(String.self, forKey: .color) ?? "#808080"
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        positionX = try c.decodeIfPresent(Double.self, forKey: .positionX) ?? 0.5
+        positionY = try c.decodeIfPresent(Double.self, forKey: .positionY) ?? 0.5
+        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation)
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume)
+        colorGrade = try c.decodeIfPresent(AVIRAClipColorGrade.self, forKey: .colorGrade)
+        transitionIn = try c.decodeIfPresent(AVIRAClipTransition.self, forKey: .transitionIn)
+        transitionOut = try c.decodeIfPresent(AVIRAClipTransition.self, forKey: .transitionOut)
+        keyframes = try c.decodeIfPresent([AVIRAKeyframe].self, forKey: .keyframes) ?? []
+    }
+}
+
+public struct AVIRATimelineTrack: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var kind: AVIRAClipKind
+    public var clips: [AVIRATimelineClip]
+    public var muted: Bool
+    public var solo: Bool
+    public var locked: Bool
+    public var hidden: Bool
+
+    enum CodingKeys: String, CodingKey { case id, name, kind, clips, muted, solo, locked, hidden }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Track"
+        kind = try c.decode(AVIRAClipKind.self, forKey: .kind)
+        clips = try c.decodeIfPresent([AVIRATimelineClip].self, forKey: .clips) ?? []
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+    }
+}
+
+public enum AVIRAMediaAssetKind: String, Codable, Sendable { case video, audio, image, font }
+public enum AVIRAMediaAssetStatus: String, Codable, Sendable { case ready, missing, proxying, failed }
+
+public struct AVIRATimelineAsset: Codable, Equatable, Sendable {
+    public var id: String
+    public var kind: AVIRAMediaAssetKind
+    public var uri: String
+    public var name: String
+    public var durationUs: Int64?
+    public var metadata: [String: AVIRAJSONValue]?
+    public var originalUri: String?
+    public var durableUri: String?
+    public var proxyUri: String?
+    public var waveformUri: String?
+    public var status: AVIRAMediaAssetStatus?
+    public var sizeBytes: Int64?
+    public var hash: String?
+    public var probe: AVIRAJSONValue?
+    public var lastSeenAt: String?
+}
+
+public struct AVIRATimelineMarker: Codable, Equatable, Sendable {
+    public var id: String
+    public var timeUs: Int64
+    public var label: String
+    public var color: String
+}
+
+public struct AVIRATimelineSelection: Codable, Equatable, Sendable {
+    public var clipIds: [String]
+    public var trackIds: [String]
+    public var range: AVIRATimeRange?
+    public init(clipIds: [String] = [], trackIds: [String] = [], range: AVIRATimeRange? = nil) {
+        self.clipIds = clipIds
+        self.trackIds = trackIds
+        self.range = range
+    }
+}
+
+public struct AVIRATimeRange: Codable, Equatable, Sendable {
+    public var startUs: Int64
+    public var endUs: Int64
+}
+
+public struct AVIRACanvas: Codable, Equatable, Sendable {
+    public var width: Int
+    public var height: Int
+}
+
+public struct AVIRAProjectSettings: Codable, Equatable, Sendable {
+    public var canvas: AVIRACanvas
+    public var frameRate: Int
+    public var timebase: AVIRATimebase?
+    public var workingColorSpace: String?
+    public var audioSampleRate: Int?
+    public var audioChannels: Int?
+
+    enum CodingKeys: String, CodingKey { case canvas, frameRate, timebase, workingColorSpace, audioSampleRate, audioChannels }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        canvas = try c.decodeIfPresent(AVIRACanvas.self, forKey: .canvas) ?? AVIRACanvas(width: 1080, height: 1920)
+        frameRate = try c.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
+        timebase = try c.decodeIfPresent(AVIRATimebase.self, forKey: .timebase)
+        workingColorSpace = try c.decodeIfPresent(String.self, forKey: .workingColorSpace) ?? "rec709"
+        audioSampleRate = try c.decodeIfPresent(Int.self, forKey: .audioSampleRate) ?? 48_000
+        audioChannels = try c.decodeIfPresent(Int.self, forKey: .audioChannels) ?? 2
+    }
+}
+
+public struct AVIRATimelineSequence: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var tracks: [AVIRATimelineTrack]
+}
+
+public struct AVIRATimelineDocument: Codable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var durationUs: Int64
+    public var playheadUs: Int64
+    public var tracks: [AVIRATimelineTrack]
+    public var assets: [AVIRATimelineAsset]
+    public var markers: [AVIRATimelineMarker]
+    public var selection: AVIRATimelineSelection
+    public var revision: Int
+    public var settings: AVIRAProjectSettings?
+    public var sequences: [AVIRATimelineSequence]
+    public var activeSequenceId: String?
+    public var readOnly: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, durationUs, playheadUs, tracks, assets, markers, selection, revision
+        case settings, sequences, activeSequenceId, readOnly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Untitled project"
+        durationUs = try c.decodeIfPresent(Int64.self, forKey: .durationUs) ?? 0
+        playheadUs = try c.decodeIfPresent(Int64.self, forKey: .playheadUs) ?? 0
+        assets = try c.decodeIfPresent([AVIRATimelineAsset].self, forKey: .assets) ?? []
+        markers = try c.decodeIfPresent([AVIRATimelineMarker].self, forKey: .markers) ?? []
+        selection = try c.decodeIfPresent(AVIRATimelineSelection.self, forKey: .selection) ?? AVIRATimelineSelection()
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+        settings = try c.decodeIfPresent(AVIRAProjectSettings.self, forKey: .settings)
+        sequences = try c.decodeIfPresent([AVIRATimelineSequence].self, forKey: .sequences) ?? []
+        activeSequenceId = try c.decodeIfPresent(String.self, forKey: .activeSequenceId)
+        readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
+        if let legacyTracks = try c.decodeIfPresent([AVIRATimelineTrack].self, forKey: .tracks) {
+            tracks = legacyTracks
+        } else {
+            tracks = sequences.first?.tracks ?? []
+        }
+        if sequences.isEmpty, !tracks.isEmpty {
+            sequences = [AVIRATimelineSequence(id: activeSequenceId ?? "seq-main", name: "Main", tracks: tracks)]
+            activeSequenceId = activeSequenceId ?? "seq-main"
+        }
+    }
+}
+
+public struct AVIRAStoredProject: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var savedAt: String
+    public var document: AVIRATimelineDocument
+
+    public init(document: AVIRATimelineDocument, savedAt: Date = Date()) {
+        schemaVersion = AVIRAProjectSchema.currentVersion
+        self.savedAt = ISO8601DateFormatter().string(from: savedAt)
+        self.document = document
+    }
+}
+
+public struct AVIRADecodedProject: Sendable {
+    public let stored: AVIRAStoredProject
+    public let originalData: Data
+    public let isReadOnly: Bool
+    public let needsMigration: Bool
+}
+
+public enum AVIRAProjectCodec {
+    public static func decode(_ data: Data) throws -> AVIRADecodedProject {
+        let stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
+        guard stored.schemaVersion >= 1 else {
+            throw AVIRAProjectError.unsupportedSchema(stored.schemaVersion)
+        }
+        return AVIRADecodedProject(
+            stored: stored,
+            originalData: data,
+            isReadOnly: stored.schemaVersion > AVIRAProjectSchema.currentVersion || stored.document.readOnly,
+            needsMigration: stored.schemaVersion < AVIRAProjectSchema.currentVersion
+        )
+    }
+
+    public static func encode(_ document: AVIRATimelineDocument, savedAt: Date = Date()) throws -> Data {
+        guard !document.id.isEmpty else { throw AVIRAProjectError.invalidDocument }
+        var canonical = document
+        if canonical.sequences.isEmpty {
+            canonical.sequences = [AVIRATimelineSequence(id: canonical.activeSequenceId ?? "seq-main", name: "Main", tracks: canonical.tracks)]
+        } else if let index = canonical.sequences.firstIndex(where: { $0.id == canonical.activeSequenceId }) {
+            canonical.sequences[index].tracks = canonical.tracks
+        } else if canonical.sequences.count == 1 {
+            canonical.sequences[0].tracks = canonical.tracks
+            canonical.activeSequenceId = canonical.sequences[0].id
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(AVIRAStoredProject(document: canonical, savedAt: savedAt))
+    }
+}

@@ -244,7 +244,12 @@ enum AVIRAPhotoPipeline {
   }
 
   private static func resolveURL(_ uri: String) -> URL {
-    if uri.hasPrefix("file://"), let url = URL(string: uri) { return url }
+    if let url = URL(string: uri), url.isFileURL { return url }
+    if let url = URL(string: uri), url.scheme == "local" {
+      return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent(url.host ?? "avira", isDirectory: true)
+        .appendingPathComponent(url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+    }
     return URL(fileURLWithPath: uri)
   }
 

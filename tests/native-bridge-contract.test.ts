@@ -7,15 +7,16 @@ import { describe, expect, it } from "vitest";
  * Registration is RCT_EXTERN_* on iOS and @ReactMethod on Android — not
  * Expo Modules Core AsyncFunction("name") markers.
  *
- * Intentional asymmetry: composition player methods exist on iOS only.
- * Android reports compositing as unavailable.
+ * Composition-player bridge methods are registered on both platforms.
+ * Android's current renderer is a partial single-item foundation; full
+ * multitrack parity remains a separate acceptance gate.
  */
 
-const IOS_ONLY = new Set([
+const COMPOSITION_PLAYER_METHODS = [
   "compositionPlayerLoad",
   "compositionPlayerSetPlaying",
   "compositionPlayerSeek",
-]);
+] as const;
 
 function iosRegisteredMethods(bridgeSource: string): Set<string> {
   const names = new Set<string>();
@@ -72,12 +73,12 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
     }
   });
 
-  it("documents iOS-only composition player methods", () => {
+  it("registers composition player bridge methods on both platforms", () => {
     const iosNames = iosRegisteredMethods(iosBridge);
     const androidNames = androidRegisteredMethods(android);
-    for (const name of IOS_ONLY) {
+    for (const name of COMPOSITION_PLAYER_METHODS) {
       expect(iosNames.has(name), `iOS missing ${name}`).toBe(true);
-      expect(androidNames.has(name), `Android should not register ${name}`).toBe(false);
+      expect(androidNames.has(name), `Android missing ${name}`).toBe(true);
     }
   });
 

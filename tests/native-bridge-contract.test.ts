@@ -56,6 +56,8 @@ const androidPlayerManager = readFileSync(
 );
 const engine = readFileSync("features/media/engine.ts", "utf8");
 const photoRender = readFileSync("features/photo/render.ts", "utf8");
+const videoEditor = readFileSync("app/editor/video.tsx", "utf8");
+const appNavigator = readFileSync("navigation/app-navigator.tsx", "utf8");
 
 const SHARED_METHODS = [
   "getCapabilities",
@@ -96,6 +98,22 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
     expect(iosBridge).toContain("onPlaybackStatus");
     expect(iosPlayerView).toContain("onPlaybackStatus?(");
     expect(iosModule).toContain('supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }');
+  });
+
+  it("connects the registered video-editor route to the native player view", () => {
+    expect(appNavigator).toContain('"/editor/video": VideoEditorScreen');
+    expect(videoEditor).toContain('import { CompositionPlayerView } from "@/components/composition-player-view"');
+    expect(videoEditor).toContain("<CompositionPlayerView playerId={playerId}");
+    expect(videoEditor).toContain("loadCompositionPlayer(playerId, spec)");
+    expect(videoEditor).toContain("onPlaybackStatus={handlePlaybackStatus}");
+  });
+
+  it("cleans up composition-player lifecycle observers and invalidates detached loads", () => {
+    expect(iosPlayerView).toContain("UIApplication.willResignActiveNotification");
+    expect(iosPlayerView).toContain("UIApplication.didEnterBackgroundNotification");
+    expect(iosPlayerView).toContain("lifecycleObservers.forEach(NotificationCenter.default.removeObserver)");
+    expect(iosPlayerView).toContain("requestToken = UUID()");
+    expect(iosPlayerView).toContain("teardownObservers(); player.pause(); player.replaceCurrentItem(with: nil)");
   });
 
   it("keeps composition load asynchronous on both native bridges", () => {

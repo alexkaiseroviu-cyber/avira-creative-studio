@@ -54,6 +54,7 @@ public final class AVIRACompositionPlayerView: UIView {
   private var timeObserver: Any?
   private var statusObservation: NSKeyValueObservation?
   private var endObserver: NSObjectProtocol?
+  private var lifecycleObservers: [NSObjectProtocol] = []
   private var desiredPlaying = false
   private var requestToken = UUID()
 
@@ -64,6 +65,11 @@ public final class AVIRACompositionPlayerView: UIView {
     let layer = AVPlayerLayer(player: player)
     layer.videoGravity = .resizeAspect; layer.backgroundColor = UIColor.black.cgColor
     self.layer.addSublayer(layer); playerLayer = layer
+    lifecycleObservers = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification].map { name in
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.setPlaying(false)
+      }
+    }
   }
   public override func layoutSubviews() { super.layoutSubviews(); playerLayer?.frame = bounds }
   public override func didMoveToWindow() {
@@ -137,6 +143,7 @@ public final class AVIRACompositionPlayerView: UIView {
     if let timeObserver { player.removeTimeObserver(timeObserver) }
     statusObservation?.invalidate()
     if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+    lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
     player.pause()
   }
 }

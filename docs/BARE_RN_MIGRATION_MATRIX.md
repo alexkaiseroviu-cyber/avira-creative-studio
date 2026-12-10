@@ -3,7 +3,7 @@
 **Architecture decision:** [Fully Native Apple-Only](./AVIRA_APPLE_NATIVE_ARCHITECTURE.md)  
 **Tracking issue:** [#64 — Native Apple replatform](https://github.com/alexkaiseroviu-cyber/avira-creative-studio/issues/64)  
 **Active integration:** [PR #79](https://github.com/alexkaiseroviu-cyber/avira-creative-studio/pull/79)  
-**Status:** Accepted direction; implementation migration not complete.
+**Status:** Accepted direction; implementation migration not complete. The current Phase 3 delivery is limited to the AVFoundation composition-player/native-media integration in the existing React Native app; it does not retire Android or begin a SwiftUI app-shell migration.
 
 > This document supersedes the previous bare React Native / dual-platform migration matrix. Historical Android and React Native work remains part of the migration source until its responsibilities are replaced and verified. It is not a statement that the app is already native Apple-only.
 
@@ -13,7 +13,7 @@
 - ios/Podfile still integrates React Native pods.
 - modules/avira-media-core/ios/AVIRAMediaCoreModule.swift is a React Native bridge module, not yet a standalone Swift application service.
 - modules/avira-media-core/ios/AVIRACompositionPlayerView.swift contains the AVFoundation composition-player implementation and is a valuable implementation source for the native media engine.
-- modules/avira-media-core/android/ still contains Android/React Native implementation files. Android is no longer a target platform.
+- modules/avira-media-core/android/ still contains Android/React Native implementation files. They remain compatibility code for this phase; this work does not retire Android or claim multitrack parity.
 - docs/AVFOUNDATION_COMPOSITION_PLAYER.md documents the composition-player milestone and known verification limitations.
 - The SwiftUI application shell, native application state architecture, and direct Swift service layer have not yet been established by this migration.
 - Native simulator/device playback and full end-to-end creative workflows must be verified; compile-only evidence is insufficient.
@@ -27,13 +27,13 @@
 | React Native screen components | SwiftUI feature screens and reusable components | Port in vertical slices; preserve behavior |
 | TypeScript state and query orchestration | Swift concurrency, Observation, focused model/service layers | Port behavior and contracts; remove runtime dependency |
 | avira-media-core React Native bridge | Direct Swift service APIs and native SwiftUI adapters | Replace bridge after callers are migrated |
-| AVFoundation composition-player view | AVFoundation composition engine plus SwiftUI player surface | Preserve and evolve; add multitrack and lifecycle verification |
+| AVFoundation composition-player view | AVFoundation composition engine plus eventual native surface | Existing React Native `/editor/video` route now mounts the iOS player; multitrack structure, lifecycle wiring, and compile/test checks are documented, but runtime playback remains unverified |
 | Existing photo-rendering implementation | Core Image pipeline; Metal for measured custom/GPU workloads | Reuse validated algorithms; add correctness/performance tests |
 | Native iOS Keychain logic | Keychain service with typed Swift API | Preserve, isolate, test |
 | Native iOS media picker and storage | PhotosUI, PhotoKit, Uniform Type Identifiers, FileManager | Preserve and migrate callers |
 | Expo modules and Expo config | Native Apple frameworks and explicit Xcode configuration | Remove only after all call sites have replacements |
 | React Native / Metro / JS toolchain | Xcode, Swift Package Manager where appropriate, Swift-native tests and CI | Retire after no shipped runtime/build dependency remains |
-| Android app, Gradle, Media3, Android bridge | None; Apple-only product scope | Remove after inventory and preservation checks |
+| Android app, Gradle, Media3, Android bridge | No disposition in this Phase 3 scope | Preserve existing files/configuration; no multitrack parity is claimed; defer retirement until a separate authorized decision |
 | Android CI and Google Play metadata | None | Remove after iOS-only CI/release workflows are authoritative |
 | Shared server/API integration | Native Swift networking and existing backend contracts | Preserve only active services |
 | Existing project formats and media records | Versioned, documented native-compatible project model | Preserve compatibility; migration tests required |

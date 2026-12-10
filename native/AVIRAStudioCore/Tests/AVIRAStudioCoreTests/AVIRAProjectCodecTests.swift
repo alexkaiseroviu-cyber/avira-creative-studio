@@ -102,7 +102,8 @@ final class AVIRAProjectCodecTests: XCTestCase {
         XCTAssertTrue(report.preservedOutbox)
         let loaded = try await store.load(projectID: "project-import")
         XCTAssertEqual(loaded?.stored.document.title, "Recovered")
-        XCTAssertEqual(try await store.loadSyncOutbox().first?.id, "project-import:2")
+        let outboxEntries = try await store.loadSyncOutbox()
+        XCTAssertEqual(outboxEntries.first?.id, "project-import:2")
     }
 
     func testLegacyImportPreservesFutureSchemaBytesWithoutDowngrade() async throws {

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  *
  * Composition-player methods are registered on both platforms. Android's
  * current renderer remains a partial single-item foundation; full multitrack
- * parity and status-event delivery remain separate acceptance gates.
+ * parity remains a separate acceptance gate; status events are wired below.
  */
 
 const COMPOSITION_PLAYER_METHODS = [
@@ -104,10 +104,11 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
     expect(android).toMatch(/fun compositionPlayerLoad\(playerId: String, spec: ReadableMap, promise: Promise\)/);
   });
 
-  it("keeps Android playback event delivery explicitly unclaimed until wired", () => {
-    expect(androidPlayerManager).toContain("onPlaybackStatus");
+  it("wires Android playback status events to the React Native view", () => {
+    expect(androidPlayerManager).toContain("RCTEventEmitter");
+    expect(androidPlayerManager).toContain("view.onPlaybackStatus = { event ->");
+    expect(androidPlayerManager).toContain('receiveEvent(view.id, "onPlaybackStatus", event)');
     expect(androidPlayerView).toContain("onPlaybackStatus?.invoke");
-    expect(androidPlayerManager).not.toMatch(/onPlaybackStatus\s*=\s*\{/);
   });
 
   it("keeps Android capability reporting honest about compositing", () => {

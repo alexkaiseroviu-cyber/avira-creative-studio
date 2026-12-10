@@ -11,8 +11,9 @@
 - Android debug APK compile passed in Bare Native Builds run #59.
 - Quality Gate run #338 passed.
 - iOS simulator compile in Bare Native Builds run #59 was still running at the time this baseline was recorded.
+- The AVFoundation iOS composition-player implementation and its current Android parity gaps are tracked in [AVFOUNDATION_COMPOSITION_PLAYER.md](./AVFOUNDATION_COMPOSITION_PLAYER.md); simulator compile and device playback remain verification gates.
 - Expo packages, configuration, and imports remain. The app is not yet Expo-free.
-- Android composition-player view manager is absent; iOS has a composition-player view manager.
+- Android registers a single-item ExoPlayer view but does not implement shared multitrack composition playback or deliver playback-status events; iOS has the AVFoundation composition-player view.
 
 ## Dependency replacement matrix
 

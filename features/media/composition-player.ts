@@ -4,10 +4,10 @@ import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge"
 
 /**
  * Control surface for the native composition player view
- * (AVIRACompositionPlayerView on iOS and Android). The view owns a player whose
- * item is built from the compiled spec, so preview plays the multitrack
- * timeline from one clock. Android composition player is implemented via Media3 ExoPlayer; the
- * editor keeps its honest unavailable labelling there until native build verification.
+ * (AVIRACompositionPlayerView on iOS and Android). The iOS view owns a player
+ * whose item is built from the compiled spec, so preview plays its multitrack
+ * timeline from one clock. Android currently exposes only a single-item player
+ * and does not yet dispatch this status event.
  *
  * Every function degrades to a falsy/no-op result when the module or
  * view is absent (web, unmounted view); nothing here pretends
@@ -19,10 +19,11 @@ export interface CompositionPlaybackStatus {
   durationUs: number;
   isPlaying: boolean;
   didJustFinish: boolean;
+  error?: string;
 }
 
 interface NativeCompositionPlayerModule {
-  compositionPlayerLoad?: (playerId: string, spec: CompositionSpec) => boolean;
+  compositionPlayerLoad?: (playerId: string, spec: CompositionSpec) => Promise<boolean>;
   compositionPlayerSetPlaying?: (playerId: string, playing: boolean) => void;
   compositionPlayerSeek?: (playerId: string, timeUs: number) => void;
 }
@@ -42,11 +43,11 @@ export function isCompositionPlayerModuleAvailable(): boolean {
 
 /** Load a compiled preview spec into a mounted player view. Returns
  * false when no view is mounted for the id or the module is absent. */
-export function loadCompositionPlayer(playerId: string, spec: CompositionSpec): boolean {
+export async function loadCompositionPlayer(playerId: string, spec: CompositionSpec): Promise<boolean> {
   const module = nativeModule();
   if (!module?.compositionPlayerLoad) return false;
   try {
-    return module.compositionPlayerLoad(playerId, spec) === true;
+    return (await module.compositionPlayerLoad(playerId, spec)) === true;
   } catch {
     return false;
   }

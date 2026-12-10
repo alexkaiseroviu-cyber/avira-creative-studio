@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
  * Registration is RCT_EXTERN_* on iOS and @ReactMethod on Android — not
  * Expo Modules Core AsyncFunction("name") markers.
  *
- * Composition-player bridge methods are registered on both platforms.
- * Android's current renderer is a partial single-item foundation; full
- * multitrack parity remains a separate acceptance gate.
+ * Composition-player methods are registered on both platforms. Android's
+ * current renderer remains a partial single-item foundation; full multitrack
+ * parity and status-event delivery remain separate acceptance gates.
  */
 
 const COMPOSITION_PLAYER_METHODS = [
@@ -41,8 +41,17 @@ function androidRegisteredMethods(source: string): Set<string> {
 
 const iosBridge = readFileSync("modules/avira-media-core/ios/AVIRAMediaCoreBridge.m", "utf8");
 const iosModule = readFileSync("modules/avira-media-core/ios/AVIRAMediaCoreModule.swift", "utf8");
+const iosPlayerView = readFileSync("modules/avira-media-core/ios/AVIRACompositionPlayerView.swift", "utf8");
 const android = readFileSync(
   "modules/avira-media-core/android/src/main/java/com/avira/mediacore/AVIRAMediaCoreModule.kt",
+  "utf8",
+);
+const androidPlayerView = readFileSync(
+  "modules/avira-media-core/android/src/main/java/com/avira/mediacore/AVIRACompositionPlayerView.kt",
+  "utf8",
+);
+const androidPlayerManager = readFileSync(
+  "modules/avira-media-core/android/src/main/java/com/avira/mediacore/AVIRACompositionPlayerViewManager.kt",
   "utf8",
 );
 const engine = readFileSync("features/media/engine.ts", "utf8");
@@ -85,7 +94,20 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
   it("declares the iOS composition player view manager and status event", () => {
     expect(iosBridge).toContain("AVIRACompositionPlayerViewManager");
     expect(iosBridge).toContain("onPlaybackStatus");
+    expect(iosPlayerView).toContain("onPlaybackStatus?(");
     expect(iosModule).toContain('supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }');
+  });
+
+  it("keeps composition load asynchronous on both native bridges", () => {
+    expect(iosBridge).toContain("compositionPlayerLoad:(NSString *)playerId spec:(NSDictionary *)spec resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject");
+    expect(iosModule).toContain("@objc(compositionPlayerLoad:spec:resolver:rejecter:)");
+    expect(android).toMatch(/fun compositionPlayerLoad\(playerId: String, spec: ReadableMap, promise: Promise\)/);
+  });
+
+  it("keeps Android playback event delivery explicitly unclaimed until wired", () => {
+    expect(androidPlayerManager).toContain("onPlaybackStatus");
+    expect(androidPlayerView).toContain("onPlaybackStatus?.invoke");
+    expect(androidPlayerManager).not.toMatch(/onPlaybackStatus\s*=\s*\{/);
   });
 
   it("keeps Android capability reporting honest about compositing", () => {

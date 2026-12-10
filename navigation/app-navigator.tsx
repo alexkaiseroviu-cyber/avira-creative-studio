@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import type { IconSymbolName } from "@/components/ui/icon-symbol.types";
 import { Fonts } from "@/lib/_core/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAviraFeedback } from "@/components/avira-feedback";

@@ -8,9 +8,9 @@ import {
 import type { CompositionPlaybackStatus } from "../features/media/composition-player";
 
 /**
- * Native composition player view managed by AVIRACompositionPlayerViewManager.
- * The iOS view is registered by the AVIRAMediaCore React Native package.
- * Android composition player is now registered via AVIRACompositionPlayerViewManager.
+ * Native player view managed by AVIRACompositionPlayerViewManager.
+ * iOS supports compiled multitrack compositions. Android currently registers
+ * a single-item ExoPlayer view and remains below composition-player parity.
  * Web continues to use fallback preview paths.
  */
 export interface CompositionPlayerViewProps extends ViewProps {

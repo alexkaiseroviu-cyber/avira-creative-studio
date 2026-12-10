@@ -186,6 +186,26 @@ public struct AVIRATimelineTrack: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey { case id, name, kind, clips, muted, solo, locked, hidden }
 
+    public init(
+        id: String,
+        name: String,
+        kind: AVIRAClipKind,
+        clips: [AVIRATimelineClip] = [],
+        muted: Bool = false,
+        solo: Bool = false,
+        locked: Bool = false,
+        hidden: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.clips = clips
+        self.muted = muted
+        self.solo = solo
+        self.locked = locked
+        self.hidden = hidden
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -256,6 +276,11 @@ public struct AVIRATimeRange: Codable, Equatable, Sendable {
 public struct AVIRACanvas: Codable, Equatable, Sendable {
     public var width: Int
     public var height: Int
+
+    public init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+    }
 }
 
 public struct AVIRAProjectSettings: Codable, Equatable, Sendable {
@@ -267,6 +292,22 @@ public struct AVIRAProjectSettings: Codable, Equatable, Sendable {
     public var audioChannels: Int?
 
     enum CodingKeys: String, CodingKey { case canvas, frameRate, timebase, workingColorSpace, audioSampleRate, audioChannels }
+
+    public init(
+        canvas: AVIRACanvas,
+        frameRate: Int,
+        timebase: AVIRATimebase? = nil,
+        workingColorSpace: String = "rec709",
+        audioSampleRate: Int = 48_000,
+        audioChannels: Int = 2
+    ) {
+        self.canvas = canvas
+        self.frameRate = frameRate
+        self.timebase = timebase
+        self.workingColorSpace = workingColorSpace
+        self.audioSampleRate = audioSampleRate
+        self.audioChannels = audioChannels
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -283,6 +324,12 @@ public struct AVIRATimelineSequence: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var tracks: [AVIRATimelineTrack]
+
+    public init(id: String, name: String, tracks: [AVIRATimelineTrack]) {
+        self.id = id
+        self.name = name
+        self.tracks = tracks
+    }
 }
 
 public struct AVIRATimelineDocument: Codable, Equatable, Sendable {

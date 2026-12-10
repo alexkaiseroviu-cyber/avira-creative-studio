@@ -21,7 +21,8 @@
 		};
 /* End XCSwiftPackageProductDependency section */
 
-/* Begin PBXBuildFile section */
+		C33D00000000000000000002 /* AVIRANativeWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */; };
+
 		A1B2C3D40000000000000003 /* avira-tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000004 /* avira-tap.wav */; };
 		A1B2C3D40000000000000001 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000002 /* Fonts */; };
 		0C80B921A6F3F58F76C31292 /* libPods-AVIRA.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-AVIRA.a */; };
@@ -33,7 +34,8 @@
 		B22B00000000000000000002 /* AVIRANativeProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B00000000000000000001 /* AVIRANativeProjectsView.swift */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXFileReference section */
+		C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeWorkspaceView.swift; path = AVIRA/AVIRANativeWorkspaceView.swift; sourceTree = "<group>"; };
+
 		A1B2C3D40000000000000004 /* avira-tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = AVIRA/Audio/avira-tap.wav; sourceTree = "<group>"; };
 		A1B2C3D40000000000000002 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AVIRA/Fonts; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* AVIRA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AVIRA.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -72,6 +74,7 @@
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
 				B22B00000000000000000001 /* AVIRANativeProjectsView.swift */,
+				C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -284,6 +287,7 @@
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
 				B22B00000000000000000002 /* AVIRANativeProjectsView.swift in Sources */,
+				C33D00000000000000000002 /* AVIRANativeWorkspaceView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

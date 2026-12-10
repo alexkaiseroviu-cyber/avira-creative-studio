@@ -164,6 +164,43 @@ public actor AVIRAMediaFileStore {
         )
     }
 
+
+    public func list() throws -> [AVIRAMediaFile] {
+        let folders: [(String, AVIRAMediaKind)] = [("photos", .photo), ("imports", .other), ("exports", .other)]
+        var files: [AVIRAMediaFile] = []
+        for (folder, fallback) in folders {
+            let directory = rootURL.appendingPathComponent(folder, isDirectory: true)
+            let urls = try fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            )
+            for url in urls {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey])
+                guard values.isRegularFile == true, let size = values.fileSize, size > 0 else { continue }
+                let ext = url.pathExtension.lowercased()
+                let kind = fallback == .photo ? .photo : Self.inferredKind(for: ext, fallback: fallback)
+                files.append(AVIRAMediaFile(
+                    id: url.deletingPathExtension().lastPathComponent,
+                    name: url.lastPathComponent,
+                    kind: kind,
+                    fileExtension: ext,
+                    sizeBytes: Int64(size),
+                    modifiedAt: values.contentModificationDate ?? .distantPast,
+                    url: url
+                ))
+            }
+        }
+        return files.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    private static func inferredKind(for ext: String, fallback: AVIRAMediaKind) -> AVIRAMediaKind {
+        if ["jpg", "jpeg", "png", "heic", "heif", "gif", "tif", "tiff", "webp"].contains(ext) { return .photo }
+        if ["mov", "mp4", "m4v", "avi", "mkv", "webm"].contains(ext) { return .video }
+        if ["m4a", "mp3", "wav", "aiff", "aif", "caf", "aac", "flac", "ogg"].contains(ext) { return .audio }
+        return fallback
+    }
+
     public func inspect(identifier: String, kind: AVIRAMediaKind, fileExtension: String) throws -> AVIRAMediaFile {
         guard Self.isSafeIdentifier(identifier) else {
             throw AVIRAMediaFileStoreError.invalidIdentifier

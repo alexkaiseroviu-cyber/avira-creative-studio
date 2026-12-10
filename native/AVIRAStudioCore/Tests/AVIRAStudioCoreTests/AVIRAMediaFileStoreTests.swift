@@ -71,6 +71,27 @@ final class AVIRAMediaFileStoreTests: XCTestCase {
         }
     }
 
+
+    func testListReturnsManagedMediaAndInfersKinds() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let photo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: photo)
+            try? FileManager.default.removeItem(at: audio)
+        }
+        try Data([1, 2, 3]).write(to: photo)
+        try Data([4, 5, 6, 7]).write(to: audio)
+        let store = try AVIRAMediaFileStore(rootURL: root)
+        _ = try await store.importFile(from: photo, kind: .photo, identifier: "photo_asset")
+        _ = try await store.importFile(from: audio, kind: .audio, identifier: "audio_asset")
+        let files = try await store.list()
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(Set(files.map(\.kind)), Set([.photo, .audio]))
+        XCTAssertTrue(files.allSatisfy { $0.url.path.hasPrefix(root.path) })
+    }
+
     func testExportWritesAtomicallyAndRejectsEmptyPayload() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }

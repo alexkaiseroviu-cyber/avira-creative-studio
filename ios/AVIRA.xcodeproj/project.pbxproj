@@ -6,6 +6,21 @@
 	objectVersion = 54;
 	objects = {
 
+/* Begin XCLocalSwiftPackageReference section */
+		A11A00000000000000000003 /* XCLocalSwiftPackageReference "../native/AVIRAStudioCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../native/AVIRAStudioCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A11A00000000000000000002 /* AVIRAStudioCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A11A00000000000000000003 /* XCLocalSwiftPackageReference "../native/AVIRAStudioCore" */;
+			productName = AVIRAStudioCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+
 /* Begin PBXBuildFile section */
 		A1B2C3D40000000000000003 /* avira-tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000004 /* avira-tap.wav */; };
 		A1B2C3D40000000000000001 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000002 /* Fonts */; };
@@ -14,6 +29,7 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		A11A00000000000000000001 /* AVIRAStudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = A11A00000000000000000002 /* AVIRAStudioCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +54,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-AVIRA.a in Frameworks */,
+				A11A00000000000000000001 /* AVIRAStudioCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -128,6 +145,9 @@
 			name = AVIRA;
 			productName = AVIRA;
 			productReference = 13B07F961A680F5B00A75B9A /* AVIRA.app */;
+			packageProductDependencies = (
+				A11A00000000000000000002 /* AVIRAStudioCore */,
+			);
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -155,6 +175,9 @@
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				A11A00000000000000000003 /* XCLocalSwiftPackageReference "../native/AVIRAStudioCore" */,
+			);
 			targets = (
 				13B07F861A680F5B00A75B9A /* AVIRA */,
 			);

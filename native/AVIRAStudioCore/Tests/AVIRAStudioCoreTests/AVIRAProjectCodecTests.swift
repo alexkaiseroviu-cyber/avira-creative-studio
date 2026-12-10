@@ -181,6 +181,34 @@ final class AVIRAProjectCodecTests: XCTestCase {
         XCTAssertEqual(outbox.count, 0)
     }
 
+
+    func testDeletingProjectAlsoRemovesItsPendingSyncEntries() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AVIRAProjectFileStore(directoryURL: root)
+        let document = AVIRATimelineDocument(
+            id: "project-delete",
+            title: "Delete me",
+            durationUs: 1_000_000,
+            playheadUs: 0,
+            tracks: [],
+            assets: [],
+            markers: [],
+            selection: AVIRATimelineSelection(),
+            revision: 1
+        )
+        try await store.save(document)
+        let outbox = """
+        [{"id":"project-delete:1","projectId":"project-delete","revision":1,"queuedAt":"2026-01-01T00:00:00Z"},{"id":"other:1","projectId":"other","revision":1,"queuedAt":"2026-01-01T00:01:00Z"}]
+        """
+        _ = try await store.importLegacyRecords(["avira.project.sync-outbox": outbox])
+        try await store.delete(projectID: "project-delete")
+        let deleted = try await store.load(projectID: "project-delete")
+        XCTAssertNil(deleted)
+        let remaining = try await store.loadSyncOutbox()
+        XCTAssertEqual(remaining.map(\.projectId), ["other"])
+    }
+
     func testRationalTimebaseRoundTripsFrameBoundaries() throws {
         let timebase = try AVIRATimebase(num: 30_000, den: 1_001)
         XCTAssertEqual(timebase.num, 30_000)

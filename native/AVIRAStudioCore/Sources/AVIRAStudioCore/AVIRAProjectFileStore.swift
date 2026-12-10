@@ -201,6 +201,16 @@ public actor AVIRAProjectFileStore {
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
+
+        let outboxURL = directoryURL.appendingPathComponent("sync-outbox.json", isDirectory: false)
+        guard fileManager.fileExists(atPath: outboxURL.path) else { return }
+        let data = try Data(contentsOf: outboxURL, options: [.mappedIfSafe])
+        let entries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: data)
+        let remaining = entries.filter { $0.projectId != projectID }
+        guard remaining.count != entries.count else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try writeAtomically(encoder.encode(remaining), to: outboxURL)
     }
 
     private func writeAtomically(_ data: Data, to destination: URL) throws {

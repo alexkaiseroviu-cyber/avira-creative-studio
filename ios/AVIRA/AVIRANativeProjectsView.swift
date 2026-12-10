@@ -318,7 +318,6 @@ public struct AVIRANativeProjectsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(project.isReadOnly)
         .accessibilityHint(project.isReadOnly ? "This project was created by a newer version and is read-only." : "Open project")
     }
 }

@@ -161,28 +161,16 @@ public actor AVIRAProjectFileStore {
         if let rawOutbox = records[outboxKey], let legacyData = rawOutbox.data(using: .utf8) {
             do {
                 let legacyEntries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: legacyData)
-                let existingURL = directoryURL.appendingPathComponent("sync-outbox.json", isDirectory: false)
-                var merged: [String: AVIRASyncOutboxEntry] = [:]
-                if fileManager.fileExists(atPath: existingURL.path) {
-                    let existingData = try Data(contentsOf: existingURL, options: [.mappedIfSafe])
-                    let existingEntries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: existingData)
-                    for entry in existingEntries { merged[entry.id] = entry }
-                }
-                for entry in legacyEntries {
-                    if let existing = merged[entry.id] {
-                        if entry.revision > existing.revision || entry.queuedAt > existing.queuedAt {
-                            merged[entry.id] = entry
-                        }
-                    } else {
-                        merged[entry.id] = entry
-                    }
-                }
-                let entries = merged.values.sorted { lhs, rhs in
+                // During the migration period AsyncStorage remains the source
+                // of truth. Its complete outbox snapshot must replace the
+                // native mirror so drained/deleted entries do not resurrect.
+                let entries = legacyEntries.sorted { lhs, rhs in
                     lhs.queuedAt == rhs.queuedAt ? lhs.id < rhs.id : lhs.queuedAt < rhs.queuedAt
                 }
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.sortedKeys]
-                try writeAtomically(encoder.encode(entries), to: existingURL)
+                let destination = directoryURL.appendingPathComponent("sync-outbox.json", isDirectory: false)
+                try writeAtomically(encoder.encode(entries), to: destination)
                 importedOutboxEntries = legacyEntries.count
                 preservedOutbox = true
             } catch {

@@ -71,17 +71,7 @@ public actor AVIRAProjectFileStore {
 
     public func importLegacyRecords(_ records: [String: String]) throws -> AVIRALegacyImportReport {
         let markerURL = directoryURL.appendingPathComponent(".legacy-project-import-v1", isDirectory: false)
-        if fileManager.fileExists(atPath: markerURL.path) {
-            return AVIRALegacyImportReport(
-                importedProjects: 0,
-                preservedFutureProjects: 0,
-                preservedExistingProjects: 0,
-                importedOutboxEntries: 0,
-                preservedOutbox: false,
-                skippedRecords: 0,
-                alreadyCompleted: true
-            )
-        }
+        let alreadyCompleted = fileManager.fileExists(atPath: markerURL.path)
 
         let prefix = "avira.project."
         let outboxKey = prefix + "sync-outbox"
@@ -213,7 +203,7 @@ public actor AVIRAProjectFileStore {
             importedOutboxEntries: importedOutboxEntries,
             preservedOutbox: preservedOutbox,
             skippedRecords: skippedRecords,
-            alreadyCompleted: false
+            alreadyCompleted: alreadyCompleted
         )
     }
 
@@ -223,6 +213,14 @@ public actor AVIRAProjectFileStore {
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
+    }
+
+    private func writeAtomically(_ data: Data, to destination: URL) throws {
+        #if os(iOS) || os(tvOS)
+        try data.write(to: destination, options: [.atomic, .completeFileProtectionUnlessOpen])
+        #else
+        try data.write(to: destination, options: [.atomic])
+        #endif
     }
 
     private func fileURL(for identifier: String) -> URL {

@@ -148,38 +148,6 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
         case transitionIn, transitionOut, keyframes
     }
 
-    public init(
-        id: String,
-        title: String,
-        durationUs: Int64,
-        playheadUs: Int64,
-        tracks: [AVIRATimelineTrack],
-        assets: [AVIRATimelineAsset],
-        markers: [AVIRATimelineMarker],
-        selection: AVIRATimelineSelection,
-        revision: Int,
-        settings: AVIRAProjectSettings? = nil,
-        sequences: [AVIRATimelineSequence] = [],
-        activeSequenceId: String? = nil,
-        readOnly: Bool = false
-    ) {
-        self.id = id
-        self.title = title
-        self.durationUs = durationUs
-        self.playheadUs = playheadUs
-        self.tracks = tracks
-        self.assets = assets
-        self.markers = markers
-        self.selection = selection
-        self.revision = revision
-        self.settings = settings
-        self.sequences = sequences.isEmpty && !tracks.isEmpty
-            ? [AVIRATimelineSequence(id: activeSequenceId ?? "seq-main", name: "Main", tracks: tracks)]
-            : sequences
-        self.activeSequenceId = activeSequenceId ?? (self.sequences.first?.id)
-        self.readOnly = readOnly
-    }
-
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -327,6 +295,38 @@ public struct AVIRATimelineDocument: Codable, Equatable, Sendable {
         case settings, sequences, activeSequenceId, readOnly
     }
 
+    public init(
+        id: String,
+        title: String,
+        durationUs: Int64,
+        playheadUs: Int64,
+        tracks: [AVIRATimelineTrack],
+        assets: [AVIRATimelineAsset],
+        markers: [AVIRATimelineMarker],
+        selection: AVIRATimelineSelection,
+        revision: Int,
+        settings: AVIRAProjectSettings? = nil,
+        sequences: [AVIRATimelineSequence] = [],
+        activeSequenceId: String? = nil,
+        readOnly: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.durationUs = durationUs
+        self.playheadUs = playheadUs
+        self.tracks = tracks
+        self.assets = assets
+        self.markers = markers
+        self.selection = selection
+        self.revision = revision
+        self.settings = settings
+        self.sequences = sequences.isEmpty && !tracks.isEmpty
+            ? [AVIRATimelineSequence(id: activeSequenceId ?? "seq-main", name: "Main", tracks: tracks)]
+            : sequences
+        self.activeSequenceId = activeSequenceId ?? (self.sequences.first?.id)
+        self.readOnly = readOnly
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -374,20 +374,25 @@ public struct AVIRADecodedProject: Sendable {
 
 public enum AVIRAProjectCodec {
     public static func decode(_ data: Data) throws -> AVIRADecodedProject {
-        let stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
+        var stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
         guard stored.schemaVersion >= 1 else {
             throw AVIRAProjectError.unsupportedSchema(stored.schemaVersion)
+        }
+        let isReadOnly = stored.schemaVersion > AVIRAProjectSchema.currentVersion || stored.document.readOnly
+        if isReadOnly {
+            stored.document.readOnly = true
         }
         return AVIRADecodedProject(
             stored: stored,
             originalData: data,
-            isReadOnly: stored.schemaVersion > AVIRAProjectSchema.currentVersion || stored.document.readOnly,
+            isReadOnly: isReadOnly,
             needsMigration: stored.schemaVersion < AVIRAProjectSchema.currentVersion
         )
     }
 
     public static func encode(_ document: AVIRATimelineDocument, savedAt: Date = Date()) throws -> Data {
         guard !document.id.isEmpty else { throw AVIRAProjectError.invalidDocument }
+        guard !document.readOnly else { throw AVIRAProjectError.futureSchemaIsReadOnly(AVIRAProjectSchema.currentVersion + 1) }
         var canonical = document
         if canonical.sequences.isEmpty {
             canonical.sequences = [AVIRATimelineSequence(id: canonical.activeSequenceId ?? "seq-main", name: "Main", tracks: canonical.tracks)]

@@ -68,6 +68,11 @@ jobs:
           console.log("css-select ESM and css-what nested-selector smoke test passed.");
           NODE
 
+      - name: Set up Go for OSV-Scanner
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
       - name: Install OSV-Scanner
         run: |
           go version

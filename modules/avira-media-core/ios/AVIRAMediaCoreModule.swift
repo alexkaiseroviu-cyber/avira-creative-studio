@@ -1,5 +1,6 @@
 import Foundation
 import React
+import AVIRAStudioCore
 import UIKit
 import Security
 
@@ -34,6 +35,32 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
 
   public override func supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }
   @objc public override static func requiresMainQueueSetup() -> Bool { false }
+
+  @objc(importLegacyProjects:resolver:rejecter:)
+  public func rnImportLegacyProjects(
+    _ records: [String: String],
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    Task { @MainActor in
+      do {
+        let store = try AVIRAProjectFileStore()
+        let report = try await store.importLegacyRecords(records)
+        resolve([
+          "importedProjects": report.importedProjects,
+          "preservedFutureProjects": report.preservedFutureProjects,
+          "preservedExistingProjects": report.preservedExistingProjects,
+          "importedOutboxEntries": report.importedOutboxEntries,
+          "preservedOutbox": report.preservedOutbox,
+          "skippedRecords": report.skippedRecords,
+          "alreadyCompleted": report.alreadyCompleted
+        ])
+      } catch {
+        reject("legacy_project_import", error.localizedDescription, error as NSError)
+      }
+    }
+  }
+
 
   #if canImport(AVFoundation)
   private var feedbackAudioEngine: AVAudioEngine?

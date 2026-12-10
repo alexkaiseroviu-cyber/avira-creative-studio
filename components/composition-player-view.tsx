@@ -10,8 +10,8 @@ import type { CompositionPlaybackStatus } from "../features/media/composition-pl
 /**
  * Native composition player view managed by AVIRACompositionPlayerViewManager.
  * The iOS view is registered by the AVIRAMediaCore React Native package.
- * Android and web deliberately expose no view until their native renderers
- * are implemented; callers must use their existing fallback preview paths.
+ * Android composition player is now registered via AVIRACompositionPlayerViewManager.
+ * Web continues to use fallback preview paths.
  */
 export interface CompositionPlayerViewProps extends ViewProps {
   playerId: string;
@@ -23,7 +23,7 @@ type NativeCompositionPlayerViewComponent =
   ComponentType<CompositionPlayerViewProps>;
 
 function resolveNativeView(): NativeCompositionPlayerViewComponent | null {
-  if (Platform.OS !== "ios") return null;
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return null;
   try {
     return requireNativeComponent<CompositionPlayerViewProps>(
       "AVIRACompositionPlayerView",

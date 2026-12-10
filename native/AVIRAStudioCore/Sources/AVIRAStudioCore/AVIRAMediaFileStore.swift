@@ -166,7 +166,7 @@ public actor AVIRAMediaFileStore {
 
 
     public func list() throws -> [AVIRAMediaFile] {
-        let folders: [(String, AVIRAMediaKind)] = [("photos", .photo), ("imports", .other), ("exports", .other)]
+        let folders: [(String, AVIRAMediaKind)] = [("photos", .photo), ("imports", .other)]
         var files: [AVIRAMediaFile] = []
         for (folder, fallback) in folders {
             let directory = rootURL.appendingPathComponent(folder, isDirectory: true)

@@ -24,7 +24,11 @@ public actor AVIRAProjectFileStore {
         guard Self.isSafeIdentifier(document.id) else { throw AVIRAProjectError.invalidProjectID }
         let data = try AVIRAProjectCodec.encode(document, savedAt: savedAt)
         let destination = fileURL(for: document.id)
+        #if os(iOS) || os(tvOS)
         try data.write(to: destination, options: [.atomic, .completeFileProtectionUnlessOpen])
+        #else
+        try data.write(to: destination, options: [.atomic])
+        #endif
     }
 
     public func load(projectID: String) throws -> AVIRADecodedProject? {

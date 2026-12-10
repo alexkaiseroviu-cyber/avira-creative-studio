@@ -148,6 +148,38 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
         case transitionIn, transitionOut, keyframes
     }
 
+    public init(
+        id: String,
+        title: String,
+        durationUs: Int64,
+        playheadUs: Int64,
+        tracks: [AVIRATimelineTrack],
+        assets: [AVIRATimelineAsset],
+        markers: [AVIRATimelineMarker],
+        selection: AVIRATimelineSelection,
+        revision: Int,
+        settings: AVIRAProjectSettings? = nil,
+        sequences: [AVIRATimelineSequence] = [],
+        activeSequenceId: String? = nil,
+        readOnly: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.durationUs = durationUs
+        self.playheadUs = playheadUs
+        self.tracks = tracks
+        self.assets = assets
+        self.markers = markers
+        self.selection = selection
+        self.revision = revision
+        self.settings = settings
+        self.sequences = sequences.isEmpty && !tracks.isEmpty
+            ? [AVIRATimelineSequence(id: activeSequenceId ?? "seq-main", name: "Main", tracks: tracks)]
+            : sequences
+        self.activeSequenceId = activeSequenceId ?? (self.sequences.first?.id)
+        self.readOnly = readOnly
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)

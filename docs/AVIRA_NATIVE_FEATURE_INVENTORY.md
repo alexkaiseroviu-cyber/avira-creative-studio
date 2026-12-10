@@ -24,8 +24,8 @@ Routes are taken from `navigation/app-navigator.tsx`. Every route must receive a
 | Route | Existing screen | Native destination | Status |
 |---|---|---|---|
 | `/(tabs)` | Home | SwiftUI StudioHomeView | Not started |
-| `/(tabs)/projects` | Projects / local archive | SwiftUI ProjectsLibraryView | Not started |
-| `/(tabs)/create` | New project and canvas setup | SwiftUI CreateProjectView | Not started |
+| `/(tabs)/projects` | Projects / local archive | `AVIRANativeProjectsView` | SwiftUI component implemented; not yet wired to native root/navigation |
+| `/(tabs)/create` | New project and canvas setup | Native create-project sheet within `AVIRANativeProjectsView` | Creation workflow implemented as a component; dedicated Create tab not yet wired |
 | `/(tabs)/assets` | Media library, import and proxy queue | SwiftUI MediaLibraryView | Not started |
 | `/(tabs)/profile` | Product profile, settings and VECTRA entry | SwiftUI ProfileView | Not started |
 | `/editor/photo` | Photo adjustments, presets, crop and export | SwiftUI PhotoEditorView | Not started |
@@ -69,6 +69,20 @@ The native package is `native/AVIRAStudioCore` and is now linked into the iOS Xc
 - A macOS Swift package workflow builds and tests this core independently of the current React Native host.
 
 This is a native domain/persistence foundation only. It is not yet wired into the app's launch path or existing AsyncStorage data. A tested import/migration bridge must be implemented before changing the active repository.
+
+## First native SwiftUI surface
+
+`ios/AVIRA/AVIRANativeProjectsView.swift` is now included in the iOS Xcode target.
+
+Implemented behavior:
+- Native SwiftUI project library backed by `AVIRAProjectFileStore`.
+- Async loading, pull-to-refresh, empty state, project count, canvas dimensions, track count, and saved-date display.
+- Native create-project sheet with portrait, landscape, and square canvas presets plus 24/30/60 fps selection.
+- New projects are saved as schema-v4 documents with initial video/audio tracks and 48 kHz stereo settings.
+- Future-schema projects are visibly read-only but can still be opened by the supplied navigation callback; destructive deletion is disabled for those records.
+- Project deletion also removes that project's pending native sync-outbox entries.
+
+This view is compiled as a reusable native screen but is not yet connected to the application launch/navigation root. The root remains React Native until all existing routes and creative workflows have native equivalents. The screen has not yet been verified in an iOS simulator/device preview.
 
 ## Migration order
 

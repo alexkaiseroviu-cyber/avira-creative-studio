@@ -89,7 +89,10 @@ final class AVIRAMediaFileStoreTests: XCTestCase {
         let files = try await store.list()
         XCTAssertEqual(files.count, 2)
         XCTAssertEqual(Set(files.map(\.kind)), Set([.photo, .audio]))
-        XCTAssertTrue(files.allSatisfy { $0.url.path.hasPrefix(root.path) })
+        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
+        XCTAssertTrue(files.allSatisfy {
+            $0.url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(resolvedRoot + "/")
+        })
     }
 
     func testExportWritesAtomicallyAndRejectsEmptyPayload() async throws {

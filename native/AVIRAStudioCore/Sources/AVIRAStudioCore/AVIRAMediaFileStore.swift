@@ -1,0 +1,250 @@
+import Foundation
+
+public enum AVIRAMediaKind: String, Codable, Sendable {
+    case photo
+    case video
+    case audio
+    case other
+
+    public var directoryName: String {
+        switch self {
+        case .photo: return "photos"
+        case .video: return "imports"
+        case .audio: return "imports"
+        case .other: return "imports"
+        }
+    }
+}
+
+public struct AVIRAMediaFile: Codable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let kind: AVIRAMediaKind
+    public let fileExtension: String
+    public let sizeBytes: Int64
+    public let modifiedAt: Date
+    public let url: URL
+
+    public init(
+        id: String,
+        name: String,
+        kind: AVIRAMediaKind,
+        fileExtension: String,
+        sizeBytes: Int64,
+        modifiedAt: Date,
+        url: URL
+    ) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.fileExtension = fileExtension
+        self.sizeBytes = sizeBytes
+        self.modifiedAt = modifiedAt
+        self.url = url
+    }
+}
+
+public enum AVIRAMediaFileStoreError: Error, Equatable {
+    case invalidIdentifier
+    case sourceMissing
+    case emptyFile
+    case fileNotFound
+    case unsupportedDestination
+}
+
+/// Durable, app-owned media storage shared by native import, editing, and export.
+///
+/// Imports are copied into Application Documents so source security-scoped URLs
+/// can be released immediately. Files are first copied to a unique temporary
+/// sibling and then atomically moved into place; incomplete copies are removed.
+public actor AVIRAMediaFileStore {
+    private let rootURL: URL
+    private let fileManager: FileManager
+
+    public init(rootURL: URL? = nil, fileManager: FileManager = .default) throws {
+        self.fileManager = fileManager
+        if let rootURL {
+            self.rootURL = rootURL
+        } else {
+            let documents = try fileManager.url(
+                for: .documentDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            self.rootURL = documents.appendingPathComponent("avira-media", isDirectory: true)
+        }
+        try Self.createDirectories(at: self.rootURL, fileManager: fileManager)
+    }
+
+    public func importFile(
+        from sourceURL: URL,
+        kind: AVIRAMediaKind,
+        preferredName: String? = nil,
+        identifier: String = UUID().uuidString.lowercased()
+    ) throws -> AVIRAMediaFile {
+        guard Self.isSafeIdentifier(identifier) else {
+            throw AVIRAMediaFileStoreError.invalidIdentifier
+        }
+        guard fileManager.fileExists(atPath: sourceURL.path) else {
+            throw AVIRAMediaFileStoreError.sourceMissing
+        }
+
+        let directory = rootURL.appendingPathComponent(kind.directoryName, isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let fileExtension = sourceURL.pathExtension.isEmpty
+            ? Self.defaultExtension(for: kind)
+            : sourceURL.pathExtension.lowercased()
+        let destination = directory
+            .appendingPathComponent(identifier, isDirectory: false)
+            .appendingPathExtension(fileExtension)
+        let temporary = directory.appendingPathComponent(".avira-import-\(UUID().uuidString).tmp")
+
+        let hasSecurityScope = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+            try? fileManager.removeItem(at: temporary)
+        }
+
+        try fileManager.copyItem(at: sourceURL, to: temporary)
+        let attributes = try fileManager.attributesOfItem(atPath: temporary.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0 else { throw AVIRAMediaFileStoreError.emptyFile }
+        guard !fileManager.fileExists(atPath: destination.path) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        try fileManager.moveItem(at: temporary, to: destination)
+
+        let finalAttributes = try fileManager.attributesOfItem(atPath: destination.path)
+        return AVIRAMediaFile(
+            id: identifier,
+            name: Self.sanitizedDisplayName(preferredName ?? sourceURL.lastPathComponent),
+            kind: kind,
+            fileExtension: fileExtension,
+            sizeBytes: (finalAttributes[.size] as? NSNumber)?.int64Value ?? size,
+            modifiedAt: (finalAttributes[.modificationDate] as? Date) ?? Date(),
+            url: destination
+        )
+    }
+
+    public func writeExport(
+        data: Data,
+        fileName: String,
+        kind: AVIRAMediaKind = .other
+    ) throws -> AVIRAMediaFile {
+        guard !data.isEmpty else { throw AVIRAMediaFileStoreError.emptyFile }
+        let safeName = Self.sanitizedFileName(fileName)
+        guard !safeName.isEmpty else { throw AVIRAMediaFileStoreError.unsupportedDestination }
+        let directory = rootURL.appendingPathComponent("exports", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent(safeName, isDirectory: false)
+        let temporary = directory.appendingPathComponent(".avira-export-\(UUID().uuidString).tmp")
+        defer { try? fileManager.removeItem(at: temporary) }
+
+        #if os(iOS) || os(tvOS)
+        try data.write(to: temporary, options: [.atomic, .completeFileProtectionUnlessOpen])
+        #else
+        try data.write(to: temporary, options: [.atomic])
+        #endif
+        try fileManager.moveItem(at: temporary, to: destination)
+
+        let attributes = try fileManager.attributesOfItem(atPath: destination.path)
+        let id = destination.deletingPathExtension().lastPathComponent
+        return AVIRAMediaFile(
+            id: id,
+            name: destination.lastPathComponent,
+            kind: kind,
+            fileExtension: destination.pathExtension,
+            sizeBytes: (attributes[.size] as? NSNumber)?.int64Value ?? Int64(data.count),
+            modifiedAt: (attributes[.modificationDate] as? Date) ?? Date(),
+            url: destination
+        )
+    }
+
+    public func inspect(identifier: String, kind: AVIRAMediaKind, fileExtension: String) throws -> AVIRAMediaFile {
+        guard Self.isSafeIdentifier(identifier) else {
+            throw AVIRAMediaFileStoreError.invalidIdentifier
+        }
+        let ext = Self.sanitizedExtension(fileExtension)
+        guard !ext.isEmpty else { throw AVIRAMediaFileStoreError.unsupportedDestination }
+        let url = rootURL
+            .appendingPathComponent(kind.directoryName, isDirectory: true)
+            .appendingPathComponent(identifier, isDirectory: false)
+            .appendingPathExtension(ext)
+        guard fileManager.fileExists(atPath: url.path) else {
+            throw AVIRAMediaFileStoreError.fileNotFound
+        }
+        let attributes = try fileManager.attributesOfItem(atPath: url.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0 else { throw AVIRAMediaFileStoreError.emptyFile }
+        return AVIRAMediaFile(
+            id: identifier,
+            name: url.lastPathComponent,
+            kind: kind,
+            fileExtension: ext,
+            sizeBytes: size,
+            modifiedAt: (attributes[.modificationDate] as? Date) ?? .distantPast,
+            url: url
+        )
+    }
+
+    public func delete(identifier: String, kind: AVIRAMediaKind, fileExtension: String) throws {
+        guard Self.isSafeIdentifier(identifier) else {
+            throw AVIRAMediaFileStoreError.invalidIdentifier
+        }
+        let ext = Self.sanitizedExtension(fileExtension)
+        guard !ext.isEmpty else { throw AVIRAMediaFileStoreError.unsupportedDestination }
+        let url = rootURL
+            .appendingPathComponent(kind.directoryName, isDirectory: true)
+            .appendingPathComponent(identifier, isDirectory: false)
+            .appendingPathExtension(ext)
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        try fileManager.removeItem(at: url)
+    }
+
+    private static func createDirectories(at root: URL, fileManager: FileManager) throws {
+        for directory in ["imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers"] {
+            try fileManager.createDirectory(
+                at: root.appendingPathComponent(directory, isDirectory: true),
+                withIntermediateDirectories: true
+            )
+        }
+    }
+
+    private static func isSafeIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 128 else { return false }
+        return value.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]*$", options: .regularExpression) != nil
+    }
+
+    private static func defaultExtension(for kind: AVIRAMediaKind) -> String {
+        switch kind {
+        case .photo: return "jpg"
+        case .video: return "mov"
+        case .audio: return "m4a"
+        case .other: return "bin"
+        }
+    }
+
+    private static func sanitizedDisplayName(_ value: String) -> String {
+        let name = URL(fileURLWithPath: value).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Untitled media" : String(name.prefix(255))
+    }
+
+    private static func sanitizedFileName(_ value: String) -> String {
+        let name = URL(fileURLWithPath: value).lastPathComponent
+            .replacingOccurrences(of: ":", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != ".", name != ".." else { return "" }
+        return String(name.prefix(240))
+    }
+
+    private static func sanitizedExtension(_ value: String) -> String {
+        let ext = value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard ext.range(of: "^[a-z0-9]{1,12}$", options: .regularExpression) != nil else { return "" }
+        return ext
+    }
+}

@@ -1,6 +1,6 @@
 # AVFoundation composition player
 
-The iOS preview player uses AVFoundation through the existing `avira-media-core` React Native module. It consumes the version 1 `CompositionSpec` produced by `buildCompositionSpec`; the TypeScript composition model is unchanged. The Claude-owned C++ timing and interpolation interfaces remain separate and unchanged.
+The iOS preview player uses AVFoundation through the existing `avira-media-core` React Native module. It consumes the version 1 `CompositionSpec` produced by `buildCompositionSpec`; the TypeScript composition model is unchanged.
 
 ## Composition contract
 

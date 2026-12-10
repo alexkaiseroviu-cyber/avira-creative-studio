@@ -52,8 +52,9 @@ function parseReport(value: unknown): NativeProjectImportReport {
 /**
  * Mirrors the current AsyncStorage project snapshot into the native Swift
  * project store. It never removes or mutates AsyncStorage records. The native
- * importer compares schema/revision/timestamps and merges the sync outbox, so
- * repeated launches are safe while the React Native app remains active.
+ * importer compares schema/revision/timestamps and replaces the complete
+ * sync-outbox snapshot, so repeated launches are safe while React Native
+ * remains active.
  */
 export async function migrateLocalProjectsToNativeStore(): Promise<NativeProjectImportReport> {
   if (Platform.OS !== "ios") {
@@ -79,6 +80,8 @@ export async function migrateLocalProjectsToNativeStore(): Promise<NativeProject
     }
   }
 
+  const outboxSnapshot = await AsyncStorage.getItem(OUTBOX_STORAGE_KEY);
+  records[OUTBOX_STORAGE_KEY] = outboxSnapshot ?? "[]";
   return parseReport(await bridge.importLegacyProjects(records));
 }
  
@@ -105,7 +108,7 @@ export async function mirrorLocalProjectToNativeStore(
   const records: Record<string, string> = {
     [PROJECT_STORAGE_PREFIX + projectId]: serializedProject,
   };
-  if (syncOutboxJSON !== null) records[OUTBOX_STORAGE_KEY] = syncOutboxJSON;
+  records[OUTBOX_STORAGE_KEY] = syncOutboxJSON ?? "[]";
   return parseReport(await nativeMigrationBridge().importLegacyProjects(records));
 }
 

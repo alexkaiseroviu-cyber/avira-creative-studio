@@ -57,9 +57,9 @@ The five primary tabs are Home, Projects, Create, Assets, and Profile. Existing 
 | App feedback | Feedback provider, sound/haptic feedback | UIKit haptics / Core Haptics / AVAudioPlayer as appropriate | Preserve event semantics and respect system settings |
 | Design system | Kinetic-Prism/AVIRA brand, typography, icons, theme tokens, adaptive navigation | SwiftUI design tokens, SF Symbols, custom brand assets | Preserve identity while adopting native control behavior and accessibility |
 
-## Native core foundation started
+## Native core foundation and data migration bridge
 
-The first native package is `native/AVIRAStudioCore`.
+The native package is `native/AVIRAStudioCore` and is now linked into the iOS Xcode application target through a local Swift Package dependency.
 
 - `AVIRATimelineDocument` and related Codable value types mirror the existing v4 project domain.
 - Decoder defaults normalize older project records, reads the legacy top-level track list or v4 sequence-wrapped tracks, and keeps a future-schema project read-only.

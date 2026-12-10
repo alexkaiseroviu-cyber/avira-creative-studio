@@ -4,13 +4,13 @@ import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge"
 
 /**
  * Control surface for the native composition player view
- * (AVIRACompositionPlayerView on iOS). The view owns an AVPlayer whose
+ * (AVIRACompositionPlayerView on iOS and Android). The view owns a player whose
  * item is built from the compiled spec, so preview plays the multitrack
- * timeline from one clock. Android has no composition player yet — the
- * editor keeps its honest unavailable labelling there.
+ * timeline from one clock. Android composition player is implemented via Media3 ExoPlayer; the
+ * editor keeps its honest unavailable labelling there until native build verification.
  *
  * Every function degrades to a falsy/no-op result when the module or
- * view is absent (Expo Go, web, unmounted view); nothing here pretends
+ * view is absent (web, unmounted view); nothing here pretends
  * playback happened.
  */
 

@@ -129,6 +129,39 @@ final class AVIRAProjectCodecTests: XCTestCase {
         }
     }
 
+
+    func testLegacyImportDoesNotOverwriteNewerNativeProjectAndIsIdempotent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AVIRAProjectFileStore(directoryURL: root)
+        let native = AVIRATimelineDocument(
+            id: "project-existing",
+            title: "Native newer copy",
+            durationUs: 4_000_000,
+            playheadUs: 0,
+            tracks: [],
+            assets: [],
+            markers: [],
+            selection: AVIRATimelineSelection(),
+            revision: 9
+        )
+        try await store.save(native)
+        let legacy = """
+        {"schemaVersion":3,"savedAt":"2026-01-01T00:00:00Z","document":{"id":"project-existing","title":"Legacy older copy","durationUs":1000000,"playheadUs":0,"revision":2,"tracks":[]}}
+        """
+        let records = ["avira.project.project-existing": legacy]
+        let first = try await store.importLegacyRecords(records)
+        XCTAssertEqual(first.importedProjects, 0)
+        XCTAssertEqual(first.preservedExistingProjects, 1)
+        XCTAssertFalse(first.alreadyCompleted)
+        let loaded = try await store.load(projectID: "project-existing")
+        XCTAssertEqual(loaded?.stored.document.title, "Native newer copy")
+
+        let second = try await store.importLegacyRecords(records)
+        XCTAssertTrue(second.alreadyCompleted)
+        XCTAssertEqual(second.importedProjects, 0)
+    }
+
     func testRationalTimebaseRoundTripsFrameBoundaries() throws {
         let timebase = try AVIRATimebase(num: 30_000, den: 1_001)
         XCTAssertEqual(timebase.num, 30_000)

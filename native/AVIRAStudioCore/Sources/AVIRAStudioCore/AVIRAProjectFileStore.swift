@@ -70,6 +70,19 @@ public actor AVIRAProjectFileStore {
     }
 
     public func importLegacyRecords(_ records: [String: String]) throws -> AVIRALegacyImportReport {
+        let markerURL = directoryURL.appendingPathComponent(".legacy-project-import-v1", isDirectory: false)
+        if fileManager.fileExists(atPath: markerURL.path) {
+            return AVIRALegacyImportReport(
+                importedProjects: 0,
+                preservedFutureProjects: 0,
+                preservedExistingProjects: 0,
+                importedOutboxEntries: 0,
+                preservedOutbox: false,
+                skippedRecords: 0,
+                alreadyCompleted: true
+            )
+        }
+
         let prefix = "avira.project."
         let outboxKey = prefix + "sync-outbox"
         var candidates: [String: [AVIRALegacyProjectCandidate]] = [:]
@@ -101,8 +114,7 @@ public actor AVIRAProjectFileStore {
                     skippedRecords += 1
                     continue
                 }
-                let candidate = AVIRALegacyProjectCandidate(decoded: decoded, priority: priority)
-                candidates[projectID, default: []].append(candidate)
+                candidates[projectID, default: []].append(AVIRALegacyProjectCandidate(decoded: decoded, priority: priority))
             } catch {
                 skippedRecords += 1
             }
@@ -110,6 +122,8 @@ public actor AVIRAProjectFileStore {
 
         var importedProjects = 0
         var preservedFutureProjects = 0
+        var preservedExistingProjects = 0
+
         for (projectID, projectCandidates) in candidates {
             guard let selected = projectCandidates.max(by: { lhs, rhs in
                 if lhs.decoded.stored.document.revision != rhs.decoded.stored.document.revision {
@@ -122,6 +136,24 @@ public actor AVIRAProjectFileStore {
             }) else { continue }
 
             let destination = fileURL(for: projectID)
+            if fileManager.fileExists(atPath: destination.path),
+               let existingData = try? Data(contentsOf: destination, options: [.mappedIfSafe]),
+               let existing = try? AVIRAProjectCodec.decode(existingData) {
+                let existingVersion = existing.stored.schemaVersion
+                let incomingVersion = selected.decoded.stored.schemaVersion
+                let existingRevision = existing.stored.document.revision
+                let incomingRevision = selected.decoded.stored.document.revision
+                let shouldKeepExisting = existingVersion > incomingVersion
+                    || (existingVersion == incomingVersion && existingRevision > incomingRevision)
+                    || (existingVersion == incomingVersion
+                        && existingRevision == incomingRevision
+                        && existing.stored.savedAt >= selected.decoded.stored.savedAt)
+                if shouldKeepExisting {
+                    preservedExistingProjects += 1
+                    continue
+                }
+            }
+
             let data: Data
             if selected.decoded.isReadOnly {
                 data = selected.decoded.originalData
@@ -136,37 +168,53 @@ public actor AVIRAProjectFileStore {
 
         var importedOutboxEntries = 0
         var preservedOutbox = false
-        if let rawOutbox = records[outboxKey], let data = rawOutbox.data(using: .utf8) {
+        if let rawOutbox = records[outboxKey], let legacyData = rawOutbox.data(using: .utf8) {
             do {
-                let entries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: data)
+                let legacyEntries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: legacyData)
+                let existingURL = directoryURL.appendingPathComponent("sync-outbox.json", isDirectory: false)
+                var merged: [String: AVIRASyncOutboxEntry] = [:]
+                if fileManager.fileExists(atPath: existingURL.path) {
+                    let existingData = try Data(contentsOf: existingURL, options: [.mappedIfSafe])
+                    let existingEntries = try JSONDecoder().decode([AVIRASyncOutboxEntry].self, from: existingData)
+                    for entry in existingEntries { merged[entry.id] = entry }
+                }
+                for entry in legacyEntries {
+                    if let existing = merged[entry.id] {
+                        if entry.revision > existing.revision || entry.queuedAt > existing.queuedAt {
+                            merged[entry.id] = entry
+                        }
+                    } else {
+                        merged[entry.id] = entry
+                    }
+                }
+                let entries = merged.values.sorted { lhs, rhs in
+                    lhs.queuedAt == rhs.queuedAt ? lhs.id < rhs.id : lhs.queuedAt < rhs.queuedAt
+                }
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.sortedKeys]
-                try writeAtomically(encoder.encode(entries), to: directoryURL.appendingPathComponent("sync-outbox.json"))
-                importedOutboxEntries = entries.count
+                try writeAtomically(encoder.encode(entries), to: existingURL)
+                importedOutboxEntries = legacyEntries.count
                 preservedOutbox = true
             } catch {
                 // Keep malformed legacy data intact for a later recovery tool.
-                try writeAtomically(data, to: directoryURL.appendingPathComponent("sync-outbox-legacy.json"))
+                try writeAtomically(legacyData, to: directoryURL.appendingPathComponent("sync-outbox-legacy.json"))
                 preservedOutbox = true
                 skippedRecords += 1
             }
         }
 
+        // The marker is written last. If an earlier operation fails, the next
+        // launch safely retries; already-imported projects are revision-checked.
+        try writeAtomically(Data("1".utf8), to: markerURL)
         return AVIRALegacyImportReport(
             importedProjects: importedProjects,
             preservedFutureProjects: preservedFutureProjects,
+            preservedExistingProjects: preservedExistingProjects,
             importedOutboxEntries: importedOutboxEntries,
             preservedOutbox: preservedOutbox,
-            skippedRecords: skippedRecords
+            skippedRecords: skippedRecords,
+            alreadyCompleted: false
         )
-    }
-
-    private func writeAtomically(_ data: Data, to destination: URL) throws {
-        #if os(iOS) || os(tvOS)
-        try data.write(to: destination, options: [.atomic, .completeFileProtectionUnlessOpen])
-        #else
-        try data.write(to: destination, options: [.atomic])
-        #endif
     }
 
     public func delete(projectID: String) throws {

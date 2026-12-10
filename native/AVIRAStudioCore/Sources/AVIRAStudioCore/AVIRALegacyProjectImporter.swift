@@ -10,9 +10,11 @@ public struct AVIRASyncOutboxEntry: Codable, Equatable, Sendable {
 public struct AVIRALegacyImportReport: Equatable, Sendable {
     public let importedProjects: Int
     public let preservedFutureProjects: Int
+    public let preservedExistingProjects: Int
     public let importedOutboxEntries: Int
     public let preservedOutbox: Bool
     public let skippedRecords: Int
+    public let alreadyCompleted: Bool
 }
 
 struct AVIRALegacyProjectCandidate {

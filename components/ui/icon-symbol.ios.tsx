@@ -6,28 +6,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-export type IconSymbolName =
-  | "house"
-  | "house.fill"
-  | "folder"
-  | "folder.fill"
-  | "plus.circle.fill"
-  | "photo.on.rectangle"
-  | "person.crop.circle"
-  | "paperplane.fill"
-  | "chevron.left.forwardslash.chevron.right"
-  | "chevron.right";
-
-export type SymbolWeight =
-  | "ultraLight"
-  | "thin"
-  | "light"
-  | "regular"
-  | "medium"
-  | "semibold"
-  | "bold"
-  | "heavy"
-  | "black";
+import type { IconSymbolName, SymbolWeight } from "./icon-symbol.types";
 
 type NativeSymbolProps = ViewProps & {
   symbolName: IconSymbolName;

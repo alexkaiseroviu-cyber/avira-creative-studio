@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { AVIRA_COLORS } from "@/components/avira-brand";
@@ -21,11 +21,11 @@ import CapabilitiesScreen from "@/app/dev/capabilities";
 import ThemeLabScreen from "@/app/dev/theme-lab";
 
 const tabs = [
-  { path: "/(tabs)", label: "Home", icon: "home-outline" as const },
-  { path: "/(tabs)/projects", label: "Projects", icon: "folder-outline" as const },
-  { path: "/(tabs)/create", label: "Create", icon: "add-circle" as const },
-  { path: "/(tabs)/assets", label: "Assets", icon: "images-outline" as const },
-  { path: "/(tabs)/profile", label: "Profile", icon: "person-outline" as const },
+  { path: "/(tabs)", label: "Home", icon: "house" as const, activeIcon: "house.fill" as const },
+  { path: "/(tabs)/projects", label: "Projects", icon: "folder" as const, activeIcon: "folder.fill" as const },
+  { path: "/(tabs)/create", label: "Create", icon: "plus.circle.fill" as const, activeIcon: "plus.circle.fill" as const },
+  { path: "/(tabs)/assets", label: "Assets", icon: "photo.on.rectangle" as const, activeIcon: "photo.on.rectangle" as const },
+  { path: "/(tabs)/profile", label: "Profile", icon: "person.crop.circle" as const, activeIcon: "person.crop.circle" as const },
 ];
 const screens: Record<string, React.ComponentType> = {
   "/(tabs)": HomeScreen,
@@ -110,7 +110,7 @@ export default function AppNavigator() {
             }}
             style={[styles.tabButton, vertical && styles.verticalButton]}
           >
-            <Ionicons name={isCreate ? "add-circle" : tab.icon} size={isCreate ? 29 : 22} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.muted} />
+            <IconSymbol name={(active ? tab.activeIcon : tab.icon) as IconSymbolName} size={isCreate ? 29 : 22} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.muted} weight={active ? "semibold" : "regular"} />
             <Text style={[styles.tabLabel, { color: active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.muted }]}>{tab.label}</Text>
           </Pressable>
         );

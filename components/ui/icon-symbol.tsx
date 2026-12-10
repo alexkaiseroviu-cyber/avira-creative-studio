@@ -1,6 +1,6 @@
 import Svg, { Circle, Path } from "react-native-svg";
 import { type ColorValue, type StyleProp, type ViewStyle } from "react-native";
-import type { IconSymbolName, SymbolWeight } from "./icon-symbol.ios";
+import type { IconSymbolName, SymbolWeight } from "./icon-symbol.types";
 
 const PATHS: Record<IconSymbolName, string> = {
   "house": "M12 3 2.5 11h2.7v9h5.1v-5.8h3.4V20h5.1v-9h2.7L12 3Z",

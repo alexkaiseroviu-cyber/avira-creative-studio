@@ -222,8 +222,13 @@ private struct AVIRANativeProjectOverview: View {
                         Text(project.stored.document.title)
                             .font(.system(size: 27, weight: .bold, design: .rounded))
                             .foregroundStyle(AVIRANativeWorkspaceStyle.primary)
-                        metric("CANVAS", "\(project.stored.document.settings.canvas.width) × \(project.stored.document.settings.canvas.height)")
-                        metric("FRAME RATE", "\(project.stored.document.settings.frameRate) FPS")
+                        if let settings = project.stored.document.settings {
+                            metric("CANVAS", "\(settings.canvas.width) × \(settings.canvas.height)")
+                            metric("FRAME RATE", "\(settings.frameRate) FPS")
+                        } else {
+                            metric("CANVAS", "NOT CONFIGURED")
+                            metric("FRAME RATE", "NOT CONFIGURED")
+                        }
                         metric("TIMELINE", "\(project.stored.document.tracks.count) TRACKS")
                         metric("MEDIA", "\(project.stored.document.assets.count) ASSETS")
                         Text(project.isReadOnly ? "Future-schema project · read only" : "Native project stored on this device")

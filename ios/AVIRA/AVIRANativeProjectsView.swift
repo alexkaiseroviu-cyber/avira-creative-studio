@@ -2,13 +2,13 @@ import SwiftUI
 import AVIRAStudioCore
 
 private enum AVIRANativePalette {
-    static let background = Color(red: 9 / 255, green: 9 / 255, blue: 11 / 255)
-    static let surface = Color(red: 18 / 255, green: 18 / 255, blue: 21 / 255)
-    static let raised = Color(red: 26 / 255, green: 26 / 255, blue: 31 / 255)
-    static let border = Color(red: 42 / 255, green: 42 / 255, blue: 50 / 255)
-    static let primary = Color(red: 242 / 255, green: 244 / 255, blue: 247 / 255)
-    static let secondary = Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255)
-    static let accent = Color(red: 56 / 255, green: 189 / 255, blue: 248 / 255)
+    static let background = Color(red: 9.0 / 255.0, green: 9.0 / 255.0, blue: 11.0 / 255.0)
+    static let surface = Color(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 21.0 / 255.0)
+    static let raised = Color(red: 26.0 / 255.0, green: 26.0 / 255.0, blue: 31.0 / 255.0)
+    static let border = Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 50.0 / 255.0)
+    static let primary = Color(red: 242.0 / 255.0, green: 244.0 / 255.0, blue: 247.0 / 255.0)
+    static let secondary = Color(red: 156.0 / 255.0, green: 163.0 / 255.0, blue: 175.0 / 255.0)
+    static let accent = Color(red: 56.0 / 255.0, green: 189.0 / 255.0, blue: 248.0 / 255.0)
 }
 
 @MainActor
@@ -120,7 +120,7 @@ public struct AVIRANativeProjectsView: View {
     @State private var showingCreateProject = false
     @State private var projectToDelete: AVIRADecodedProject?
 
-    public init(onOpenProject: @escaping (String) -> Void = { _ in }) {
+    public init(onOpenProject: @escaping (String) -> Void) {
         self.onOpenProject = onOpenProject
     }
 
@@ -272,6 +272,11 @@ public struct AVIRANativeProjectsView: View {
         .background(AVIRANativePalette.background)
     }
 
+    private func savedDateLabel(_ value: String) -> String {
+        guard let date = ISO8601DateFormatter().date(from: value) else { return value }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
     private func projectRow(_ project: AVIRADecodedProject) -> some View {
         let document = project.stored.document
         return Button {
@@ -305,7 +310,7 @@ public struct AVIRANativeProjectsView: View {
                     Text("\(document.tracks.count) tracks  ·  \(document.settings?.canvas.width ?? 0) × \(document.settings?.canvas.height ?? 0)")
                         .font(.system(size: 11, weight: .regular, design: .monospaced))
                         .foregroundStyle(AVIRANativePalette.secondary)
-                    Text(project.stored.savedAt)
+                    Text(savedDateLabel(project.stored.savedAt))
                         .font(.system(size: 10, weight: .regular))
                         .foregroundStyle(AVIRANativePalette.secondary.opacity(0.8))
                 }
@@ -460,5 +465,5 @@ private struct AVIRANativePrismMark: View {
 }
 
 #Preview {
-    AVIRANativeProjectsView()
+    AVIRANativeProjectsView(onOpenProject: { _ in })
 }

@@ -1,5 +1,6 @@
 import Foundation
 import React
+import AVIRAStudioCore
 import UIKit
 import Security
 
@@ -34,6 +35,32 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
 
   public override func supportedEvents() -> [String]! { ["onProxyProgress", "onExportProgress"] }
   @objc public override static func requiresMainQueueSetup() -> Bool { false }
+
+  @objc(importLegacyProjects:resolver:rejecter:)
+  public func rnImportLegacyProjects(
+    _ records: [String: String],
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    Task { @MainActor in
+      do {
+        let store = try AVIRAProjectFileStore()
+        let report = try await store.importLegacyRecords(records)
+        resolve([
+          "importedProjects": report.importedProjects,
+          "preservedFutureProjects": report.preservedFutureProjects,
+          "preservedExistingProjects": report.preservedExistingProjects,
+          "importedOutboxEntries": report.importedOutboxEntries,
+          "preservedOutbox": report.preservedOutbox,
+          "skippedRecords": report.skippedRecords,
+          "alreadyCompleted": report.alreadyCompleted
+        ])
+      } catch {
+        reject("legacy_project_import", error.localizedDescription, error as NSError)
+      }
+    }
+  }
+
 
   #if canImport(AVFoundation)
   private var feedbackAudioEngine: AVAudioEngine?
@@ -305,9 +332,17 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   public func rnExportComposition(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     exportComposition(request) { self.resolve($0, resolve: resolve, reject: reject) }
   }
-  @objc(compositionPlayerLoad:spec:)
-  public func rnCompositionPlayerLoad(_ playerId: String, spec: [String: Any]) -> NSNumber {
-    NSNumber(value: AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self))
+  @objc(compositionPlayerLoad:spec:resolver:rejecter:)
+  public func rnCompositionPlayerLoad(_ playerId: String, spec: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let once = NSLock()
+    var completed = false
+    func finish(_ value: Bool) {
+      once.lock(); defer { once.unlock() }
+      guard !completed else { return }
+      completed = true
+      resolve(value)
+    }
+    AVIRACompositionPlayerRegistry.shared.load(playerId: playerId, spec: spec, module: self, completion: finish)
   }
   @objc(compositionPlayerSetPlaying:playing:)
   public func rnCompositionPlayerSetPlaying(_ playerId: String, playing: Bool) {
@@ -1259,19 +1294,161 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
     #endif
   }
 
-  /// Build a player item from a preview spec for the composition player
-  /// view. Preview uses the plain composition (platform compositor,
-  /// first-track transforms); export is where layer instructions apply
-  /// the full transform stack.
-  func makeCompositionPlayerItem(spec: [String: Any]) -> Any? {
-    #if canImport(AVFoundation)
-    guard let parts = makeCompositionParts(spec: spec, includeAudio: true) else { return nil }
-    let item = AVPlayerItem(asset: parts.composition)
-    item.audioMix = parts.audioMix
+  /// Player-only construction uses AVAsset's asynchronous track-loading API;
+  /// it deliberately does not route playback through the legacy export helper.
+  func loadCompositionPlayerItem(spec: [String: Any], completion: @escaping (Result<AVPlayerItem, Error>) -> Void) {
+    Task {
+      do { completion(.success(try await makeAsyncCompositionPlayerItem(spec: spec))) }
+      catch { completion(.failure(error)) }
+    }
+  }
+
+  private func makeAsyncCompositionPlayerItem(spec: [String: Any]) async throws -> AVPlayerItem {
+    guard (spec["version"] as? NSNumber)?.intValue == 1,
+          let declaredDuration = (spec["durationUs"] as? NSNumber)?.doubleValue,
+          declaredDuration.isFinite, declaredDuration > 0,
+          declaredDuration.rounded(.towardZero) == declaredDuration,
+          declaredDuration < Double(Int64.max) else {
+      throw structuredError(code: "composition_player", nativeCode: 179, message: "The composition must use version 1 and a positive integer-microsecond duration.")
+    }
+    let videoClips = spec["videoClips"] as? [[String: Any]] ?? []
+    let audioClips = spec["audioClips"] as? [[String: Any]] ?? []
+    guard !videoClips.isEmpty || !audioClips.isEmpty else {
+      throw structuredError(code: "composition_player", nativeCode: 170, message: "The composition has no video or audio clips.")
+    }
+    let composition = AVMutableComposition()
+    let audioMix = AVMutableAudioMix()
+    var targets: [String: AVMutableCompositionTrack] = [:]
+    var videoTrackByClipId: [String: AVMutableCompositionTrack] = [:]
+    var audioParametersByTrack: [ObjectIdentifier: AVMutableAudioMixInputParameters] = [:]
+    var maxEndUs: Int64 = 0
+    func time(_ us: Int64) -> CMTime { CMTime(value: us, timescale: 1_000_000) }
+
+    for (clips, mediaType) in [(videoClips, AVMediaType.video), (audioClips, AVMediaType.audio)] {
+      for clip in clips {
+        guard let clipId = clip["clipId"] as? String, !clipId.isEmpty,
+              let trackId = clip["trackId"] as? String, !trackId.isEmpty,
+              let uri = clip["uri"] as? String, !uri.isEmpty,
+              let startNum = clip["startUs"] as? NSNumber,
+              let durationNum = clip["durationUs"] as? NSNumber,
+              let sourceNum = clip["sourceInUs"] as? NSNumber else {
+          throw structuredError(code: "composition_player", nativeCode: 171, message: "A composition clip is missing its id, track, URI, or timing fields.")
+        }
+        let startValue = startNum.doubleValue, durationValue = durationNum.doubleValue, sourceValue = sourceNum.doubleValue
+        guard startValue.isFinite, durationValue.isFinite, sourceValue.isFinite,
+              startValue >= 0, sourceValue >= 0, durationValue > 0,
+              startValue.rounded(.towardZero) == startValue,
+              durationValue.rounded(.towardZero) == durationValue,
+              sourceValue.rounded(.towardZero) == sourceValue,
+              startValue < Double(Int64.max), durationValue < Double(Int64.max),
+              sourceValue < Double(Int64.max), startValue <= Double(Int64.max) - durationValue else {
+          throw structuredError(code: "composition_player", nativeCode: 172, message: "A composition clip has invalid microsecond timing.")
+        }
+        let startUs = Int64(startValue), durationUs = Int64(durationValue), sourceUs = Int64(sourceValue)
+        let url = mediaURL(uri)
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else {
+          throw structuredError(code: "composition_player", nativeCode: 173, message: "A composition clip source file is missing or is not a local file.")
+        }
+        let asset = AVURLAsset(url: url)
+        let sourceTracks = try await asset.loadTracks(withMediaType: mediaType)
+        guard let sourceTrack = sourceTracks.first else {
+          throw structuredError(code: "composition_player", nativeCode: 174, message: "A composition clip has no matching \(mediaType.rawValue) track.")
+        }
+        let key = "\(mediaType.rawValue)-\(trackId)"
+        let target: AVMutableCompositionTrack
+        if let existing = targets[key] { target = existing }
+        else {
+          guard let created = composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw structuredError(code: "composition_player", nativeCode: 175, message: "Could not allocate a composition track.")
+          }
+          targets[key] = created; target = created
+        }
+        let range = CMTimeRange(start: time(sourceUs), duration: time(durationUs))
+        guard range.isValid, range.duration.value > 0 else {
+          throw structuredError(code: "composition_player", nativeCode: 176, message: "A composition clip has an invalid source range.")
+        }
+        do { try target.insertTimeRange(range, of: sourceTrack, at: time(startUs)) }
+        catch { throw structuredError(code: "composition_player", nativeCode: 177, message: "Could not insert clip \(clipId): \(error.localizedDescription)") }
+        maxEndUs = max(maxEndUs, startUs + durationUs)
+        if mediaType == .video { videoTrackByClipId[clipId] = target }
+        else {
+          let parameterKey = ObjectIdentifier(target)
+          let parameters: AVMutableAudioMixInputParameters
+          if let existing = audioParametersByTrack[parameterKey] { parameters = existing }
+          else {
+            parameters = AVMutableAudioMixInputParameters(track: target)
+            audioParametersByTrack[parameterKey] = parameters
+          }
+          let gain = Float((clip["gain"] as? NSNumber)?.doubleValue ?? 1)
+          if let ramp = clip["volumeRamp"] as? [[String: Any]], ramp.count >= 2 {
+            for index in 0..<(ramp.count - 1) {
+              let from = ramp[index], to = ramp[index + 1]
+              guard let fromUs = (from["timeUs"] as? NSNumber)?.doubleValue,
+                    let toUs = (to["timeUs"] as? NSNumber)?.doubleValue,
+                    fromUs.isFinite, toUs.isFinite, toUs > fromUs,
+                    fromUs >= 0, fromUs < Double(Int64.max), toUs - fromUs < Double(Int64.max) else { continue }
+              parameters.setVolumeRamp(fromStartVolume: Float((from["value"] as? NSNumber)?.doubleValue ?? Double(gain)),
+                                       toEndVolume: Float((to["value"] as? NSNumber)?.doubleValue ?? Double(gain)),
+                                       timeRange: CMTimeRange(start: time(Int64(fromUs)), duration: time(Int64(toUs - fromUs))))
+            }
+          } else { parameters.setVolume(gain, at: time(startUs)) }
+        }
+      }
+    }
+    guard maxEndUs > 0 else {
+      throw structuredError(code: "composition_player", nativeCode: 178, message: "The composition is empty.")
+    }
+    let declaredDurationUs = Int64(declaredDuration)
+    if declaredDurationUs > maxEndUs {
+      composition.insertEmptyTimeRange(CMTimeRange(start: time(maxEndUs), duration: time(declaredDurationUs - maxEndUs)))
+      maxEndUs = declaredDurationUs
+    }
+    audioMix.inputParameters = Array(audioParametersByTrack.values)
+    let item = AVPlayerItem(asset: composition)
+    item.audioMix = audioMix
+    if !videoTrackByClipId.isEmpty {
+      let canvas: CGSize
+      let canvasSpec = spec["canvas"] as? [String: Any]
+      if let width = canvasSpec?["width"] as? NSNumber, let height = canvasSpec?["height"] as? NSNumber,
+         width.doubleValue.isFinite, height.doubleValue.isFinite, width.doubleValue > 0, height.doubleValue > 0 {
+        canvas = CGSize(width: CGFloat(width.doubleValue), height: CGFloat(height.doubleValue))
+      } else { canvas = CGSize(width: 1920, height: 1080) }
+      let timebase = spec["timebase"] as? [String: Any]
+      let fpsNumerator = (timebase?["num"] as? NSNumber)?.int64Value ?? 30
+      let fpsDenominator = (timebase?["den"] as? NSNumber)?.int64Value ?? 1
+      let frameDuration: CMTime
+      if fpsNumerator > 0, fpsNumerator <= Int64(Int32.max), fpsDenominator > 0 {
+        frameDuration = CMTime(value: fpsDenominator, timescale: Int32(fpsNumerator))
+      } else { frameDuration = CMTime(value: 1, timescale: 30) }
+      let videoComposition = AVMutableVideoComposition()
+      videoComposition.renderSize = canvas
+      videoComposition.frameDuration = frameDuration
+      let boundaries = Set([Int64(0), maxEndUs] + videoClips.flatMap { clip -> [Int64] in
+        guard let s = (clip["startUs"] as? NSNumber)?.int64Value,
+              let d = (clip["durationUs"] as? NSNumber)?.int64Value else { return [] }
+        return [s, s + d]
+      }).filter { $0 >= 0 && $0 <= maxEndUs }.sorted()
+      var instructions: [AVMutableVideoCompositionInstruction] = []
+      for pair in zip(boundaries, boundaries.dropFirst()) where pair.1 > pair.0 {
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: time(pair.0), duration: time(pair.1 - pair.0))
+        var layers: [AVMutableVideoCompositionLayerInstruction] = []
+        for clip in videoClips {
+          guard let id = clip["clipId"] as? String,
+                let s = (clip["startUs"] as? NSNumber)?.int64Value,
+                let d = (clip["durationUs"] as? NSNumber)?.int64Value,
+                pair.0 >= s, pair.0 < s + d, let track = videoTrackByClipId[id] else { continue }
+          let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+          layer.setOpacity(Float((clip["opacity"] as? NSNumber)?.doubleValue ?? 1), at: time(pair.0))
+          layers.append(layer)
+        }
+        instruction.layerInstructions = layers
+        instructions.append(instruction)
+      }
+      videoComposition.instructions = instructions
+      item.videoComposition = videoComposition
+    }
     return item
-    #else
-    return nil
-    #endif
   }
 
   private func makeExportVideoComposition(asset: AVAsset, width: Int, height: Int, frameRate: Int) throws -> AVMutableVideoComposition {

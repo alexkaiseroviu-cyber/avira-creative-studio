@@ -119,6 +119,7 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
         secureStorageAlias,
         KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
       )
+        .setKeySize(256)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
         .setRandomizedEncryptionRequired(true)
@@ -1376,4 +1377,53 @@ class AVIRAMediaCoreModule(private val reactContext: ReactApplicationContext) : 
     file.parentFile?.mkdirs()
     return file.path
   }
+
+  @ReactMethod
+  fun compositionPlayerLoad(playerId: String, spec: ReadableMap, promise: Promise) {
+    val view = AVIRACompositionPlayerRegistry.get(playerId)
+    if (view == null) {
+      promise.resolve(false)
+      return
+    }
+    try {
+      val uri = when {
+        spec.hasKey("uri") -> spec.getString("uri")
+        spec.hasKey("tracks") -> {
+          val tracks = spec.getArray("tracks")
+          var found: String? = null
+          if (tracks != null) {
+            for (i in 0 until tracks.size()) {
+              val track = tracks.getMap(i)
+              if (track != null && track.getString("kind") == "video" && track.hasKey("uri")) {
+                found = track.getString("uri")
+                break
+              }
+            }
+          }
+          found
+        }
+        else -> null
+      } ?: ""
+      if (uri.isBlank()) {
+        promise.resolve(false)
+        return
+      }
+      val mediaItem = MediaItem.fromUri(uri)
+      view.load(mediaItem)
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun compositionPlayerSetPlaying(playerId: String, playing: Boolean) {
+    AVIRACompositionPlayerRegistry.get(playerId)?.setPlaying(playing)
+  }
+
+  @ReactMethod
+  fun compositionPlayerSeek(playerId: String, timeUs: Double) {
+    AVIRACompositionPlayerRegistry.get(playerId)?.seek(timeUs.toLong())
+  }
+
 }

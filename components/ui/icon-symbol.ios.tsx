@@ -6,13 +6,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-type IconSymbolName =
-  | "house.fill"
-  | "paperplane.fill"
-  | "chevron.left.forwardslash.chevron.right"
-  | "chevron.right";
-
-type SymbolWeight = "ultraLight" | "thin" | "light" | "regular" | "medium" | "semibold" | "bold" | "heavy" | "black";
+import type { IconSymbolName, SymbolWeight } from "./icon-symbol.types";
 
 type NativeSymbolProps = ViewProps & {
   symbolName: IconSymbolName;
@@ -39,6 +33,8 @@ export function IconSymbol({
 }) {
   return (
     <NativeSFSymbol
+      accessible={false}
+      importantForAccessibility="no"
       symbolName={name}
       pointSize={size}
       weight={weight}

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { TimelineDocument } from "@/features/timeline/model";
 import { migrateV3ToV4, toStoredV4Document } from "@/features/projects/migrations";
+import { mirrorLocalProjectToNativeStore, mirrorSyncOutboxToNativeStore } from "@/features/projects/native-migration";
 
 export const CURRENT_SCHEMA_VERSION = 4;
 const LEGACY_SCHEMA_VERSION = 1;
@@ -167,6 +168,15 @@ export async function saveLocalProject(document: TimelineDocument): Promise<void
   await AsyncStorage.setItem(projectKey(document.id), serialized);
   await AsyncStorage.removeItem(tempKey(document.id));
   await enqueueSync(document);
+
+  // Keep the native Swift store current while AsyncStorage remains authoritative.
+  // A native mirror failure must not invalidate the durable AsyncStorage save.
+  try {
+    const outboxSnapshot = await AsyncStorage.getItem(outboxKey);
+    await mirrorLocalProjectToNativeStore(document.id, serialized, outboxSnapshot);
+  } catch (error) {
+    console.warn("AVIRA native project mirror failed; the AsyncStorage save remains durable.", error);
+  }
 }
 
 async function enqueueSync(document: TimelineDocument): Promise<void> {
@@ -204,6 +214,12 @@ export async function drainSyncOutbox(sync: (entry: SyncOutboxEntry, document: T
   }
 
   const remaining = (await readSyncOutbox()).filter((entry) => !syncedIds.has(entry.id));
-  await AsyncStorage.setItem(outboxKey, JSON.stringify(remaining));
+  const serializedOutbox = JSON.stringify(remaining);
+  await AsyncStorage.setItem(outboxKey, serializedOutbox);
+  try {
+    await mirrorSyncOutboxToNativeStore(serializedOutbox);
+  } catch (error) {
+    console.warn("AVIRA native sync-outbox mirror failed; the AsyncStorage outbox remains durable.", error);
+  }
   return { synced: syncedIds.size, remaining: remaining.length, failed };
 }

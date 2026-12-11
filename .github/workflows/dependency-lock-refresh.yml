@@ -1,0 +1,101 @@
+name: AVIRA Dependency Lock Refresh
+
+on:
+  push:
+    branches:
+      - migration/issue-64-complete-bare-rn
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/dependency-lock-refresh.yml
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: avira-dependency-lock-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v7
+        with:
+          ref: migration/issue-64-complete-bare-rn
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.12.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Regenerate lockfile with pnpm
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+
+      - name: Verify frozen installation
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify patched selector runtime and adversarial nesting
+        run: |
+          node --input-type=module <<'NODE'
+          import cssSelect from "css-select";
+          import { parse, stringify } from "css-what";
+          if (typeof cssSelect !== "function") {
+            throw new Error("css-select default export is not callable");
+          }
+          const depth = 10000;
+          const selector = `${":is(".repeat(depth)}a${")".repeat(depth)}`;
+          const parsed = parse(selector);
+          if (!Array.isArray(parsed) || parsed.length !== 1) {
+            throw new Error("css-what failed to parse deeply nested selectors");
+          }
+          const roundTrip = stringify(parsed);
+          if (roundTrip !== selector) {
+            throw new Error("css-what failed nested selector round-trip");
+          }
+          console.log("css-select ESM and css-what nested-selector smoke test passed.");
+          NODE
+
+      - name: Set up Go for OSV-Scanner
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Install OSV-Scanner
+        run: |
+          go version
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+
+      - name: Verify dependency vulnerability scan
+        run: osv-scanner scan source -r . --verbosity=error --config=osv-scanner.toml
+
+      - name: Commit regenerated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Lockfile already matches package.json."
+          else
+            git commit -m "security: regenerate lockfile with patched CSS selector chain"
+            git push origin HEAD:migration/issue-64-complete-bare-rn
+          fi
+
+      - name: Dispatch full quality and native builds on the resulting branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run quality.yml --ref migration/issue-64-complete-bare-rn
+          gh workflow run bare-native-build.yml --ref migration/issue-64-complete-bare-rn

@@ -10,5 +10,5 @@ class AVIRAMediaCorePackage : ReactPackage {
     listOf(AVIRAMediaCoreModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-    emptyList()
+    listOf(AVIRACompositionPlayerViewManager())
 }

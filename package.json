@@ -31,7 +31,7 @@
     "cookie": "^2.0.2",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
-    "expo": "~58.0.26",
+    "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-build-properties": "~58.0.12",

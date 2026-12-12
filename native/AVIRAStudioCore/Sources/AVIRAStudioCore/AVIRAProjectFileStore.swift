@@ -116,6 +116,9 @@ public actor AVIRAProjectFileStore {
 
         for (projectID, projectCandidates) in candidates {
             guard let selected = projectCandidates.max(by: { lhs, rhs in
+                if lhs.decoded.stored.schemaVersion != rhs.decoded.stored.schemaVersion {
+                    return lhs.decoded.stored.schemaVersion < rhs.decoded.stored.schemaVersion
+                }
                 if lhs.decoded.stored.document.revision != rhs.decoded.stored.document.revision {
                     return lhs.decoded.stored.document.revision < rhs.decoded.stored.document.revision
                 }

@@ -86,6 +86,13 @@ public actor AVIRAMediaFileStore {
         guard Self.isSafeIdentifier(identifier) else {
             throw AVIRAMediaFileStoreError.invalidIdentifier
         }
+
+        let hasSecurityScope = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+        }
         guard fileManager.fileExists(atPath: sourceURL.path) else {
             throw AVIRAMediaFileStoreError.sourceMissing
         }
@@ -101,13 +108,7 @@ public actor AVIRAMediaFileStore {
             .appendingPathExtension(fileExtension)
         let temporary = directory.appendingPathComponent(".avira-import-\(UUID().uuidString).tmp")
 
-        let hasSecurityScope = sourceURL.startAccessingSecurityScopedResource()
-        defer {
-            if hasSecurityScope {
-                sourceURL.stopAccessingSecurityScopedResource()
-            }
-            try? fileManager.removeItem(at: temporary)
-        }
+        defer { try? fileManager.removeItem(at: temporary) }
 
         try fileManager.copyItem(at: sourceURL, to: temporary)
         let attributes = try fileManager.attributesOfItem(atPath: temporary.path)

@@ -57,6 +57,19 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
         self.den = den / divisor
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case num
+        case den
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            num: container.decode(Int.self, forKey: .num),
+            den: container.decode(Int.self, forKey: .den)
+        )
+    }
+
     public static let fps24 = try! AVIRATimebase(num: 24, den: 1)
     public static let fps30 = try! AVIRATimebase(num: 30, den: 1)
     public static let fps60 = try! AVIRATimebase(num: 60, den: 1)
@@ -66,13 +79,23 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
 
     public func frameStartMicroseconds(_ frameIndex: Int64) -> Int64 {
         guard frameIndex > 0 else { return 0 }
-        let (product, overflow) = frameIndex.multipliedReportingOverflow(by: Int64(den) * 1_000_000)
-        guard !overflow else {
-            let seconds = Double(frameIndex) * Double(den) * 1_000_000 / Double(num)
-            return seconds >= Double(Int64.max) ? Int64.max : Int64(ceil(seconds))
+
+        let (scaledDenominator, denominatorOverflow) = Int64(den).multipliedReportingOverflow(by: 1_000_000)
+        if !denominatorOverflow {
+            let (product, productOverflow) = frameIndex.multipliedReportingOverflow(by: scaledDenominator)
+            if !productOverflow {
+                let divisor = Int64(num)
+                let quotient = product / divisor
+                let remainder = product % divisor
+                if remainder == 0 { return quotient }
+                let (roundedUp, overflow) = quotient.addingReportingOverflow(1)
+                return overflow ? Int64.max : roundedUp
+            }
         }
-        let quotient = product / Int64(num)
-        return product % Int64(num) == 0 ? quotient : quotient + 1
+
+        let value = Double(frameIndex) * Double(den) * 1_000_000 / Double(num)
+        guard value.isFinite, value < Double(Int64.max) else { return Int64.max }
+        return max(0, Int64(ceil(value)))
     }
 
     public func frameIndex(containing microseconds: Int64) -> Int64 {

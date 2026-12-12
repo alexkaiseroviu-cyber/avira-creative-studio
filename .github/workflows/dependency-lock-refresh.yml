@@ -28,6 +28,7 @@ jobs:
         with:
           ref: migration/issue-64-complete-bare-rn
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -80,6 +81,13 @@ jobs:
 
       - name: Verify dependency vulnerability scan
         run: osv-scanner scan source -r . --verbosity=error --config=osv-scanner.toml
+
+      # Install scripts and dependency scanners run without a persisted write token.
+      # Authenticate only after all dependency-controlled commands have completed.
+      - name: Authenticate git push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh auth setup-git
 
       - name: Commit regenerated lockfile
         run: |

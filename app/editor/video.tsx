@@ -26,7 +26,7 @@ function makeClip(id: string, kind: "video" | "audio", name: string, uri: string
 function appendClip(document: TimelineDocument, clip: TimelineClip, trackKind: "video" | "audio"): TimelineDocument {
   let inserted = false;
   const tracks = document.tracks.map((track) => {
-    if (!inserted && track.kind === trackKind) {
+    if (!inserted && track.kind === trackKind && !track.locked) {
       inserted = true;
       return { ...track, clips: [...track.clips, clip] };
     }

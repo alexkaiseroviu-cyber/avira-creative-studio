@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
@@ -11,7 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { AVIRA_TYPE } from "@/constants/typography";
-import type { AviraSector } from "@/constants/brand";
+import { resolveAviraSector, type AviraSector } from "@/constants/brand";
 import { useAviraReducedMotion } from "@/components/use-reduced-motion";
 import { VectraProductStamp, VectraSignalMark } from "@/components/vectra-brand";
 
@@ -38,8 +38,171 @@ export const AVIRA_COLORS = {
   error: "#C94F58",
 } as const;
 
+export const AVIRA_OLED_COLORS = {
+  // OLED-native, color-neutral editor surfaces.
+  obsidian: "#09090B",
+  carbonFiber: "#121215",
+  graphite: "#1A1A1F",
+  mediaCanvas: "#000000",
+  surfaceFloating: "#1A1A1F",
+  platinum: "#9CA3AF",
+  ivory: "#F2F4F7",
+  porcelain: "#F2F4F7",
+  pearl: "#FFFFFF",
+  arctic: "#1A1A1F",
+  paper: "#09090B",
+  // Legacy editor screens use surface as foreground ink.
+  surface: "#F2F4F7",
+  muted: "#646B75",
+  mutedOnDark: "#9CA3AF",
+  border: "#2A2A32",
+  nightBorder: "#2A2A32",
+  accentStart: "#38BDF8",
+  accentEnd: "#38BDF8",
+  violet: "#8B5CF6",
+  aiMask: "#8B5CF6",
+  videoClip: "#2D6CDF",
+  audioBeat: "#10B981",
+  lutLayer: "#EC4899",
+  typeOverlay: "#F59E0B",
+  playhead: "#FF453A",
+  p3Hdr: "#38BDF8",
+  rec709: "#22C55E",
+  hdrPeak: "#F59E0B",
+  clipping: "#EF4444",
+  wallpaperPreviewLight: "#F8FAFC",
+  success: "#22C55E",
+  warning: "#F59E0B",
+  error: "#EF4444",
+} as const;
+
 export function AviraAccentGradient({ style }: { style?: StyleProp<ViewStyle> }) {
   return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_COLORS.accentStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-accent)" /></Svg></View>;
+}
+
+
+
+export function AviraOledAccentGradient({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" style={[styles.gradientFill, style]}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id="avira-oled-accent" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={AVIRA_OLED_COLORS.accentStart} /><Stop offset="0.52" stopColor={AVIRA_OLED_COLORS.accentEnd} /><Stop offset="1" stopColor={AVIRA_OLED_COLORS.accentStart} /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#avira-oled-accent)" /></Svg></View>;
+}
+
+export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.obsidian, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
+  // The former eye/aperture placeholder is retired. The permanent mark is a
+  // three-plane kinetic prism: a compact, folded A/V structure with a clear
+  // silhouette at both app-icon and navigation sizes.
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none" accessibilityLabel="A.V.I.R.A. three-plane prism mark">
+      <Defs>
+        <LinearGradient id="avira-prism-front" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={pupil} />
+          <Stop offset="1" stopColor={color} />
+        </LinearGradient>
+        <LinearGradient id="avira-prism-side" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={color} />
+          <Stop offset="1" stopColor={pupil} />
+        </LinearGradient>
+      </Defs>
+      <Path d="M32 5 55 18 32 31 9 18Z" fill="url(#avira-prism-front)" />
+      <Path d="M9 18 32 31 32 58 9 45Z" fill={color} />
+      <Path d="M55 18 32 31 32 58 55 45Z" fill="url(#avira-prism-side)" />
+      <Path d="M32 5 32 31M9 18 32 31 55 18" stroke={pupil} strokeOpacity={0.9} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d="M20 25 32 32 32 48" stroke={pupil} strokeOpacity={0.62} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M44 25 32 32" stroke={pupil} strokeOpacity={0.62} strokeWidth={1.5} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export type AviraCreativeSector = "wallpaper" | "photo" | "video";
+
+/**
+ * Route-driven identity mark: the studio MicroMark outside the editors,
+ * and the sector's Kinetic-Prism facet inside them. The sector comes
+ * from `resolveAviraSector` (recovered from PR #59) so a screen's mark
+ * always matches the route it is actually mounted on.
+ */
+export function AviraRouteMark({
+  pathname,
+  size = 30,
+  color,
+  accent,
+}: {
+  pathname: string;
+  size?: number;
+  color?: string;
+  accent?: string;
+}) {
+  const sector = resolveAviraSector(pathname);
+  if (sector === "studio") return <AviraMicroMark size={size} />;
+  return <AviraSectorMark sector={sector} size={size} color={color} accent={accent} />;
+}
+
+export function AviraSectorMark({
+  sector,
+  size = 30,
+  color = AVIRA_OLED_COLORS.platinum,
+  accent = AVIRA_OLED_COLORS.ivory,
+}: {
+  sector: AviraCreativeSector;
+  size?: number;
+  color?: string;
+  accent?: string;
+}) {
+  const reveal = useSharedValue(1);
+  useEffect(() => {
+    reveal.value = 0;
+    reveal.value = withTiming(1, { duration: 680, easing: Easing.out(Easing.cubic) });
+  }, [sector, reveal]);
+  const motionStyle = useAnimatedStyle(() => ({
+    opacity: 0.72 + reveal.value * 0.28,
+    transform: [
+      { perspective: 700 },
+      { rotateY: `${(1 - reveal.value) * 76}deg` },
+      { rotateZ: `${(1 - reveal.value) * -7}deg` },
+      { scale: 0.9 + reveal.value * 0.1 },
+    ],
+  }));
+  return (
+    <Animated.View style={motionStyle} accessibilityLabel={`A.V.I.R.A. ${sector} identity mark`}>
+      <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+        <Defs>
+          <LinearGradient id={`avira-sector-${sector}-front`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={accent} />
+            <Stop offset="1" stopColor={color} />
+          </LinearGradient>
+          <LinearGradient id={`avira-sector-${sector}-side`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={color} />
+            <Stop offset="1" stopColor={accent} />
+          </LinearGradient>
+        </Defs>
+        {sector === "wallpaper" ? (
+          <>
+            <Path d="M32 5 54 17 32 30 10 17Z" fill={`url(#avira-sector-${sector}-front)`} />
+            <Path d="M10 17 32 30 32 57 10 44Z" fill={color} />
+            <Path d="M54 17 32 30 32 57 54 44Z" fill={`url(#avira-sector-${sector}-side)`} />
+            <Path d="M18 26 32 34 46 26M18 35 32 43 46 35" stroke={accent} strokeWidth="2" strokeOpacity={0.72} strokeLinecap="round" />
+          </>
+        ) : null}
+        {sector === "photo" ? (
+          <>
+            <Path d="M12 18 29 8 52 21 35 31Z" fill={`url(#avira-sector-${sector}-front)`} />
+            <Path d="M12 18 35 31 35 55 12 42Z" fill={color} />
+            <Path d="M52 21 35 31 35 55 52 44Z" fill={`url(#avira-sector-${sector}-side)`} />
+            <Path d="M22 24 35 31 45 25M22 24V39L35 47 45 41V25" stroke={accent} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+          </>
+        ) : null}
+        {sector === "video" ? (
+          <>
+            <Path d="M9 16 31 5 55 18 33 31Z" fill={`url(#avira-sector-${sector}-front)`} />
+            <Path d="M9 16 33 31 33 58 9 44Z" fill={color} />
+            <Path d="M55 18 33 31 33 58 55 45Z" fill={`url(#avira-sector-${sector}-side)`} />
+            <Path d="M25 22 25 43 43 32Z" fill={accent} />
+            <Path d="M13 12 7 8M51 12 57 8" stroke={accent} strokeWidth="2" strokeLinecap="round" opacity={0.8} />
+          </>
+        ) : null}
+        <Path d="M32 5 32 30M10 17 32 30 54 17M32 30V57" stroke={accent} strokeOpacity={0.72} strokeWidth="1.4" strokeLinejoin="round" />
+      </Svg>
+    </Animated.View>
+  );
 }
 
 const SECTOR_ACCENTS: Record<AviraSector, string> = {
@@ -65,7 +228,7 @@ export function AviraAdaptiveMark({
   color?: string;
   pupil?: string;
 }) {
-  const [displayedSector, setDisplayedSector] = React.useState<AviraSector>(sector);
+  const [displayedSector, setDisplayedSector] = useState<AviraSector>(sector);
   const hinge = useSharedValue(0);
   const shimmer = useSharedValue(0);
   const reducedMotion = useAviraReducedMotion();
@@ -170,20 +333,6 @@ export function AviraAdaptiveMark({
       </Svg>
     </Animated.View>
   );
-}
-
-export function AviraMicroMark({
-  size = 28,
-  color = AVIRA_COLORS.obsidian,
-  pupil = AVIRA_COLORS.platinum,
-  sector = "studio",
-}: {
-  size?: number;
-  color?: string;
-  pupil?: string;
-  sector?: AviraSector;
-}) {
-  return <AviraAdaptiveMark size={size} sector={sector} color={color} pupil={pupil} />;
 }
 
 export function AviraWordmark({ size = 20, light = false }: { size?: number; light?: boolean }) {

@@ -1,70 +1,29 @@
 import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack, usePathname } from "expo-router";
-import { useFonts } from "expo-font";
-import { StatusBar } from "expo-status-bar";
+import AppNavigator from "@/navigation/app-navigator";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform, View } from "react-native";
+import { Platform, StatusBar } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { AviraFeedbackProvider } from "@/components/avira-feedback";
-import { AviraMicroMark } from "@/components/avira-brand";
-import { resolveAviraSector } from "@/constants/brand";
 import {
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
   SafeAreaProvider,
   initialWindowMetrics,
-  useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 
 import { trpc, createTRPCClient } from "@/lib/trpc";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
+import { migrateLocalProjectsToNativeStore } from "@/features/projects/native-migration";
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
-export const unstable_settings = {
-  anchor: "(tabs)",
-};
-
-
-function AviraRouteIdentity() {
-  const pathname = usePathname();
-  const insets = useSafeAreaInsets();
-  const isEditor = pathname.startsWith("/editor/");
-  const sector = resolveAviraSector(pathname);
-
-  // This component lives above the route Stack and stays mounted while
-  // switching editor routes, allowing one logo instance to morph in-place.
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden={!isEditor}
-      importantForAccessibility={isEditor ? "auto" : "no-hide-descendants"}
-      style={{
-        position: "absolute",
-        top: insets.top + 16,
-        left: sector === "video" ? 56 : undefined,
-        right: sector === "video" ? undefined : 20,
-        zIndex: 100,
-        elevation: 10,
-        opacity: isEditor ? 1 : 0,
-      }}
-    >
-      <AviraMicroMark size={24} sector={sector} />
-    </View>
-  );
-}
-
 export default function RootLayout() {
-  useFonts({
-    AVIRAStudioSansPrototype: require("../assets/fonts/AVIRAStudioSansPrototype-Regular.ttf"),
-    AVIRADisplayPrototype: require("../assets/fonts/AVIRADisplayPrototype-Regular.ttf"),
-  });
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
@@ -74,6 +33,25 @@ export default function RootLayout() {
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
+  }, []);
+
+  // Reconcile the existing project archive into the native Swift store.
+  // AsyncStorage remains untouched until the native app migration is verified.
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let active = true;
+    void migrateLocalProjectsToNativeStore()
+      .then((report) => {
+        if (active && report.skippedRecords > 0) {
+          console.warn("AVIRA native project migration skipped malformed legacy records.", report.skippedRecords);
+        }
+      })
+      .catch((error) => {
+        if (active) console.warn("AVIRA native project migration will retry on the next launch.", error);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {
@@ -124,12 +102,8 @@ export default function RootLayout() {
           {/* Default to hiding native headers so raw route segments don't appear (e.g. "(tabs)", "products/[id]"). */}
           {/* If a screen needs the native header, explicitly enable it and set a human title via Stack.Screen options. */}
           {/* in order for ios apps tab switching to work properly, use presentation: "fullScreenModal" for login page, whenever you decide to use presentation: "modal*/}
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="oauth/callback" />
-          </Stack>
-          <AviraRouteIdentity />
-          <StatusBar style="auto" />
+          <AppNavigator />
+          <StatusBar barStyle="light-content" />
         </QueryClientProvider>
       </trpc.Provider>
       </AviraFeedbackProvider>

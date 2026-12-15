@@ -41,7 +41,9 @@ The external silhouette, proportions, and AVIRA recognition cues remain consiste
 
 The first native implementation uses layered SVG facet geometry with React Native perspective transforms and Reanimated. This is a lightweight extruded-vector / 2.5D implementation, not a GLB mesh or a real-time 3D scene. It avoids adding a 3D rendering runtime to the editor's critical path. If a true mesh renderer is adopted later, it must preserve the same geometry, route behavior, reduced-motion rules, and silhouette.
 
-AviraMicroMark remains as a compatibility API and renders the new adaptive mark. The root layout owns the persistent editor identity so route changes animate in-place. resolveAviraSector maps the current Expo Router path to the sector and is unit-tested.
+AviraMicroMark remains as a compatibility API and renders the three-plane prism, so the app-level launch, Home, Profile, and reusable icon imprints inherit the new identity. The Wallpaper, Photo, and Video editors render their sector construction through AviraSectorMark with a 680 ms perspective reveal when the editor mounts or the sector changes. resolveAviraSector maps a route pathname to the sector and is unit-tested, and AviraRouteMark renders the studio mark outside the editors and the sector facet inside them. AviraAdaptiveMark provides the hinge transition, subtle idle motion, and Reduced Motion behavior for a persistent identity instance.
+
+Main has since replaced the Expo Router stack with the custom AppNavigator, so the original root-layout persistent overlay from PR #59 is superseded and is not mounted; the per-editor sector marks above are the current production behavior. Wiring AviraAdaptiveMark as one persistent instance above AppNavigator remains a follow-up integration, not a shipped behavior. The parent VECTRA SIGNAL remains separate and unchanged. Native launcher/adaptive icon PNGs and splash source artwork still require a separate binary-asset update and are not considered complete in this implementation pass; the editable SVG master is `assets/branding/avira-kinetic-prism.svg`.
 
 ## Acceptance criteria
 

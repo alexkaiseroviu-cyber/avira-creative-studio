@@ -57,6 +57,19 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
         self.den = den / divisor
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case num
+        case den
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            num: container.decode(Int.self, forKey: .num),
+            den: container.decode(Int.self, forKey: .den)
+        )
+    }
+
     public static let fps24 = try! AVIRATimebase(num: 24, den: 1)
     public static let fps30 = try! AVIRATimebase(num: 30, den: 1)
     public static let fps60 = try! AVIRATimebase(num: 60, den: 1)
@@ -66,13 +79,23 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
 
     public func frameStartMicroseconds(_ frameIndex: Int64) -> Int64 {
         guard frameIndex > 0 else { return 0 }
-        let (product, overflow) = frameIndex.multipliedReportingOverflow(by: Int64(den) * 1_000_000)
-        guard !overflow else {
-            let seconds = Double(frameIndex) * Double(den) * 1_000_000 / Double(num)
-            return seconds >= Double(Int64.max) ? Int64.max : Int64(ceil(seconds))
+
+        let (scaledDenominator, denominatorOverflow) = Int64(den).multipliedReportingOverflow(by: 1_000_000)
+        if !denominatorOverflow {
+            let (product, productOverflow) = frameIndex.multipliedReportingOverflow(by: scaledDenominator)
+            if !productOverflow {
+                let divisor = Int64(num)
+                let quotient = product / divisor
+                let remainder = product % divisor
+                if remainder == 0 { return quotient }
+                let (roundedUp, overflow) = quotient.addingReportingOverflow(1)
+                return overflow ? Int64.max : roundedUp
+            }
         }
-        let quotient = product / Int64(num)
-        return product % Int64(num) == 0 ? quotient : quotient + 1
+
+        let value = Double(frameIndex) * Double(den) * 1_000_000 / Double(num)
+        guard value.isFinite, value < Double(Int64.max) else { return Int64.max }
+        return max(0, Int64(ceil(value)))
     }
 
     public func frameIndex(containing microseconds: Int64) -> Int64 {
@@ -431,9 +454,20 @@ public struct AVIRADecodedProject: Sendable {
 
 public enum AVIRAProjectCodec {
     public static func decode(_ data: Data) throws -> AVIRADecodedProject {
-        var stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
-        guard stored.schemaVersion >= 1 else {
-            throw AVIRAProjectError.unsupportedSchema(stored.schemaVersion)
+        guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let schemaVersion = envelope["schemaVersion"] as? Int else {
+            throw AVIRAProjectError.invalidDocument
+        }
+        guard schemaVersion >= 1 else { throw AVIRAProjectError.unsupportedSchema(schemaVersion) }
+
+        var stored: AVIRAStoredProject
+        do {
+            stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
+        } catch {
+            guard schemaVersion > AVIRAProjectSchema.currentVersion else { throw error }
+            let compatibleEnvelope = replacingUnknownFutureEnumValues(in: envelope)
+            let compatibleData = try JSONSerialization.data(withJSONObject: compatibleEnvelope)
+            stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: compatibleData)
         }
         let isReadOnly = stored.schemaVersion > AVIRAProjectSchema.currentVersion || stored.document.readOnly
         if isReadOnly {
@@ -445,6 +479,68 @@ public enum AVIRAProjectCodec {
             isReadOnly: isReadOnly,
             needsMigration: stored.schemaVersion < AVIRAProjectSchema.currentVersion
         )
+    }
+
+    private enum FutureEnumContext {
+        case timelineElement
+        case asset
+    }
+
+    private static func replacingUnknownFutureEnumValues(
+        in value: Any,
+        forKey key: String? = nil,
+        context: FutureEnumContext? = nil
+    ) -> Any {
+        let valueContext: FutureEnumContext?
+        switch key {
+        case "tracks", "clips": valueContext = .timelineElement
+        case "assets": valueContext = .asset
+        default: valueContext = context
+        }
+        if let object = value as? [String: Any] {
+            var normalized: [String: Any] = [:]
+            for (childKey, childValue) in object {
+                normalized[childKey] = replacingUnknownFutureEnumValues(
+                    in: childValue,
+                    forKey: childKey,
+                    context: valueContext
+                )
+            }
+            return normalized
+        }
+        if let array = value as? [Any] {
+            return array.map {
+                replacingUnknownFutureEnumValues(in: $0, forKey: key, context: valueContext)
+            }
+        }
+        guard let key, let string = value as? String else { return value }
+
+        let knownValues: Set<String>
+        let fallback: String
+        switch key {
+        case "kind":
+            switch valueContext {
+            case .some(.asset): knownValues = ["video", "audio", "image", "font"]
+            case .some(.timelineElement): knownValues = ["video", "audio", "text"]
+            case .none: knownValues = ["video", "audio", "text", "image", "font"]
+            }
+            fallback = "video"
+        case "sourceKind":
+            knownValues = ["photo", "video", "audio"]
+            fallback = "video"
+        case "parameter":
+            knownValues = ["positionX", "positionY", "opacity", "scale", "rotation", "volume"]
+            fallback = "opacity"
+        case "interpolation":
+            knownValues = ["linear", "hold", "bezier"]
+            fallback = "linear"
+        case "status":
+            knownValues = ["ready", "missing", "proxying", "failed"]
+            fallback = "ready"
+        default:
+            return value
+        }
+        return knownValues.contains(string) ? string : fallback
     }
 
     public static func encode(_ document: AVIRATimelineDocument, savedAt: Date = Date()) throws -> Data {

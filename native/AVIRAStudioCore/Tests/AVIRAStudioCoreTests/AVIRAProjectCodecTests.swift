@@ -78,6 +78,22 @@ final class AVIRAProjectCodecTests: XCTestCase {
         XCTAssertEqual(decoded.stored.document.id, "future")
     }
 
+    func testFutureSchemaWithUnknownEnumsRemainsReadableAndPreservesOriginalBytes() throws {
+        let json = """
+        {"schemaVersion":5,"savedAt":"2026-01-01T00:00:00Z","document":{"id":"future-enums","tracks":[{"id":"track-1","kind":"particle","clips":[{"id":"clip-1","kind":"image","name":"Future clip","durationUs":1000000,"keyframes":[{"id":"key-1","parameter":"depth","timeUs":0,"value":1,"interpolation":"spline"}]}]}],"assets":[{"id":"asset-1","kind":"model","uri":"file:///model","name":"Model","status":"rendering"}]}}
+        """
+        let original = Data(json.utf8)
+
+        let decoded = try AVIRAProjectCodec.decode(original)
+
+        XCTAssertTrue(decoded.isReadOnly)
+        XCTAssertEqual(decoded.stored.document.tracks.first?.kind, .video)
+        XCTAssertEqual(decoded.stored.document.tracks.first?.clips.first?.kind, .video)
+        XCTAssertEqual(decoded.stored.document.tracks.first?.clips.first?.keyframes.first?.parameter, .opacity)
+        XCTAssertEqual(decoded.originalData, original)
+        XCTAssertThrowsError(try AVIRAProjectCodec.encode(decoded.stored.document))
+    }
+
 
     func testLegacyImportChoosesNewestRecoveryAndPreservesOutbox() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -249,5 +265,47 @@ final class AVIRAProjectCodecTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? AVIRAProjectError, .invalidProjectID)
         }
+    }
+
+    func testLegacyImportPrefersFutureSchemaOverNewerLowerSchemaRevision() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AVIRAProjectFileStore(directoryURL: root)
+        let future = """
+        {"schemaVersion":8,"savedAt":"2026-01-01T00:00:00Z","document":{"id":"project-schema-priority","title":"Future project","revision":1,"futureField":{"opaque":true}}}
+        """
+        let current = """
+        {"schemaVersion":4,"savedAt":"2027-01-01T00:00:00Z","document":{"id":"project-schema-priority","title":"Newer legacy copy","revision":999,"tracks":[]}}
+        """
+
+        let report = try await store.importLegacyRecords([
+            "avira.project.project-schema-priority": current,
+            "avira.project.project-schema-priority.recovery": future,
+        ])
+
+        XCTAssertEqual(report.importedProjects, 1)
+        XCTAssertEqual(report.preservedFutureProjects, 1)
+        let loaded = try await store.load(projectID: "project-schema-priority")
+        XCTAssertTrue(loaded?.isReadOnly == true)
+        XCTAssertEqual(loaded?.stored.document.title, "Future project")
+        XCTAssertEqual(loaded?.originalData, Data(future.utf8))
+    }
+
+    func testTimebaseDecoderRejectsNonpositiveAndMissingComponents() throws {
+        for json in [
+            #"{"num":0,"den":1}"#,
+            #"{"num":30,"den":-1}"#,
+            #"{"num":30}"#,
+        ] {
+            XCTAssertThrowsError(try JSONDecoder().decode(AVIRATimebase.self, from: Data(json.utf8)))
+        }
+    }
+
+    func testTimebaseFrameArithmeticHandlesOverflowAndSaturates() throws {
+        let veryHighFrameRate = try AVIRATimebase(num: Int.max, den: 1)
+        XCTAssertEqual(veryHighFrameRate.frameStartMicroseconds(Int64.max), 1_000_000)
+
+        let oneFramePerSecond = try AVIRATimebase(num: 1, den: 1)
+        XCTAssertEqual(oneFramePerSecond.frameStartMicroseconds(Int64.max), Int64.max)
     }
 }

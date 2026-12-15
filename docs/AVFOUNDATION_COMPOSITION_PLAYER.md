@@ -12,7 +12,7 @@ A contract test checks that this app route remains registered and wires `Composi
 
 The player receives `videoClips`, `audioClips`, `canvas`, `timebase`, and the project duration from the compiled composition specification. Each media clip supplies a stable clip ID, timeline track ID, URI, timeline start and duration, and source in-point, all timed in integer microseconds. The native builder maps each microsecond value to `CMTime(value:timescale:)` at a one-million timescale.
 
-The React Native module exposes `compositionPlayerLoad(playerId, spec)` as a Promise that resolves to `true` only after the composition is built and installed in a mounted player view. Both native platforms already expose a Promise-shaped loader. Playback and seek remain player-ID commands. The view sends `onPlaybackStatus` as a direct React Native view event with position, duration, play state, completion state, and an optional error string.
+On iOS, the React Native module exposes `compositionPlayerLoad(playerId, spec)` as a Promise that resolves to `true` only after the composition is built and installed in a mounted player view. Android exposes a Promise-shaped loader but currently supports only its partial single-item input, not this v1 `CompositionSpec`. Playback and seek remain player-ID commands. The view sends `onPlaybackStatus` as a direct React Native view event with position, duration, play state, completion state, and an optional error string.
 
 ## iOS playback behavior
 

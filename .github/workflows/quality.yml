@@ -139,21 +139,21 @@ jobs:
         run: osv-scanner scan source -r . --verbosity=error --config=osv-scanner.toml
 
       - name: Audit production dependencies
-        if: always() && steps.install.outcome == 'success'
+        if: !cancelled() && steps.install.outcome == 'success'
         run: pnpm audit --prod --audit-level high
 
       - name: TypeScript diagnostics
-        if: always() && steps.install.outcome == 'success'
+        if: !cancelled() && steps.install.outcome == 'success'
         run: pnpm check
 
       - name: Lint
-        if: always() && steps.install.outcome == 'success'
+        if: !cancelled() && steps.install.outcome == 'success'
         run: pnpm exec eslint . --max-warnings=20
 
       - name: Unit tests
-        if: always() && steps.install.outcome == 'success'
+        if: !cancelled() && steps.install.outcome == 'success'
         run: pnpm test
 
       - name: Server production build
-        if: always() && steps.install.outcome == 'success'
+        if: !cancelled() && steps.install.outcome == 'success'
         run: pnpm build

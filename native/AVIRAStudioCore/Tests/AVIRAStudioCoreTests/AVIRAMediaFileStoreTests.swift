@@ -2,6 +2,30 @@ import Foundation
 import XCTest
 @testable import AVIRAStudioCore
 
+private final class RecordingSecurityScope: AVIRASecurityScopeAccessing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedEvents: [String] = []
+
+    func startAccessing(_ url: URL) -> Bool {
+        lock.lock()
+        recordedEvents.append("start:\(url.path)")
+        lock.unlock()
+        return true
+    }
+
+    func stopAccessing(_ url: URL) {
+        lock.lock()
+        recordedEvents.append("stop:\(url.path)")
+        lock.unlock()
+    }
+
+    func events() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
+    }
+}
+
 final class AVIRAMediaFileStoreTests: XCTestCase {
     func testImportCopiesSourceIntoDurableManagedStorage() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -108,6 +132,51 @@ final class AVIRAMediaFileStoreTests: XCTestCase {
             XCTFail("Empty export data must be rejected.")
         } catch {
             XCTAssertEqual(error as? AVIRAMediaFileStoreError, .emptyFile)
+        }
+    }
+
+    func testImportBalancesSecurityScopeOnSuccessAndMissingSourceFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: source)
+        }
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: source)
+        let scope = RecordingSecurityScope()
+        let store = try AVIRAMediaFileStore(rootURL: root, securityScope: scope)
+
+        _ = try await store.importFile(from: source, kind: .photo, identifier: "scoped-success")
+        XCTAssertEqual(scope.events(), ["start:\(source.path)", "stop:\(source.path)"])
+
+        do {
+            _ = try await store.importFile(from: missing, kind: .photo, identifier: "scoped-missing")
+            XCTFail("A missing security-scoped source must fail.")
+        } catch {
+            XCTAssertEqual(error as? AVIRAMediaFileStoreError, .sourceMissing)
+        }
+        XCTAssertEqual(scope.events(), [
+            "start:\(source.path)", "stop:\(source.path)",
+            "start:\(missing.path)", "stop:\(missing.path)",
+        ])
+    }
+
+    func testImportRejectsKnownMediaTypeMismatch() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: source)
+        }
+        try Data([1, 2, 3]).write(to: source)
+        let store = try AVIRAMediaFileStore(rootURL: root)
+
+        do {
+            _ = try await store.importFile(from: source, kind: .photo, identifier: "wrong-kind")
+            XCTFail("A video file must not be recorded as a photo.")
+        } catch {
+            XCTAssertEqual(error as? AVIRAMediaFileStoreError, .mediaTypeMismatch)
         }
     }
 }

@@ -27,7 +27,7 @@ const emptyReport: NativeProjectImportReport = {
 };
 
 export async function migrateLocalProjectsToNativeStore(): Promise<NativeProjectImportReport> {
-  return emptyReport;
+  return { ...emptyReport };
 }
 
 export async function mirrorLocalProjectToNativeStore(

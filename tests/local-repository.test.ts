@@ -12,7 +12,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
-import { drainSyncOutbox, listLocalProjects, migrateStoredProject, readSyncOutbox, saveLocalProject } from "../features/projects/local-repository";
+import { drainSyncOutbox, listLocalProjects, migrateStoredProject, readSyncOutbox, saveLocalProject, saveLocalProjectIfDurableChanged, ReadOnlyProjectSaveError } from "../features/projects/local-repository";
 import { SAMPLE_VIDEO_PROJECT } from "../features/timeline/sample";
 
 describe("A.V.I.R.A. local repository", () => {
@@ -62,6 +62,33 @@ describe("A.V.I.R.A. local repository", () => {
 
     expect(attempted).toEqual([1, 2]);
     expect(result).toEqual({ synced: 1, remaining: 1, failed: 1 });
+    expect((await readSyncOutbox()).map((entry) => entry.revision)).toEqual([2]);
+  });
+
+  it("rejects read-only project saves instead of reporting a successful no-op", async () => {
+    const readOnly = { ...SAMPLE_VIDEO_PROJECT, readOnly: true };
+
+    await expect(saveLocalProject(readOnly)).rejects.toBeInstanceOf(ReadOnlyProjectSaveError);
+    await expect(saveLocalProjectIfDurableChanged(null, readOnly)).rejects.toBeInstanceOf(ReadOnlyProjectSaveError);
+    expect(store.size).toBe(0);
+  });
+
+  it("preserves a save enqueued while the outbox is draining", async () => {
+    await saveLocalProject({ ...SAMPLE_VIDEO_PROJECT, revision: 1 });
+    let signalSyncStarted!: () => void;
+    let releaseSync!: () => void;
+    const syncStarted = new Promise<void>((resolve) => { signalSyncStarted = resolve; });
+    const syncGate = new Promise<void>((resolve) => { releaseSync = resolve; });
+
+    const draining = drainSyncOutbox(async () => {
+      signalSyncStarted();
+      await syncGate;
+    });
+    await syncStarted;
+    await saveLocalProject({ ...SAMPLE_VIDEO_PROJECT, revision: 2 });
+    releaseSync();
+    await draining;
+
     expect((await readSyncOutbox()).map((entry) => entry.revision)).toEqual([2]);
   });
 

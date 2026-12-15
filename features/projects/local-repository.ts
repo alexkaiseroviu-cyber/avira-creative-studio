@@ -38,6 +38,20 @@ const projectKey = (projectId: string) => `${PREFIX}.${projectId}`;
 const recoveryKey = (projectId: string) => `${PREFIX}.${projectId}.recovery`;
 const tempKey = (projectId: string) => `${PREFIX}.${projectId}.pending`;
 const outboxKey = `${PREFIX}.sync-outbox`;
+let outboxMutationQueue: Promise<void> = Promise.resolve();
+
+export class ReadOnlyProjectSaveError extends Error {
+  constructor(projectId: string) {
+    super(`Project ${projectId} uses a newer format and cannot be saved by this version of AVIRA.`);
+    this.name = "ReadOnlyProjectSaveError";
+  }
+}
+
+function serializeOutboxMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = outboxMutationQueue.then(operation, operation);
+  outboxMutationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -158,8 +172,8 @@ export async function saveLocalProjectIfDurableChanged(previous: TimelineDocumen
 
 export async function saveLocalProject(document: TimelineDocument): Promise<void> {
   // Read-only recovery documents (future schema versions) must never be
-  // written back — saving would silently downgrade the stored project.
-  if (document.readOnly) return;
+  // written back. Reject instead of reporting an apparent successful save.
+  if (document.readOnly) throw new ReadOnlyProjectSaveError(document.id);
   const now = new Date().toISOString();
   const stored: StoredProject = { schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: now, document: toStoredV4Document(document) };
   const serialized = JSON.stringify(stored);
@@ -180,12 +194,14 @@ export async function saveLocalProject(document: TimelineDocument): Promise<void
 }
 
 async function enqueueSync(document: TimelineDocument): Promise<void> {
-  const current = await AsyncStorage.getItem(outboxKey);
-  let entries: SyncOutboxEntry[] = [];
-  try { entries = current ? JSON.parse(current) as SyncOutboxEntry[] : []; } catch { entries = []; }
-  const next: SyncOutboxEntry = { id: `${document.id}:${document.revision}`, projectId: document.id, revision: document.revision, queuedAt: new Date().toISOString() };
-  const deduped = [...entries.filter((entry) => entry.id !== next.id), next].slice(-50);
-  await AsyncStorage.setItem(outboxKey, JSON.stringify(deduped));
+  await serializeOutboxMutation(async () => {
+    const current = await AsyncStorage.getItem(outboxKey);
+    let entries: SyncOutboxEntry[] = [];
+    try { entries = current ? JSON.parse(current) as SyncOutboxEntry[] : []; } catch { entries = []; }
+    const next: SyncOutboxEntry = { id: `${document.id}:${document.revision}`, projectId: document.id, revision: document.revision, queuedAt: new Date().toISOString() };
+    const deduped = [...entries.filter((entry) => entry.id !== next.id), next].slice(-50);
+    await AsyncStorage.setItem(outboxKey, JSON.stringify(deduped));
+  });
 }
 
 export async function readSyncOutbox(): Promise<SyncOutboxEntry[]> {
@@ -213,13 +229,17 @@ export async function drainSyncOutbox(sync: (entry: SyncOutboxEntry, document: T
     }
   }
 
-  const remaining = (await readSyncOutbox()).filter((entry) => !syncedIds.has(entry.id));
-  const serializedOutbox = JSON.stringify(remaining);
-  await AsyncStorage.setItem(outboxKey, serializedOutbox);
-  try {
-    await mirrorSyncOutboxToNativeStore(serializedOutbox);
-  } catch (error) {
-    console.warn("AVIRA native sync-outbox mirror failed; the AsyncStorage outbox remains durable.", error);
-  }
+  const remaining = await serializeOutboxMutation(async () => {
+    const latestEntries = await readSyncOutbox();
+    const latestRemaining = latestEntries.filter((entry) => !syncedIds.has(entry.id));
+    const serializedOutbox = JSON.stringify(latestRemaining);
+    await AsyncStorage.setItem(outboxKey, serializedOutbox);
+    try {
+      await mirrorSyncOutboxToNativeStore(serializedOutbox);
+    } catch (error) {
+      console.warn("AVIRA native sync-outbox mirror failed; the AsyncStorage outbox remains durable.", error);
+    }
+    return latestRemaining;
+  });
   return { synced: syncedIds.size, remaining: remaining.length, failed };
 }

@@ -1,59 +1,70 @@
-# A.V.I.R.A. Kinetic Prism Identity
+# A.V.I.R.A. Logo Redesign Brief
 
-## Direction
+## Why the current mark is being retired
 
-The old flat eye/aperture-style mark is retired. It is not a source shape and must not be refined, traced, or reused.
+The previous Direction B eye/aperture emblem is explicitly rejected by the user and is being removed from consideration. It reads too literally as an eye and does not feel sufficiently distinctive for a modern creative operating system. It must not be refined or reused as the final symbol.
 
-The production identity is the A.V.I.R.A. Kinetic Prism: one architectural, folded-volume emblem built from three interlocking planes. Its silhouette is a compact abstract A/V construction with deliberate negative space. It communicates the transformation of still imagery, layered compositions, and moving frames without depicting an eye, camera lens, generic sparkle, or literal play button.
+## New identity requirements
 
-## One identity, three live sector configurations
+The replacement mark must:
 
-The same emblem changes its internal plane arrangement according to the active editor route:
+- Work as a one-color silhouette at small app-icon sizes.
+- Feel modern, minimal, and premium rather than ornamental.
+- Suggest creation, framing, motion, or transformation without depicting an eye, camera lens, or generic sparkle.
+- Support a Platinum Silver micro-imprint without relying on gradients.
+- Remain recognizable in a 16–24 px navigation context and a large launch lockup.
+- Pair cleanly with the custom A.V.I.R.A. Display wordmark.
+- Preserve maximum canvas space and avoid visual noise in the app UI.
 
-- Wallpaper: layered floating sheets / composed planes. The depth stack communicates spatial composition and a finished canvas.
-- Photo: a precision frame made from folded surfaces. The negative space and inset plane communicate framing, tonal control, and image refinement without a lens symbol.
-- Video: staggered, forward-moving frame planes. Their stepped arrangement communicates temporal progression and motion without reducing the logo to a generic play icon.
+## Identity rules that remain locked
 
-The external silhouette, proportions, and AVIRA recognition cues remain consistent across all three states. Only the facet arrangement and sector edge-light change.
+- Core creative icons remain modern, compact, and dynamic.
+- Primary icon artwork uses Obsidian Black `#0B0F14`.
+- Every reusable icon carries a distinct Platinum Silver `#C8CDD4` A.V.I.R.A. logo micro-imprint.
+- The full A.V.I.R.A. name remains a metallic-black wordmark.
+- The wordmark receives a cinematic launch treatment: emblem resolution, controlled reveal, Platinum Silver light sweep, tagline appearance, and transition into Home.
+- The redesigned logo must work as both a full lockup and a small micro-imprint without losing recognition.
 
-## Motion language
+## Candidate directions
 
-- A persistent app-level identity instance observes editor-route changes; it must not remount between Wallpaper, Photo, and Video.
-- Sector changes use a cinematic 3D hinge: the prism rotates toward edge-on, its facet arrangement changes at the transition midpoint, then the new state resolves with a controlled overshoot.
-- Idle motion is extremely subtle: low-amplitude pitch/roll and a restrained metallic light response. It must never distract from editing.
-- The launch reveal uses the same mark geometry and wordmark lockup.
-- Reduced Motion must bypass continuous and transition animation and switch immediately to the correct static sector form.
-- Animation must not block touch, editor rendering, playback, export, or navigation.
+### Direction C — Modular A/V planes
 
-## Visual construction
+Three interlocking folded planes create an abstract A/V monogram. The construction should feel architectural and modular, with a strong negative-space silhouette and no literal eye shape.
 
-- Three primary folded planes with visible front, side, and top facets.
-- Layer separation is expressed through extrusion, light direction, and negative space—not outlines around every face.
-- A restrained metallic highlight is allowed; the silhouette must remain recognizable in a single flat color.
-- Sector accents are edge-light/status cues only:
-  - Wallpaper: cyan #38BDF8
-  - Photo: LUT/color magenta #EC4899
-  - Video: clip blue #2D6CDF
-- The sector accents must never be applied to media pixels or color-processing output.
-- The identity must work at 16–24 px, app-icon scale, and large launch-lockup scale.
+### Direction D — Kinetic frame
 
-## Implementation status
+Four offset corner brackets converge around a small negative-space diamond. This direction emphasizes editing, framing, cropping, and motion while staying extremely legible at small sizes.
 
-The first native implementation uses layered SVG facet geometry with React Native perspective transforms and Reanimated. This is a lightweight extruded-vector / 2.5D implementation, not a GLB mesh or a real-time 3D scene. It avoids adding a 3D rendering runtime to the editor's critical path. If a true mesh renderer is adopted later, it must preserve the same geometry, route behavior, reduced-motion rules, and silhouette.
+### Direction E — Continuous prism ribbon
 
-AviraMicroMark remains as a compatibility API and renders the three-plane prism, so the app-level launch, Home, Profile, and reusable icon imprints inherit the new identity. The Wallpaper, Photo, and Video editors render their sector construction through AviraSectorMark with a 680 ms perspective reveal when the editor mounts or the sector changes. resolveAviraSector maps a route pathname to the sector and is unit-tested, and AviraRouteMark renders the studio mark outside the editors and the sector facet inside them. AviraAdaptiveMark provides the hinge transition, subtle idle motion, and Reduced Motion behavior for a persistent identity instance.
+A single ribbon forms an abstract A/V prism with one deliberate break that communicates motion and transformation. This is the most expressive and fluid route.
 
-Main has since replaced the Expo Router stack with the custom AppNavigator, so the original root-layout persistent overlay from PR #59 is superseded and is not mounted; the per-editor sector marks above are the current production behavior. Wiring AviraAdaptiveMark as one persistent instance above AppNavigator remains a follow-up integration, not a shipped behavior. The parent VECTRA SIGNAL remains separate and unchanged. Native launcher/adaptive icon PNGs and splash source artwork still require a separate binary-asset update and are not considered complete in this implementation pass; the editable SVG master is `assets/branding/avira-kinetic-prism.svg`.
+## Selected production direction — Kinetic Prism
 
-## Acceptance criteria
+The selected production mark is a three-plane folded prism: three interlocking geometric faces resolve into a compact A/V-inspired volume. It replaces the rejected eye/aperture placeholder and is implemented as vector geometry in `AviraMicroMark`, so it remains crisp at navigation, launch, and icon-imprint sizes.
 
-1. The previous eye-like mark is absent from production identity artwork.
-2. One emblem remains recognizable in all three sector states.
-3. Wallpaper, Photo, and Video route changes transform the same mounted logo instance.
-4. The transition is a perspective 3D hinge with a visible facet reconfiguration—not a cross-fade between three unrelated icons.
-5. Sector state is announced accessibly.
-6. Reduced Motion produces a stable, immediate state change.
-7. No additional 3D runtime or native dependency is required for this implementation.
-8. The logo remains independent of source media and export rendering.
-9. TypeScript, lint, unit tests, web export, Android native compile, and iOS simulator compile pass.
-10. Physical-device animation quality and performance are validated on iPhone and iPad before release.
+The Wallpaper, Photo, and Video editors use sector-specific prism constructions through `AviraSectorMark`. Each sector keeps the same three-plane design language while changing the fold geometry and metallic face treatment. A 680 ms perspective reveal animates the sector identity when the editor mounts or the sector changes. The parent VECTRA SIGNAL remains separate and unchanged.
+
+The app-level launch, Home, Profile, and reusable icon imprints inherit the new prism through `AviraMicroMark`. Native launcher/adaptive icon PNGs and splash source artwork still require a separate binary-asset update and are not considered complete in this implementation pass.
+
+## Current replacement concept batch
+
+The first replacement batch is exploring two routes as visual concepts:
+
+- **Monolithic frame monogram:** two interlocking angular planes forming a strong, architectural frame silhouette.
+- **Split-plane A/V construction:** three offset planes forming an abstract A/V monogram that communicates layers and compositing.
+
+Generated concepts are references for silhouette and lockup proportion only. The final A.V.I.R.A. wordmark will be typeset with the app's actual display font in production rather than relying on generated lettering.
+
+## Approval rule
+
+The selected Kinetic Prism mark is now implemented in the shared in-app brand component and the three creative editor sectors. Remaining brand rollout targets are:
+
+- `AviraMicroMark`
+- launcher and splash assets
+- branded motion icons
+- timeline playhead imprint
+- Home and Profile identity surfaces
+- the launch animation emblem
+
+The wordmark and typography system remain reusable across all three routes.

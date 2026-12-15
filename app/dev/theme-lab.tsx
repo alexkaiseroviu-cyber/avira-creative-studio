@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { ScreenContainer } from "@/components/screen-container";
 import { ThemedView } from "@/components/themed-view";
@@ -27,6 +27,7 @@ function ColorSwatch({ name, value }: { name: PaletteName; value: string }) {
 export default function ThemeLabScreen() {
   const [pressCount, setPressCount] = useState(0);
   const [lastAction, setLastAction] = useState<string>("None yet");
+  const [palettePage, setPalettePage] = useState(0);
   const { colorScheme, setColorScheme } = useThemeContext();
   const colors = useColors();
 
@@ -38,6 +39,10 @@ export default function ThemeLabScreen() {
       })),
     [colorScheme],
   );
+
+  const palettePageSize = 4;
+  const palettePageCount = Math.max(1, Math.ceil(swatches.length / palettePageSize));
+  const visibleSwatches = swatches.slice(palettePage * palettePageSize, (palettePage + 1) * palettePageSize);
 
   const tileStyles = useMemo(() => {
     const build = (scheme: ColorScheme) => ({
@@ -56,8 +61,7 @@ export default function ThemeLabScreen() {
 
   return (
     <ScreenContainer className="p-5">
-      <ScrollView className="flex-1">
-        <View className="gap-4 pb-8">
+      <View className="flex-1 justify-between gap-3">
           <View className="flex-row gap-2">
             {(["light", "dark"] as ColorScheme[]).map((scheme) => (
               <Pressable
@@ -211,13 +215,17 @@ export default function ThemeLabScreen() {
               Live values for the selected scheme
             </Text>
             <View className="mt-3 gap-2">
-              {swatches.map((item) => (
+              {visibleSwatches.map((item) => (
                 <ColorSwatch key={item.name} name={item.name} value={item.value} />
               ))}
             </View>
+            <View className="mt-3 flex-row items-center justify-between">
+              <Pressable disabled={palettePage===0} onPress={()=>setPalettePage(value=>Math.max(0,value-1))} className="rounded-lg border border-border px-3 py-2"><Text className="text-xs font-bold text-foreground">Previous</Text></Pressable>
+              <Text className="text-xs font-bold text-muted">{palettePage+1} / {palettePageCount}</Text>
+              <Pressable disabled={palettePage>=palettePageCount-1} onPress={()=>setPalettePage(value=>Math.min(palettePageCount-1,value+1))} className="rounded-lg border border-border px-3 py-2"><Text className="text-xs font-bold text-foreground">Next</Text></Pressable>
+            </View>
           </ThemedView>
-        </View>
-      </ScrollView>
+      </View>
     </ScreenContainer>
   );
 }

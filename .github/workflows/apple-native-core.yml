@@ -1,0 +1,37 @@
+name: AVIRA Apple Native Core
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "native/AVIRAStudioCore/**"
+      - ".github/workflows/apple-native-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "native/AVIRAStudioCore/**"
+      - ".github/workflows/apple-native-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avira-apple-native-core-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  swift-package:
+    name: Swift package tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Verify Swift toolchain
+        run: swift --version
+      - name: Build native core
+        run: swift build --package-path native/AVIRAStudioCore
+      - name: Run native core tests
+        run: swift test --package-path native/AVIRAStudioCore

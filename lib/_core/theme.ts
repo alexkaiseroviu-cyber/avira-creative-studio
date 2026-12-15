@@ -61,14 +61,20 @@ export type ThemeColorPalette = (typeof Colors)[ColorScheme];
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: "system-ui",
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: "ui-serif",
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: "ui-rounded",
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: "ui-monospace",
+    // The native System family resolves to Apple's current SF Pro system face.
+    // Do not bundle SF Pro; UIKit owns the installed system font and its metrics.
+    sans: "System",
+    // A system serif is reserved for editorial previews, not dense controls.
+    serif: "Georgia",
+    rounded: "System",
+    // Menlo is the stable iOS monospaced system face for timecodes and values.
+    mono: "Menlo",
+  },
+  android: {
+    sans: "sans-serif",
+    serif: "serif",
+    rounded: "sans-serif-rounded",
+    mono: "monospace",
   },
   default: {
     sans: "normal",

@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "main": "./index.js",
+  "react-native": "./index.js",
   "peerDependencies": {
-    "expo": "*"
+    "react-native": ">=0.76"
   }
 }

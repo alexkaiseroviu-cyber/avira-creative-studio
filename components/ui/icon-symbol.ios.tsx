@@ -1,5 +1,22 @@
-import { SymbolView, SymbolViewProps, SymbolWeight } from "expo-symbols";
-import { type ColorValue, StyleProp, ViewStyle } from "react-native";
+import {
+  requireNativeComponent,
+  type ColorValue,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from "react-native";
+
+import type { IconSymbolName, SymbolWeight } from "./icon-symbol.types";
+
+type NativeSymbolProps = ViewProps & {
+  symbolName: IconSymbolName;
+  pointSize: number;
+  weight: SymbolWeight;
+  symbolTintColor: ColorValue;
+  style?: StyleProp<ViewStyle>;
+};
+
+const NativeSFSymbol = requireNativeComponent<NativeSymbolProps>("AVIRASF_SymbolView");
 
 export function IconSymbol({
   name,
@@ -8,25 +25,21 @@ export function IconSymbol({
   style,
   weight = "regular",
 }: {
-  name: SymbolViewProps["name"];
+  name: IconSymbolName;
   size?: number;
   color: ColorValue;
   style?: StyleProp<ViewStyle>;
   weight?: SymbolWeight;
 }) {
   return (
-    <SymbolView
+    <NativeSFSymbol
+      accessible={false}
+      importantForAccessibility="no"
+      symbolName={name}
+      pointSize={size}
       weight={weight}
-      tintColor={color}
-      resizeMode="scaleAspectFit"
-      name={name}
-      style={[
-        {
-          width: size,
-          height: size,
-        },
-        style,
-      ]}
+      symbolTintColor={color}
+      style={[{ width: size, height: size }, style]}
     />
   );
 }

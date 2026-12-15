@@ -1,6 +1,19 @@
-import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import { SESSION_TOKEN_KEY, USER_INFO_KEY } from "@/constants/oauth";
+
+type NativeSecureStorage = {
+  getSecureValue(key: string): Promise<string | null>;
+  setSecureValue(key: string, value: string): Promise<boolean>;
+  deleteSecureValue(key: string): Promise<boolean>;
+};
+
+function getNativeSecureStorage(): NativeSecureStorage {
+  const module = NativeModules.AVIRAMediaCore as NativeSecureStorage | undefined;
+  if (!module?.getSecureValue || !module?.setSecureValue || !module?.deleteSecureValue) {
+    throw new Error("AVIRA native secure storage is unavailable.");
+  }
+  return module;
+}
 
 export type User = {
   id: number;
@@ -19,9 +32,9 @@ export async function getSessionToken(): Promise<string | null> {
       return null;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Getting session token...");
-    const token = await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
+    const token = await getNativeSecureStorage().getSecureValue(SESSION_TOKEN_KEY);
     return token;
   } catch {
     console.error("[Auth] Failed to get session token");
@@ -37,10 +50,10 @@ export async function setSessionToken(token: string): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Setting session token...");
-    await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
-    console.log("[Auth] Session token stored in SecureStore successfully");
+    await getNativeSecureStorage().setSecureValue(SESSION_TOKEN_KEY, token);
+    console.log("[Auth] Session token stored in native secure storage successfully");
   } catch (error) {
     console.error("[Auth] Failed to set session token");
     throw error;
@@ -55,10 +68,10 @@ export async function removeSessionToken(): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
+    // Use native secure storage for native
     console.log("[Auth] Removing session token...");
-    await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
-    console.log("[Auth] Session token removed from SecureStore successfully");
+    await getNativeSecureStorage().deleteSecureValue(SESSION_TOKEN_KEY);
+    console.log("[Auth] Session token removed from native secure storage successfully");
   } catch {
     console.error("[Auth] Failed to remove session token");
   }
@@ -73,8 +86,8 @@ export async function getUserInfo(): Promise<User | null> {
       // Use localStorage for web
       info = window.localStorage.getItem(USER_INFO_KEY);
     } else {
-      // Use SecureStore for native
-      info = await SecureStore.getItemAsync(USER_INFO_KEY);
+      // Use native secure storage for native
+      info = await getNativeSecureStorage().getSecureValue(USER_INFO_KEY);
     }
 
     if (!info) {
@@ -101,9 +114,9 @@ export async function setUserInfo(user: User): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
-    await SecureStore.setItemAsync(USER_INFO_KEY, JSON.stringify(user));
-    console.log("[Auth] User info stored in SecureStore successfully");
+    // Use native secure storage for native
+    await getNativeSecureStorage().setSecureValue(USER_INFO_KEY, JSON.stringify(user));
+    console.log("[Auth] User info stored in native secure storage successfully");
   } catch {
     console.error("[Auth] Failed to set user info");
   }
@@ -117,8 +130,8 @@ export async function clearUserInfo(): Promise<void> {
       return;
     }
 
-    // Use SecureStore for native
-    await SecureStore.deleteItemAsync(USER_INFO_KEY);
+    // Use native secure storage for native
+    await getNativeSecureStorage().deleteSecureValue(USER_INFO_KEY);
   } catch {
     console.error("[Auth] Failed to clear user info");
   }

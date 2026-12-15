@@ -9,8 +9,10 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
+/* eslint-disable import/first -- vitest mock must precede imports */
 import { createWallpaperDocument } from "../features/wallpaper/model";
 import { loadWallpaperDocument, parseStoredWallpaper, saveWallpaperDocument } from "../features/wallpaper/repository";
+/* eslint-enable import/first */
 
 describe("wallpaper local repository", () => {
   beforeEach(() => { store.clear(); readError.current = false; });

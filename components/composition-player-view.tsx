@@ -1,16 +1,18 @@
-import { requireNativeView } from "expo";
-import type { ViewProps } from "react-native";
+import type { ComponentType } from "react";
+import {
+  Platform,
+  requireNativeComponent,
+  type ViewProps,
+} from "react-native";
 
 import type { CompositionPlaybackStatus } from "../features/media/composition-player";
 
 /**
- * Native composition player view (iOS AVIRACompositionPlayerView). When
- * the native view is not part of this build (Android, Expo Go, web),
- * `CompositionPlayerView` is null and the editor falls back to its
- * existing preview paths with honest labelling — it never renders a
- * dead surface that looks like a player.
+ * Native player view managed by AVIRACompositionPlayerViewManager.
+ * iOS supports compiled multitrack compositions. Android currently registers
+ * a single-item ExoPlayer view and remains below composition-player parity.
+ * Web continues to use fallback preview paths.
  */
-
 export interface CompositionPlayerViewProps extends ViewProps {
   playerId: string;
   playing?: boolean;
@@ -18,12 +20,12 @@ export interface CompositionPlayerViewProps extends ViewProps {
 }
 
 type NativeCompositionPlayerViewComponent =
-  React.ComponentType<CompositionPlayerViewProps>;
+  ComponentType<CompositionPlayerViewProps>;
 
-function loadNativeView(): NativeCompositionPlayerViewComponent | null {
+function resolveNativeView(): NativeCompositionPlayerViewComponent | null {
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return null;
   try {
-    return requireNativeView<CompositionPlayerViewProps>(
-      "AVIRAMediaCore",
+    return requireNativeComponent<CompositionPlayerViewProps>(
       "AVIRACompositionPlayerView",
     ) as NativeCompositionPlayerViewComponent;
   } catch {
@@ -31,7 +33,5 @@ function loadNativeView(): NativeCompositionPlayerViewComponent | null {
   }
 }
 
-export const CompositionPlayerView: NativeCompositionPlayerViewComponent | null =
-  loadNativeView();
-
+export const CompositionPlayerView = resolveNativeView();
 export const compositionPlayerViewAvailable = CompositionPlayerView !== null;

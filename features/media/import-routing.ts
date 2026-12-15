@@ -48,7 +48,7 @@ export function appendImportedClip(document: TimelineDocument, input: RoutedImpo
     sourceStartUs: 0,
     startUs,
     durationUs,
-    color: trackKind === "audio" ? "#6D5C8A" : "#25313B",
+    color: trackKind === "audio" ? "#10B981" : "#2D6CDF",
     positionX: 0.5,
     positionY: 0.5,
     opacity: 1,

@@ -50,6 +50,24 @@ public enum AVIRAMediaFileStoreError: Error, Equatable {
     case emptyFile
     case fileNotFound
     case unsupportedDestination
+    case mediaTypeMismatch
+}
+
+public protocol AVIRASecurityScopeAccessing: Sendable {
+    func startAccessing(_ url: URL) -> Bool
+    func stopAccessing(_ url: URL)
+}
+
+public struct AVIRASystemSecurityScopeAccess: AVIRASecurityScopeAccessing {
+    public init() {}
+
+    public func startAccessing(_ url: URL) -> Bool {
+        url.startAccessingSecurityScopedResource()
+    }
+
+    public func stopAccessing(_ url: URL) {
+        url.stopAccessingSecurityScopedResource()
+    }
 }
 
 /// Durable, app-owned media storage shared by native import, editing, and export.
@@ -60,9 +78,15 @@ public enum AVIRAMediaFileStoreError: Error, Equatable {
 public actor AVIRAMediaFileStore {
     private let rootURL: URL
     private let fileManager: FileManager
+    private let securityScope: any AVIRASecurityScopeAccessing
 
-    public init(rootURL: URL? = nil, fileManager: FileManager = .default) throws {
+    public init(
+        rootURL: URL? = nil,
+        fileManager: FileManager = .default,
+        securityScope: any AVIRASecurityScopeAccessing = AVIRASystemSecurityScopeAccess()
+    ) throws {
         self.fileManager = fileManager
+        self.securityScope = securityScope
         if let rootURL {
             self.rootURL = rootURL
         } else {
@@ -87,10 +111,10 @@ public actor AVIRAMediaFileStore {
             throw AVIRAMediaFileStoreError.invalidIdentifier
         }
 
-        let hasSecurityScope = sourceURL.startAccessingSecurityScopedResource()
+        let hasSecurityScope = securityScope.startAccessing(sourceURL)
         defer {
             if hasSecurityScope {
-                sourceURL.stopAccessingSecurityScopedResource()
+                securityScope.stopAccessing(sourceURL)
             }
         }
         guard fileManager.fileExists(atPath: sourceURL.path) else {
@@ -103,6 +127,10 @@ public actor AVIRAMediaFileStore {
         let fileExtension = sourceURL.pathExtension.isEmpty
             ? Self.defaultExtension(for: kind)
             : sourceURL.pathExtension.lowercased()
+        let inferredKind = Self.inferredKind(for: fileExtension, fallback: .other)
+        guard inferredKind == .other || kind == .other || inferredKind == kind else {
+            throw AVIRAMediaFileStoreError.mediaTypeMismatch
+        }
         let destination = directory
             .appendingPathComponent(identifier, isDirectory: false)
             .appendingPathExtension(fileExtension)

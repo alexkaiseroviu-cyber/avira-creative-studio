@@ -454,9 +454,20 @@ public struct AVIRADecodedProject: Sendable {
 
 public enum AVIRAProjectCodec {
     public static func decode(_ data: Data) throws -> AVIRADecodedProject {
-        var stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
-        guard stored.schemaVersion >= 1 else {
-            throw AVIRAProjectError.unsupportedSchema(stored.schemaVersion)
+        guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let schemaVersion = envelope["schemaVersion"] as? Int else {
+            throw AVIRAProjectError.invalidDocument
+        }
+        guard schemaVersion >= 1 else { throw AVIRAProjectError.unsupportedSchema(schemaVersion) }
+
+        var stored: AVIRAStoredProject
+        do {
+            stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: data)
+        } catch {
+            guard schemaVersion > AVIRAProjectSchema.currentVersion else { throw error }
+            let compatibleEnvelope = replacingUnknownFutureEnumValues(in: envelope)
+            let compatibleData = try JSONSerialization.data(withJSONObject: compatibleEnvelope)
+            stored = try JSONDecoder().decode(AVIRAStoredProject.self, from: compatibleData)
         }
         let isReadOnly = stored.schemaVersion > AVIRAProjectSchema.currentVersion || stored.document.readOnly
         if isReadOnly {
@@ -468,6 +479,68 @@ public enum AVIRAProjectCodec {
             isReadOnly: isReadOnly,
             needsMigration: stored.schemaVersion < AVIRAProjectSchema.currentVersion
         )
+    }
+
+    private enum FutureEnumContext {
+        case timelineElement
+        case asset
+    }
+
+    private static func replacingUnknownFutureEnumValues(
+        in value: Any,
+        forKey key: String? = nil,
+        context: FutureEnumContext? = nil
+    ) -> Any {
+        let valueContext: FutureEnumContext?
+        switch key {
+        case "tracks", "clips": valueContext = .timelineElement
+        case "assets": valueContext = .asset
+        default: valueContext = context
+        }
+        if let object = value as? [String: Any] {
+            var normalized: [String: Any] = [:]
+            for (childKey, childValue) in object {
+                normalized[childKey] = replacingUnknownFutureEnumValues(
+                    in: childValue,
+                    forKey: childKey,
+                    context: valueContext
+                )
+            }
+            return normalized
+        }
+        if let array = value as? [Any] {
+            return array.map {
+                replacingUnknownFutureEnumValues(in: $0, forKey: key, context: valueContext)
+            }
+        }
+        guard let key, let string = value as? String else { return value }
+
+        let knownValues: Set<String>
+        let fallback: String
+        switch key {
+        case "kind":
+            switch valueContext {
+            case .some(.asset): knownValues = ["video", "audio", "image", "font"]
+            case .some(.timelineElement): knownValues = ["video", "audio", "text"]
+            case .none: knownValues = ["video", "audio", "text", "image", "font"]
+            }
+            fallback = "video"
+        case "sourceKind":
+            knownValues = ["photo", "video", "audio"]
+            fallback = "video"
+        case "parameter":
+            knownValues = ["positionX", "positionY", "opacity", "scale", "rotation", "volume"]
+            fallback = "opacity"
+        case "interpolation":
+            knownValues = ["linear", "hold", "bezier"]
+            fallback = "linear"
+        case "status":
+            knownValues = ["ready", "missing", "proxying", "failed"]
+            fallback = "ready"
+        default:
+            return value
+        }
+        return knownValues.contains(string) ? string : fallback
     }
 
     public static func encode(_ document: AVIRATimelineDocument, savedAt: Date = Date()) throws -> Data {

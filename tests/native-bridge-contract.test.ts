@@ -116,6 +116,13 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
     expect(iosPlayerView).toContain("teardownObservers(); player.pause(); player.replaceCurrentItem(with: nil)");
   });
 
+  it("restores the retained composition item when the native view reattaches", () => {
+    expect(iosPlayerView).toContain("private var retainedItem: AVPlayerItem?");
+    expect(iosPlayerView).toContain("let token = beginLoading(retaining: retainedItem)");
+    expect(iosPlayerView).toContain("load(item: retainedItem, token: token)");
+    expect(iosPlayerView).toContain("retainedItem = nil");
+  });
+
   it("keeps composition load asynchronous on both native bridges", () => {
     expect(iosBridge).toContain("compositionPlayerLoad:(NSString *)playerId spec:(NSDictionary *)spec resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject");
     expect(iosModule).toContain("@objc(compositionPlayerLoad:spec:resolver:rejecter:)");

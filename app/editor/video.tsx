@@ -11,40 +11,16 @@ import { pickNativeMedia } from "@/features/media/native-picker";
 import { loadCompositionPlayer, seekCompositionPlayer, setCompositionPlayerPlaying, type CompositionPlaybackStatus } from "@/features/media/composition-player";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
 import { buildCompositionSpec, compileTimeline } from "@/features/timeline/compiler";
-import { nextTimelineAppendUs } from "@/features/timeline/import-placement";
-import type { TimelineClip, TimelineDocument, TimelineTrack } from "@/features/timeline/model";
+import { appendTimelineClip, nextTimelineAppendUs } from "@/features/timeline/import-placement";
+import type { TimelineClip, TimelineDocument } from "@/features/timeline/model";
 
 const formatTime = (timeUs: number) => {
   const seconds = Math.max(0, Math.floor(timeUs / 1_000_000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
-function makeClip(id: string, kind: "video" | "audio", name: string, uri: string, startUs: number, durationUs: number, assetId: string): TimelineClip {
+function makeClip(id: string, kind: "video" | "audio", name: string, uri: string, startUs: number, durationUs: number, assetId: string): TimelineClip & Required<Pick<TimelineClip, "assetId" | "sourceUri">> {
   return { id, kind, name, assetId, sourceUri: uri, sourceKind: kind, sourceStartUs: 0, startUs, durationUs, color: kind === "video" ? "#7795A8" : "#688A9A", positionX: 0.5, positionY: 0.5, opacity: 1, scale: 1, rotation: 0, volume: 1, keyframes: [] };
-}
-
-function appendClip(document: TimelineDocument, clip: TimelineClip, trackKind: "video" | "audio"): TimelineDocument {
-  let inserted = false;
-  const tracks = document.tracks.map((track) => {
-    if (!inserted && track.kind === trackKind && !track.locked) {
-      inserted = true;
-      return { ...track, clips: [...track.clips, clip] };
-    }
-    return track;
-  });
-  if (!inserted) {
-    const track: TimelineTrack = { id: `track-${trackKind}-${clip.id}`, name: trackKind === "video" ? "Video" : "Audio", kind: trackKind, clips: [clip] };
-    tracks.push(track);
-  }
-  const endUs = Math.max(document.durationUs, clip.startUs + clip.durationUs);
-  return {
-    ...document,
-    tracks,
-    durationUs: endUs,
-    revision: document.revision + 1,
-    selection: { clipIds: [clip.id], trackIds: tracks.filter((track) => track.clips.some((item) => item.id === clip.id)).map((track) => track.id) },
-    assets: [...document.assets, { id: clip.assetId!, kind: trackKind, uri: clip.sourceUri!, originalUri: clip.sourceUri, durableUri: clip.sourceUri, name: clip.name, durationUs: clip.durationUs, status: "ready" }],
-  };
 }
 
 export default function VideoEditorScreen() {
@@ -112,7 +88,7 @@ export default function VideoEditorScreen() {
       }
       const id = `asset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const startUs = nextTimelineAppendUs(document, kind);
-      const next = appendClip(document, makeClip(`clip-${id}`, kind, picked.name || (kind === "video" ? "Video clip" : "Audio clip"), picked.uri, startUs, metadata.durationUs, id), kind);
+      const next = appendTimelineClip(document, makeClip(`clip-${id}`, kind, picked.name || (kind === "video" ? "Video clip" : "Audio clip"), picked.uri, startUs, metadata.durationUs, id), kind);
       await saveLocalProject(next);
       setPlaying(false);
       setLoadedSpecKey("");

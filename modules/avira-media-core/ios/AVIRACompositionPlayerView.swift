@@ -41,6 +41,7 @@ public final class AVIRACompositionPlayerView: UIView {
     didSet {
       if oldValue != playerId {
         requestToken = UUID()
+        retainedItem = nil
         teardownObservers(); player.pause(); player.replaceCurrentItem(with: nil)
         AVIRACompositionPlayerRegistry.shared.unregister(self, playerId: oldValue)
         if !playerId.isEmpty { AVIRACompositionPlayerRegistry.shared.register(self, playerId: playerId) }
@@ -56,6 +57,7 @@ public final class AVIRACompositionPlayerView: UIView {
   private var endObserver: NSObjectProtocol?
   private var lifecycleObservers: [NSObjectProtocol] = []
   private var desiredPlaying = false
+  private var retainedItem: AVPlayerItem?
   private var requestToken = UUID()
 
   public override init(frame: CGRect) { super.init(frame: frame); configurePlayerLayer() }
@@ -78,10 +80,17 @@ public final class AVIRACompositionPlayerView: UIView {
       AVIRACompositionPlayerRegistry.shared.unregister(self, playerId: playerId)
       requestToken = UUID()
       teardownObservers(); player.pause(); player.replaceCurrentItem(with: nil)
-    } else if !playerId.isEmpty { AVIRACompositionPlayerRegistry.shared.register(self, playerId: playerId) }
+    } else if !playerId.isEmpty {
+      AVIRACompositionPlayerRegistry.shared.register(self, playerId: playerId)
+      if let retainedItem {
+        let token = beginLoading(retaining: retainedItem)
+        load(item: retainedItem, token: token)
+      }
+    }
   }
-  func beginLoading() -> UUID {
+  func beginLoading(retaining itemToRestore: AVPlayerItem? = nil) -> UUID {
     precondition(Thread.isMainThread)
+    retainedItem = itemToRestore
     requestToken = UUID(); let token = requestToken
     teardownObservers(); player.pause(); player.replaceCurrentItem(with: nil)
     emitStatus(didJustFinish: false)
@@ -90,6 +99,7 @@ public final class AVIRACompositionPlayerView: UIView {
   func isCurrentLoad(_ token: UUID) -> Bool { Thread.isMainThread && requestToken == token }
   func load(item: AVPlayerItem, token: UUID) {
     guard isCurrentLoad(token) else { return }
+    retainedItem = item
     player.replaceCurrentItem(with: item)
     timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 250_000, timescale: 1_000_000), queue: .main) { [weak self] _ in self?.emitStatus(didJustFinish: false) }
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] _, _ in

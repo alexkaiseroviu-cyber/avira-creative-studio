@@ -1,1 +1,280 @@
-aW1wb3J0IFN3aWZ0VUkKaW1wb3J0IFVJS2l0CgovLy8gU2hhcmVkIGRlc2lnbiB0b2tlbnMgYW5kIHJldXNhYmxlIGNvbnRyb2xzIGZvciB0aGUgbmF0aXZlIFN3aWZ0VUkgc2hlbGwuCi8vLyBNaXJyb3JzIHRoZSB2aXN1YWwgbGFuZ3VhZ2Ugb2YgQVZJUkFOYXRpdmVQcm9qZWN0c1ZpZXcgYW5kCi8vLyBBVklSQU5hdGl2ZVdvcmtzcGFjZVZpZXcgc28gZXZlcnkgc2xpY2Ugb2YgdGhlIG5hdGl2ZSBBcHBsZSBtaWdyYXRpb24KLy8vIHJlbmRlcnMgZnJvbSBvbmUgc3lzdGVtLgplbnVtIEFWSVJBRGVzaWduU3lzdGVtIHsKCiAgLy8gTUFSSzogLSBQYWxldHRlCgogIHN0YXRpYyBsZXQgYmFja2dyb3VuZCA9IENvbG9yKHJlZDogMC4wMzUsIGdyZWVuOiAwLjAzNSwgYmx1ZTogMC4wNDMpCiAgc3RhdGljIGxldCBzdXJmYWNlID0gQ29sb3IocmVkOiAwLjA3MSwgZ3JlZW46IDAuMDcxLCBibHVlOiAwLjA4MikKICBzdGF0aWMgbGV0IHJhaXNlZCA9IENvbG9yKHJlZDogMC4xMDIsIGdyZWVuOiAwLjEwMiwgYmx1ZTogMC4xMjIpCiAgc3RhdGljIGxldCBib3JkZXIgPSBDb2xvcihyZWQ6IDAuMTY0LCBncmVlbjogMC4xNjQsIGJsdWU6IDAuMTk2KQogIHN0YXRpYyBsZXQgcHJpbWFyeVRleHQgPSBDb2xvcihyZWQ6IDAuOTQ5LCBncmVlbjogMC45NTcsIGJsdWU6IDAuOTY4KQogIHN0YXRpYyBsZXQgc2Vjb25kYXJ5VGV4dCA9IENvbG9yKHJlZDogMC42MTIsIGdyZWVuOiAwLjYzOSwgYmx1ZTogMC42ODYpCiAgc3RhdGljIGxldCBhY2NlbnQgPSBDb2xvcihyZWQ6IDAuMjIwLCBncmVlbjogMC43NDEsIGJsdWU6IDAuOTczKQogIHN0YXRpYyBsZXQgc3VjY2VzcyA9IENvbG9yKHJlZDogMC4yMjAsIGdyZWVuOiAwLjgzMSwgYmx1ZTogMC41ODApCiAgc3RhdGljIGxldCBkYW5nZXIgPSBDb2xvcihyZWQ6IDAuOTM3LCBncmVlbjogMC4zMjUsIGJsdWU6IDAuMzEyKQoKICAvLyBNQVJLOiAtIFR5cGUKCiAgc3RhdGljIGxldCB0aXRsZUZvbnQgPSBGb250LmN1c3RvbSgiQVZJUkFEaXNwbGF5UHJvdG90eXBlLVJlZ3VsYXIiLCBzaXplOiAzMCkKICBzdGF0aWMgbGV0IHNlY3Rpb25Gb250ID0gRm9udC5jdXN0b20oIkFWSVJBRGlzcGxheVByb3RvdHlwZS1SZWd1bGFyIiwgc2l6ZTogMjApCiAgc3RhdGljIGxldCBib2R5Rm9udCA9IEZvbnQuY3VzdG9tKCJBVklSQVN0dWRpb1NhbnNQcm90b3R5cGUtUmVndWxhciIsIHNpemU6IDE1KQogIHN0YXRpYyBsZXQgY2FwdGlvbkZvbnQgPSBGb250LmN1c3RvbSgiQVZJUkFTdHVkaW9TYW5zUHJvdG90eXBlLVJlZ3VsYXIiLCBzaXplOiAxMikKCiAgLy8gTUFSSzogLSBIYXB0aWNzCgogIC8vLyBDZW50cmFsIGhhcHRpYyBob29rLiBFdmVyeSBuYXRpdmUgc3VyZmFjZSB0cmlnZ2VycyBmZWVkYmFjayB0aHJvdWdoIHRoaXMKICAvLy8gZnVuY3Rpb24gc28gdGhlIGZlZWRiYWNrLXNldHRpbmdzIHRvZ2dsZSBpbiB0aGUgc2hlbGwgcHJvZmlsZSBnb3Zlcm5zIGFsbAogIC8vLyBvZiB0aGVtLgogIHN0YXRpYyBmdW5jIGhhcHRpYyhfIHN0eWxlOiBVSUltcGFjdEZlZWRiYWNrR2VuZXJhdG9yLkZlZWRiYWNrU3R5bGUgPSAubGlnaHQpIHsKICAgIGd1YXJkIFVzZXJEZWZhdWx0cy5zdGFuZGFyZC5vYmplY3QoZm9yS2V5OiAiQVZJUkFIYXB0aWNzRW5hYmxlZCIpIGFzPyBCb29sID8/IHRydWUgZWxzZSB7IHJldHVybiB9CiAgICBVSUltcGFjdEZlZWRiYWNrR2VuZXJhdG9yKHN0eWxlOiBzdHlsZSkuaW1wYWN0T2NjdXJyZWQoKQogIH0KfQoKLy8gTUFSSzogLSBTZWN0aW9uIGhlYWRlcgoKc3RydWN0IEFWSVJBU2VjdGlvbkhlYWRlcjogVmlldyB7CiAgbGV0IHRpdGxlOiBTdHJpbmcKCiAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICBUZXh0KHRpdGxlLnVwcGVyY2FzZWQoKSkKICAgICAgLmZvbnQoQVZJUkFEZXNpZ25TeXN0ZW0uY2FwdGlvbkZvbnQpCiAgICAgIC50cmFja2luZygyLjUpCiAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoQVZJUkFEZXNpZ25TeXN0ZW0uc2Vjb25kYXJ5VGV4dCkKICAgICAgLmZyYW1lKG1heFdpZHRoOiAuaW5maW5pdHksIGFsaWdubWVudDogLmxlYWRpbmcpCiAgICAgIC5wYWRkaW5nKC5ob3Jpem9udGFsLCAxNikKICB9Cn0KCi8vIE1BUks6IC0gQnJhbmQgbWFyawoKLy8vIE5hdGl2ZSBwcmlzbSBtYXJrIHNoYXJlZCBieSB0aGUgc2hlbGwsIHRoZSBjcmVhdGUgZmxvdywgYW5kIHRoZSBwcm9maWxlLgpzdHJ1Y3QgQVZJUkFQcmlzbU1hcms6IFZpZXcgewogIHZhciBzaXplOiBDR0Zsb2F0ID0gNDgKCiAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICBaU3RhY2sgewogICAgICBSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogc2l6ZSAqIDAuMjgsIHN0eWxlOiAuY29udGludW91cykKICAgICAgICAuZmlsbCgKICAgICAgICAgIExpbmVhckdyYWRpZW50KAogICAgICAgICAgICBjb2xvcnM6IFtBVklSQURlc2lnblN5c3RlbS5hY2NlbnQsIEFWSVJBRGVzaWduU3lzdGVtLnN1Y2Nlc3NdLAogICAgICAgICAgICBzdGFydFBvaW50OiAudG9wTGVhZGluZywKICAgICAgICAgICAgZW5kUG9pbnQ6IC5ib3R0b21UcmFpbGluZwogICAgICAgICAgKQogICAgICAgICkKICAgICAgSW1hZ2Uoc3lzdGVtTmFtZTogInNxdWFyZS5vbi5yZWN0YW5nbGUucm90YXRlZCIpCiAgICAgICAgLmZvbnQoLnN5c3RlbShzaXplOiBzaXplICogMC40NSwgd2VpZ2h0OiAuc2VtaWJvbGQpKQogICAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoLmJsYWNrLm9wYWNpdHkoMC44MikpCiAgICB9CiAgICAuZnJhbWUod2lkdGg6IHNpemUsIGhlaWdodDogc2l6ZSkKICB9Cn0KCi8vIE1BUks6IC0gQ2FyZHMgYW5kIGJ1dHRvbnMKCnN0cnVjdCBBVklSQUNhcmQ8Q29udGVudDogVmlldz46IFZpZXcgewogIGxldCBjb250ZW50OiBDb250ZW50CgogIGluaXQoQFZpZXdCdWlsZGVyIGNvbnRlbnQ6ICgpIC0+IENvbnRlbnQpIHsKICAgIHNlbGYuY29udGVudCA9IGNvbnRlbnQoKQogIH0KCiAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICBjb250ZW50CiAgICAgIC5wYWRkaW5nKDE2KQogICAgICAuZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSwgYWxpZ25tZW50OiAubGVhZGluZykKICAgICAgLmJhY2tncm91bmQoCiAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDE2LCBzdHlsZTogLmNvbnRpbnVvdXMpCiAgICAgICAgICAuZmlsbChBVklSQURlc2lnblN5c3RlbS5zdXJmYWNlKQogICAgICAgICAgLm92ZXJsYXkoCiAgICAgICAgICAgIFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiAxNiwgc3R5bGU6IC5jb250aW51b3VzKQogICAgICAgICAgICAgIC5zdHJva2VCb3JkZXIoQVZJUkFEZXNpZ25TeXN0ZW0uYm9yZGVyLCBsaW5lV2lkdGg6IDEpCiAgICAgICAgICApCiAgICAgICkKICB9Cn0KCnN0cnVjdCBBVklSQVByaW1hcnlCdXR0b246IFZpZXcgewogIGxldCB0aXRsZTogU3RyaW5nCiAgdmFyIGlzTG9hZGluZyA9IGZhbHNlCiAgbGV0IGFjdGlvbjogKCkgLT4gVm9pZAoKICB2YXIgYm9keTogc29tZSBWaWV3IHsKICAgIEJ1dHRvbiB7CiAgICAgIEFWSVJBRGVzaWduU3lzdGVtLmhhcHRpYygubWVkaXVtKQogICAgICBhY3Rpb24oKQogICAgfSBsYWJlbDogewogICAgICBIU3RhY2soc3BhY2luZzogMTApIHsKICAgICAgICBpZiBpc0xvYWRpbmcgewogICAgICAgICAgUHJvZ3Jlc3NWaWV3KCkKICAgICAgICAgICAgLnRpbnQoLmJsYWNrLm9wYWNpdHkoMC44KSkKICAgICAgICB9CiAgICAgICAgVGV4dCh0aXRsZSkKICAgICAgICAgIC5mb250KEFWSVJBRGVzaWduU3lzdGVtLmJvZHlGb250LndlaWdodCguc2VtaWJvbGQpKQogICAgICAgICAgLmZvcmVncm91bmRTdHlsZSguYmxhY2sub3BhY2l0eSgwLjg1KSkKICAgICAgfQogICAgICAuZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSwgbWluSGVpZ2h0OiA1MCkKICAgICAgLmJhY2tncm91bmQoCiAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDE0LCBzdHlsZTogLmNvbnRpbnVvdXMpCiAgICAgICAgICAuZmlsbCgKICAgICAgICAgICAgTGluZWFyR3JhZGllbnQoCiAgICAgICAgICAgICAgY29sb3JzOiBbQVZJUkFEZXNpZ25TeXN0ZW0uYWNjZW50LCBBVklSQURlc2lnblN5c3RlbS5zdWNjZXNzXSwKICAgICAgICAgICAgICBzdGFydFBvaW50OiAubGVhZGluZywKICAgICAgICAgICAgICBlbmRQb2ludDogLnRyYWlsaW5nCiAgICAgICAgICAgICkKICAgICAgICAgICkKICAgICAgKQogICAgfQogICAgLmJ1dHRvblN0eWxlKC5wbGFpbikKICAgIC5kaXNhYmxlZChpc0xvYWRpbmcpCiAgICAub3BhY2l0eShpc0xvYWRpbmcgPyAwLjggOiAxKQogIH0KfQoKc3RydWN0IEFWSVJBR2hvc3RCdXR0b246IFZpZXcgewogIGxldCB0aXRsZTogU3RyaW5nCiAgbGV0IGFjdGlvbjogKCkgLT4gVm9pZAoKICB2YXIgYm9keTogc29tZSBWaWV3IHsKICAgIEJ1dHRvbiB7CiAgICAgIEFWSVJBRGVzaWduU3lzdGVtLmhhcHRpYygubGlnaHQpCiAgICAgIGFjdGlvbigpCiAgICB9IGxhYmVsOiB7CiAgICAgIFRleHQodGl0bGUpCiAgICAgICAgLmZvbnQoQVZJUkFEZXNpZ25TeXN0ZW0uYm9keUZvbnQud2VpZ2h0KC5tZWRpdW0pKQogICAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoQVZJUkFEZXNpZ25TeXN0ZW0ucHJpbWFyeVRleHQpCiAgICAgICAgLmZyYW1lKG1heFdpZHRoOiAuaW5maW5pdHksIG1pbkhlaWdodDogNDgpCiAgICAgICAgLmJhY2tncm91bmQoCiAgICAgICAgICBSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogMTQsIHN0eWxlOiAuY29udGludW91cykKICAgICAgICAgICAgLmZpbGwoQVZJUkFEZXNpZ25TeXN0ZW0ucmFpc2VkKQogICAgICAgICAgICAub3ZlcmxheSgKICAgICAgICAgICAgICBSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogMTQsIHN0eWxlOiAuY29udGludW91cykKICAgICAgICAgICAgICAgIC5zdHJva2VCb3JkZXIoQVZJUkFEZXNpZ25TeXN0ZW0uYm9yZGVyLCBsaW5lV2lkdGg6IDEpCiAgICAgICAgICAgICkKICAgICAgICApCiAgICB9CiAgICAuYnV0dG9uU3R5bGUoLnBsYWluKQogIH0KfQoKLy8gTUFSSzogLSBGb3JtIHJvd3MKCnN0cnVjdCBBVklSQVByZXNldENoaXA6IFZpZXcgewogIGxldCB0aXRsZTogU3RyaW5nCiAgbGV0IHN1YnRpdGxlOiBTdHJpbmcKICBsZXQgaXNTZWxlY3RlZDogQm9vbAogIGxldCBhY3Rpb246ICgpIC0+IFZvaWQKCiAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICBCdXR0b24gewogICAgICBBVklSQURlc2lnblN5c3RlbS5oYXB0aWMoLmxpZ2h0KQogICAgICBhY3Rpb24oKQogICAgfSBsYWJlbDogewogICAgICBWU3RhY2soYWxpZ25tZW50OiAubGVhZGluZywgc3BhY2luZzogNCkgewogICAgICAgIFRleHQodGl0bGUpCiAgICAgICAgICAuZm9udChBVklSQURlc2lnblN5c3RlbS5ib2R5Rm9udC53ZWlnaHQoLnNlbWlib2xkKSkKICAgICAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoaXNTZWxlY3RlZCA/IC5ibGFjay5vcGFjaXR5KDAuODUpIDogQVZJUkFEZXNpZ25TeXN0ZW0ucHJpbWFyeVRleHQpCiAgICAgICAgVGV4dChzdWJ0aXRsZSkKICAgICAgICAgIC5mb250KEFWSVJBRGVzaWduU3lzdGVtLmNhcHRpb25Gb250KQogICAgICAgICAgLmZvcmVncm91bmRTdHlsZShpc1NlbGVjdGVkID8gLmJsYWNrLm9wYWNpdHkoMC42NSkgOiBBVklSQURlc2lnblN5c3RlbS5zZWNvbmRhcnlUZXh0KQogICAgICB9CiAgICAgIC5mcmFtZShtYXhXaWR0aDogLmluZmluaXR5LCBhbGlnbm1lbnQ6IC5sZWFkaW5nKQogICAgICAucGFkZGluZygxMikKICAgICAgLmJhY2tncm91bmQoCiAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDEyLCBzdHlsZTogLmNvbnRpbnVvdXMpCiAgICAgICAgICAuZmlsbChpc1NlbGVjdGVkID8gQVZJUkFEZXNpZ25TeXN0ZW0uYWNjZW50IDogQVZJUkFEZXNpZ25TeXN0ZW0ucmFpc2VkKQogICAgICAgICAgLm92ZXJsYXkoCiAgICAgICAgICAgIFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiAxMiwgc3R5bGU6IC5jb250aW51b3VzKQogICAgICAgICAgICAgIC5zdHJva2VCb3JkZXIoaXNTZWxlY3RlZCA/IEFWSVJBRGVzaWduU3lzdGVtLmFjY2VudCA6IEFWSVJBRGVzaWduU3lzdGVtLmJvcmRlciwgbGluZVdpZHRoOiAxKQogICAgICAgICAgKQogICAgICApCiAgICB9CiAgICAuYnV0dG9uU3R5bGUoLnBsYWluKQogIH0KfQoKc3RydWN0IEFWSVJBVGV4dEZpZWxkOiBWaWV3IHsKICBsZXQgdGl0bGU6IFN0cmluZwogIEBCaW5kaW5nIHZhciB0ZXh0OiBTdHJpbmcKCiAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICBWU3RhY2soYWxpZ25tZW50OiAubGVhZGluZywgc3BhY2luZzogNikgewogICAgICBUZXh0KHRpdGxlLnVwcGVyY2FzZWQoKSkKICAgICAgICAuZm9udChBVklSQURlc2lnblN5c3RlbS5jYXB0aW9uRm9udCkKICAgICAgICAudHJhY2tpbmcoMS41KQogICAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoQVZJUkFEZXNpZ25TeXN0ZW0uc2Vjb25kYXJ5VGV4dCkKICAgICAgVGV4dEZpZWxkKHRpdGxlLCB0ZXh0OiAkdGV4dCkKICAgICAgICAuZm9udChBVklSQURlc2lnblN5c3RlbS5ib2R5Rm9udCkKICAgICAgICAuZm9yZWdyb3VuZFN0eWxlKEFWSVJBRGVzaWduU3lzdGVtLnByaW1hcnlUZXh0KQogICAgICAgIC5wYWRkaW5nKDEyKQogICAgICAgIC5iYWNrZ3JvdW5kKAogICAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDEyLCBzdHlsZTogLmNvbnRpbnVvdXMpCiAgICAgICAgICAgIC5maWxsKEFWSVJBRGVzaWduU3lzdGVtLnJhaXNlZCkKICAgICAgICAgICAgLm92ZXJsYXkoCiAgICAgICAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDEyLCBzdHlsZTogLmNvbnRpbnVvdXMpCiAgICAgICAgICAgICAgICAuc3Ryb2tlQm9yZGVyKEFWSVJBRGVzaWduU3lzdGVtLmJvcmRlciwgbGluZVdpZHRoOiAxKQogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIC5hdXRvY29ycmVjdGlvbkRpc2FibGVkKCkKICAgICAgICAudGV4dElucHV0QXV0b2NhcGl0YWxpemF0aW9uKC5uZXZlcikKICAgIH0KICB9Cn0KCi8vIE1BUks6IC0gU3RhdHVzIGJhbm5lcgoKc3RydWN0IEFWSVJBU3RhdHVzQmFubmVyOiBWaWV3IHsKICBlbnVtIEtpbmQgewogICAgY2FzZSBzdWNjZXNzKFN0cmluZykKICAgIGNhc2UgZXJyb3IoU3RyaW5nKQoKICAgIHZhciBtZXNzYWdlOiBTdHJpbmcgewogICAgICBzd2l0Y2ggc2VsZiB7CiAgICAgIGNhc2UgLnN1Y2Nlc3MobGV0IG1lc3NhZ2UpOiByZXR1cm4gbWVzc2FnZQogICAgICBjYXNlIC5lcnJvcihsZXQgbWVzc2FnZSk6IHJldHVybiBtZXNzYWdlCiAgICAgIH0KICAgIH0KCiAgICB2YXIgc3ltYm9sTmFtZTogU3RyaW5nIHsKICAgICAgc3dpdGNoIHNlbGYgewogICAgICBjYXNlIC5zdWNjZXNzOiByZXR1cm4gImNoZWNrbWFyay5jaXJjbGUuZmlsbCIKICAgICAgY2FzZSAuZXJyb3I6IHJldHVybiAiZXhjbGFtYXRpb25tYXJrLnRyaWFuZ2xlLmZpbGwiCiAgICAgIH0KICAgIH0KCiAgICB2YXIgdGludDogQ29sb3IgewogICAgICBzd2l0Y2ggc2VsZiB7CiAgICAgIGNhc2UgLnN1Y2Nlc3M6IHJldHVybiBBVklSQURlc2lnblN5c3RlbS5zdWNjZXNzCiAgICAgIGNhc2UgLmVycm9yOiByZXR1cm4gQVZJUkFEZXNpZ25TeXN0ZW0uZGFuZ2VyCiAgICAgIH0KICAgIH0KICB9CgogIGxldCBraW5kOiBLaW5kCgogIHZhciBib2R5OiBzb21lIFZpZXcgewogICAgSFN0YWNrKGFsaWdubWVudDogLnRvcCwgc3BhY2luZzogMTApIHsKICAgICAgSW1hZ2Uoc3lzdGVtTmFtZToga2luZC5zeW1ib2xOYW1lKQogICAgICAgIC5mb3JlZ3JvdW5kU3R5bGUoa2luZC50aW50KQogICAgICBUZXh0KGtpbmQubWVzc2FnZSkKICAgICAgICAuZm9udChBVklSQURlc2lnblN5c3RlbS5ib2R5Rm9udCkKICAgICAgICAuZm9yZWdyb3VuZFN0eWxlKEFWSVJBRGVzaWduU3lzdGVtLnByaW1hcnlUZXh0KQogICAgfQogICAgLnBhZGRpbmcoMTQpCiAgICAuZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSwgYWxpZ25tZW50OiAubGVhZGluZykKICAgIC5iYWNrZ3JvdW5kKAogICAgICBSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogMTIsIHN0eWxlOiAuY29udGludW91cykKICAgICAgICAuZmlsbChraW5kLnRpbnQub3BhY2l0eSgwLjEyKSkKICAgICAgICAub3ZlcmxheSgKICAgICAgICAgIFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiAxMiwgc3R5bGU6IC5jb250aW51b3VzKQogICAgICAgICAgICAuc3Ryb2tlQm9yZGVyKGtpbmQudGludC5vcGFjaXR5KDAuNCksIGxpbmVXaWR0aDogMSkKICAgICAgICApCiAgICApCiAgfQp9Cg==
+import SwiftUI
+import UIKit
+
+/// Shared design tokens and reusable controls for the native SwiftUI shell.
+/// Mirrors the visual language of AVIRANativeProjectsView and
+/// AVIRANativeWorkspaceView so every slice of the native Apple migration
+/// renders from one system.
+enum AVIRADesignSystem {
+
+  // MARK: - Palette
+
+  static let background = Color(red: 0.035, green: 0.035, blue: 0.043)
+  static let surface = Color(red: 0.071, green: 0.071, blue: 0.082)
+  static let raised = Color(red: 0.102, green: 0.102, blue: 0.122)
+  static let border = Color(red: 0.164, green: 0.164, blue: 0.196)
+  static let primaryText = Color(red: 0.949, green: 0.957, blue: 0.968)
+  static let secondaryText = Color(red: 0.612, green: 0.639, blue: 0.686)
+  static let accent = Color(red: 0.220, green: 0.741, blue: 0.973)
+  static let success = Color(red: 0.220, green: 0.831, blue: 0.580)
+  static let danger = Color(red: 0.937, green: 0.325, blue: 0.312)
+
+  // MARK: - Type
+
+  static let titleFont = Font.custom("AVIRADisplayPrototype-Regular", size: 30)
+  static let sectionFont = Font.custom("AVIRADisplayPrototype-Regular", size: 20)
+  static let bodyFont = Font.custom("AVIRAStudioSansPrototype-Regular", size: 15)
+  static let captionFont = Font.custom("AVIRAStudioSansPrototype-Regular", size: 12)
+
+  // MARK: - Haptics
+
+  /// Central haptic hook. Every native surface triggers feedback through this
+  /// function so the feedback-settings toggle in the shell profile governs all
+  /// of them.
+  static func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    guard UserDefaults.standard.object(forKey: "AVIRAHapticsEnabled") as? Bool ?? true else { return }
+    UIImpactFeedbackGenerator(style: style).impactOccurred()
+  }
+}
+
+// MARK: - Section header
+
+struct AVIRASectionHeader: View {
+  let title: String
+
+  var body: some View {
+    Text(title.uppercased())
+      .font(AVIRADesignSystem.captionFont)
+      .tracking(2.5)
+      .foregroundStyle(AVIRADesignSystem.secondaryText)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 16)
+  }
+}
+
+// MARK: - Brand mark
+
+/// Native prism mark shared by the shell, the create flow, and the profile.
+struct AVIRAPrismMark: View {
+  var size: CGFloat = 48
+
+  var body: some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        .fill(
+          LinearGradient(
+            colors: [AVIRADesignSystem.accent, AVIRADesignSystem.success],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          )
+        )
+      Image(systemName: "square.on.rectangle.rotated")
+        .font(.system(size: size * 0.45, weight: .semibold))
+        .foregroundStyle(.black.opacity(0.82))
+    }
+    .frame(width: size, height: size)
+  }
+}
+
+// MARK: - Cards and buttons
+
+struct AVIRACard<Content: View>: View {
+  let content: Content
+
+  init(@ViewBuilder content: () -> Content) {
+    self.content = content()
+  }
+
+  var body: some View {
+    content
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+          .fill(AVIRADesignSystem.surface)
+          .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+              .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+          )
+      )
+  }
+}
+
+struct AVIRAPrimaryButton: View {
+  let title: String
+  var isLoading = false
+  let action: () -> Void
+
+  var body: some View {
+    Button {
+      AVIRADesignSystem.haptic(.medium)
+      action()
+    } label: {
+      HStack(spacing: 10) {
+        if isLoading {
+          ProgressView()
+            .tint(.black.opacity(0.8))
+        }
+        Text(title)
+          .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+          .foregroundStyle(.black.opacity(0.85))
+      }
+      .frame(maxWidth: .infinity, minHeight: 50)
+      .background(
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+          .fill(
+            LinearGradient(
+              colors: [AVIRADesignSystem.accent, AVIRADesignSystem.success],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+          )
+      )
+    }
+    .buttonStyle(.plain)
+    .disabled(isLoading)
+    .opacity(isLoading ? 0.8 : 1)
+  }
+}
+
+struct AVIRAGhostButton: View {
+  let title: String
+  let action: () -> Void
+
+  var body: some View {
+    Button {
+      AVIRADesignSystem.haptic(.light)
+      action()
+    } label: {
+      Text(title)
+        .font(AVIRADesignSystem.bodyFont.weight(.medium))
+        .foregroundStyle(AVIRADesignSystem.primaryText)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(
+          RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(AVIRADesignSystem.raised)
+            .overlay(
+              RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+            )
+        )
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+// MARK: - Form rows
+
+struct AVIRAPresetChip: View {
+  let title: String
+  let subtitle: String
+  let isSelected: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button {
+      AVIRADesignSystem.haptic(.light)
+      action()
+    } label: {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+          .foregroundStyle(isSelected ? .black.opacity(0.85) : AVIRADesignSystem.primaryText)
+        Text(subtitle)
+          .font(AVIRADesignSystem.captionFont)
+          .foregroundStyle(isSelected ? .black.opacity(0.65) : AVIRADesignSystem.secondaryText)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(12)
+      .background(
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .fill(isSelected ? AVIRADesignSystem.accent : AVIRADesignSystem.raised)
+          .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(isSelected ? AVIRADesignSystem.accent : AVIRADesignSystem.border, lineWidth: 1)
+          )
+      )
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+struct AVIRATextField: View {
+  let title: String
+  @Binding var text: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title.uppercased())
+        .font(AVIRADesignSystem.captionFont)
+        .tracking(1.5)
+        .foregroundStyle(AVIRADesignSystem.secondaryText)
+      TextField(title, text: $text)
+        .font(AVIRADesignSystem.bodyFont)
+        .foregroundStyle(AVIRADesignSystem.primaryText)
+        .padding(12)
+        .background(
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(AVIRADesignSystem.raised)
+            .overlay(
+              RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+            )
+        )
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+    }
+  }
+}
+
+// MARK: - Status banner
+
+struct AVIRAStatusBanner: View {
+  enum Kind {
+    case success(String)
+    case error(String)
+
+    var message: String {
+      switch self {
+      case .success(let message): return message
+      case .error(let message): return message
+      }
+    }
+
+    var symbolName: String {
+      switch self {
+      case .success: return "checkmark.circle.fill"
+      case .error: return "exclamationmark.triangle.fill"
+      }
+    }
+
+    var tint: Color {
+      switch self {
+      case .success: return AVIRADesignSystem.success
+      case .error: return AVIRADesignSystem.danger
+      }
+    }
+  }
+
+  let kind: Kind
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      Image(systemName: kind.symbolName)
+        .foregroundStyle(kind.tint)
+      Text(kind.message)
+        .font(AVIRADesignSystem.bodyFont)
+        .foregroundStyle(AVIRADesignSystem.primaryText)
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(kind.tint.opacity(0.12))
+        .overlay(
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(kind.tint.opacity(0.4), lineWidth: 1)
+        )
+    )
+  }
+}

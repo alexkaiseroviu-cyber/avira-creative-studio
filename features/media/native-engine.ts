@@ -125,18 +125,15 @@ export function canUseNativeSingleVideoExport(request: ExportRequest): boolean {
   );
 }
 
-export type NativeExportPlatform = "ios" | "android" | "web";
+export type NativeExportPlatform = "ios" | "web";
 
 export function getNativeExportBlockReason(
   capabilities: NativeMediaCapabilities,
   request: ExportRequest,
   platform: NativeExportPlatform,
 ): string | null {
-  if (platform === "web") return "Production export requires the native iOS or Android AVIRA media module.";
+  if (platform === "web") return "Production export requires the native iOS AVIRA media module.";
   if (!capabilities.productionExport) return "Native production export is unavailable in this build. Install a development build that includes AVIRAMediaCore.";
-  if (platform === "android" && request.format === "mov") {
-    return "MOV export is not supported by the current Android encoder. Choose an MP4 delivery profile.";
-  }
   if (!canUseNativeSingleVideoExport(request)) {
     return "This timeline is not yet supported by the native exporter. Current support requires one source-backed video clip and no additional layers. Audio can be included or exported silent.";
   }
@@ -245,7 +242,7 @@ export function getMissingMediaExportBlockReason(document: TimelineDocument, mis
 
 /**
  * Phase 1 fallback. The TypeScript editor remains fully usable while the
- * Swift/Kotlin adapters and C++ media core are added in the native phases.
+ * Swift adapter and C++ media core are added in the native phases.
  */
 export const unavailableNativeMediaEngine: NativeMediaEngine = {
   capabilities: { decoding: false, proxyGeneration: false, compositing: false, audioMixing: false, productionExport: false },

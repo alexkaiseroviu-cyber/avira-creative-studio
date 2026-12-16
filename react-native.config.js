@@ -33,6 +33,6 @@ const expoPackages = [
 
 module.exports = {
   dependencies: Object.fromEntries(
-    expoPackages.map((name) => [name, { platforms: { android: null, ios: null } }]),
+    expoPackages.map((name) => [name, { platforms: { ios: null } }]),
   ),
 };

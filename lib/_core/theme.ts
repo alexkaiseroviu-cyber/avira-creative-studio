@@ -70,12 +70,6 @@ export const Fonts = Platform.select({
     // Menlo is the stable iOS monospaced system face for timecodes and values.
     mono: "Menlo",
   },
-  android: {
-    sans: "sans-serif",
-    serif: "serif",
-    rounded: "sans-serif-rounded",
-    mono: "monospace",
-  },
   default: {
     sans: "normal",
     serif: "serif",

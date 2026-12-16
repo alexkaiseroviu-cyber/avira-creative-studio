@@ -10,9 +10,6 @@
       "ios": {
         "simulator": false
       },
-      "android": {
-        "buildType": "apk"
-      },
       "channel": "development"
     },
     "preview": {
@@ -20,18 +17,12 @@
       "ios": {
         "simulator": false
       },
-      "android": {
-        "buildType": "apk"
-      },
       "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
       "ios": {
         "distribution": "store"
-      },
-      "android": {
-        "buildType": "app-bundle"
       },
       "channel": "production"
     },

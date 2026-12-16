@@ -18,7 +18,7 @@ Milestones:
 2. Add accurate clip activation and source-range mapping during playback.
 3. Add native proxy generation with progress, cancellation, and recoverable errors.
 4. Complete immutable native export-request construction.
-5. Implement native iOS and Android encoder handoff and structured result handling.
+5. Implement the native iOS encoder handoff and structured result handling.
 6. Validate offline playback, large local assets, cancellation, and low-memory behavior.
 
 ## Phase 3 — Professional timeline editing
@@ -59,4 +59,4 @@ Milestones include cloud project sync, conflict resolution, cross-device restore
 
 **Outcome:** A.V.I.R.A. is ready for controlled public distribution.
 
-Milestones include real iOS and Android device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, internal Android distribution, and production release validation.
+Milestones include real iOS device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, and production release validation.

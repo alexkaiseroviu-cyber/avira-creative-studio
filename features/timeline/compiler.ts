@@ -106,7 +106,7 @@ function requiredFeatures(document: TimelineDocument): string[] {
   // "layers" means simultaneous video: clips on more than one video
   // track, or overlapping in time. Sequential clips on a single track
   // are just "multipleClips" — renderers that can only composite one
-  // video stream (Android Transformer) handle those fine, and the
+  // video stream handle those fine, and the
   // export gate must not block them as if they were layers.
   const populatedVideoTracks = document.tracks.filter((track) => track.kind === "video" && track.clips.some((clip) => clip.kind === "video"));
   const overlaps = videoClips.some((a, index) => videoClips.slice(index + 1).some((b) => a.startUs < b.startUs + b.durationUs && b.startUs < a.startUs + a.durationUs));

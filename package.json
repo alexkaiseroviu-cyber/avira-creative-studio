@@ -14,7 +14,6 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
-    "android": "./android/gradlew -p android :app:installDebug",
     "ios": "cd ios && pod install && xcodebuild -workspace AVIRA.xcworkspace -scheme AVIRA -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build",
     "qr": "node scripts/generate_qr.mjs"
   },

@@ -96,7 +96,7 @@ export const getLoginUrl = () => {
 /**
  * Start OAuth login flow.
  *
- * On native platforms (iOS/Android), open the system browser directly so
+ * On the native iOS platform, open the system browser directly so
  * the OAuth callback returns via deep link to the app.
  *
  * On web, this simply redirects to the login URL.

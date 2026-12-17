@@ -5,6 +5,18 @@ import AVFoundation
 @MainActor
 final class AVIRAPlaybackEngineTests: XCTestCase {
 
+    /// Generates a fixture movie and removes it in teardown. Cleanup runs in
+    /// a teardown block rather than a `defer` inside the async test body.
+    private func makeFixtureVideo(seconds: Double) async throws -> URL {
+        let url = try await AVIRAMediaFixtures.makeVideo(seconds: seconds)
+        let directory = url.deletingLastPathComponent()
+        let cleanup: () -> Void = {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        addTeardownBlock(cleanup)
+        return url
+    }
+
     private func playableDocument(videoURL: URL) throws -> AVIRATimelineDocument {
         var document = try AVIRATestDocuments.document(canvasWidth: 640, canvasHeight: 480)
         document.tracks[0].clips = [
@@ -23,12 +35,12 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testLoadPreparesPlaybackState() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
 
         var lastState: AVIRAPlaybackState?
         let expectation = expectation(description: "prepared")
+        expectation.assertForOverFulfill = false
         engine.onStateChange = { state in
             lastState = state
             if state.isPrepared {
@@ -45,8 +57,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testPlayAndPauseToggleTransportState() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
@@ -67,8 +78,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testSeekUpdatesPlayheadPrecisely() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
 
@@ -79,6 +89,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         XCTAssertEqual(engine.state.currentTimeUs, 0)
 
         let seekError = expectation(description: "seek outside timeline")
+        seekError.assertForOverFulfill = false
         engine.onError = { error in
             if error == .seekOutsideTimeline {
                 seekError.fulfill()
@@ -90,8 +101,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testScrubLifecyclePausesAndResumes() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         engine.play()
@@ -107,11 +117,11 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         await engine.endScrub()
         XCTAssertFalse(engine.state.isScrubbing)
         XCTAssertTrue(engine.state.isPlaying, "Playback resumes after a scrub that started playing")
+        engine.shutdown()
     }
 
     func testEndOfTimelineStopsPlaybackAndRestartWorks() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 1.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 1.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
@@ -119,16 +129,17 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
             return
         }
 
-        await engine.seek(toUs: engine.state.durationUs - 200_000)
-        engine.play()
-
         let ended = expectation(description: "reached end")
+        ended.assertForOverFulfill = false
         engine.onStateChange = { state in
             if state.reachedEnd {
                 ended.fulfill()
             }
         }
+        await engine.seek(toUs: engine.state.durationUs - 200_000)
+        engine.play()
         await fulfillment(of: [ended], timeout: 15)
+        engine.onStateChange = nil
 
         XCTAssertTrue(engine.state.reachedEnd)
         XCTAssertFalse(engine.state.isPlaying)
@@ -137,11 +148,11 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         engine.play()
         XCTAssertTrue(engine.state.isPlaying)
         XCTAssertFalse(engine.state.reachedEnd)
+        engine.shutdown()
     }
 
     func testReloadPreservesPlayheadPosition() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         let resolver = resolver(videoURL: videoURL)
         let document = try playableDocument(videoURL: videoURL)
@@ -152,6 +163,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         await engine.load(document: document, resolver: resolver, preservePlayheadUs: 800_000)
 
         let restored = expectation(description: "playhead restored")
+        restored.assertForOverFulfill = false
         engine.onStateChange = { state in
             if state.isPrepared, state.currentTimeUs == 800_000 {
                 restored.fulfill()
@@ -170,6 +182,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let engine = AVIRAPlaybackEngine()
 
         let failed = expectation(description: "composition error")
+        failed.assertForOverFulfill = false
         engine.onError = { error in
             if case .compositionFailed = error {
                 failed.fulfill()
@@ -185,8 +198,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testRapidPlayPauseSeekSequenceIsSafe() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
@@ -207,6 +219,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(engine.state.currentTimeUs - (targets.last! + 50_000)), 150_000)
         XCTAssertFalse(engine.state.isPlaying)
         XCTAssertTrue(engine.state.isPrepared, "Rapid commands never corrupt preparation state")
+        engine.shutdown()
     }
 
     func testEmptyTimelineReportsCompositionError() async throws {
@@ -214,6 +227,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let document = try AVIRATestDocuments.document()
 
         let failed = expectation(description: "composition error")
+        failed.assertForOverFulfill = false
         engine.onError = { error in
             if case .compositionFailed = error {
                 failed.fulfill()
@@ -225,8 +239,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
     }
 
     func testShutdownClearsState() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
-        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        let videoURL = try await makeFixtureVideo(seconds: 2.0)
         let engine = AVIRAPlaybackEngine()
         await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         engine.play()

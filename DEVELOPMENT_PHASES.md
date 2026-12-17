@@ -65,4 +65,4 @@ Milestones include cloud project sync, conflict resolution, cross-device restore
 
 **Outcome:** A.V.I.R.A. is ready for controlled public distribution.
 
-Milestones include real iOS and Android device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, internal Android distribution, and production release validation.
+Milestones include real iPhone and iPad device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, App Store submission, and production release validation.

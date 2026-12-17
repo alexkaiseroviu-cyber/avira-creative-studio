@@ -84,7 +84,7 @@ public actor AVIRAExportEngine {
         resolver: any AVIRAMediaSourceResolving,
         request: AVIRAExportRequest
     ) async throws -> AVIRAExportPlan {
-        let sanitizedName = sanitizedFileName(request.fileName)
+        let sanitizedName = Self.sanitizedFileName(request.fileName)
         guard !sanitizedName.isEmpty else {
             throw AVIRAExportError.invalidRequest("The export file name is not usable.")
         }
@@ -134,7 +134,8 @@ public actor AVIRAExportEngine {
 
         let outputURL = uniqueOutputURL(
             directory: request.destinationDirectory,
-            fileName: sanitizedName
+            fileName: sanitizedName,
+            fileExtension: fileExtension(for: request.codec)
         )
 
         let estimated = try estimatedBytes(
@@ -339,14 +340,22 @@ public actor AVIRAExportEngine {
         return Int64(max(estimate, 8_000_000).rounded())
     }
 
-    private func uniqueOutputURL(directory: URL, fileName: String) -> URL {
-        let base = directory.appendingPathComponent(fileName, isDirectory: false)
-        let url = base.deletingPathExtension().pathExtension.isEmpty
-            ? base.appendingPathExtension("mp4")
-            : base
+    /// Builds a non-colliding output URL whose extension always matches the
+    /// encoded container (mp4 for H.264, mov for HEVC). A media extension the
+    /// caller already supplied is replaced rather than doubled
+    /// ("Clip.mp4" never becomes "Clip.mp4.mp4").
+    private func uniqueOutputURL(directory: URL, fileName: String, fileExtension ext: String) -> URL {
+        let mediaExtensions: Set<String> = ["mp4", "mov", "m4v"]
+        var name = fileName
+        let suppliedExtension = (fileName as NSString).pathExtension.lowercased()
+        if mediaExtensions.contains(suppliedExtension) {
+            name = (fileName as NSString).deletingPathExtension
+        }
+        if name.isEmpty { name = "AVIRA Export" }
+        let url = directory
+            .appendingPathComponent(name, isDirectory: false)
+            .appendingPathExtension(ext)
         guard fileManager.fileExists(atPath: url.path) else { return url }
-        let name = url.deletingPathExtension().lastPathComponent
-        let ext = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
         for index in 1...1000 {
             let candidate = directory.appendingPathComponent("\(name)-\(index).\(ext)")
             if !fileManager.fileExists(atPath: candidate.path) {
@@ -356,11 +365,25 @@ public actor AVIRAExportEngine {
         return directory.appendingPathComponent("\(name)-\(UUID().uuidString).\(ext)")
     }
 
-    private func sanitizedFileName(_ value: String) -> String {
-        let name = URL(fileURLWithPath: value).lastPathComponent
-            .replacingOccurrences(of: ":", with: "_")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !name.hasPrefix("."), name != ".." else { return "" }
+    /// Validates the raw requested name before any URL handling.
+    ///
+    /// `URL(fileURLWithPath:)` resolves relative inputs such as "." or ".."
+    /// against the current working directory, so its `lastPathComponent`
+    /// would turn an unusable name into the name of some unrelated folder.
+    /// Rejection therefore happens on the trimmed raw input: empty names,
+    /// "." / "..", hidden (leading-dot) names, and anything containing a path
+    /// separator all return "" so `makePlan` reports `invalidRequest`.
+    static func sanitizedFileName(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != ".",
+              trimmed != "..",
+              !trimmed.hasPrefix("."),
+              !trimmed.contains("/"),
+              !trimmed.contains("\\"),
+              !trimmed.contains("\u{0}")
+        else { return "" }
+        let name = trimmed.replacingOccurrences(of: ":", with: "_")
         return String(name.prefix(200))
     }
 }

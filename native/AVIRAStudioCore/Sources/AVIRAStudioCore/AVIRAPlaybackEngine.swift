@@ -57,6 +57,9 @@ public final class AVIRAPlaybackEngine {
     private var interruptionObserverToken: (any NSObjectProtocol)?
     private var generation = UUID()
     private var wasPlayingBeforeScrub = false
+    /// Unstructured follow-up seek (restore-playhead / restart-from-end).
+    /// Tracked so teardown can cancel it and it never outlives the item.
+    private var pendingSeekTask: Task<Void, Never>?
 
     /// The underlying player, for host layers (AVPlayerLayer) owned by the UI.
     public var playerForRendering: AVPlayer { player }
@@ -69,21 +72,21 @@ public final class AVIRAPlaybackEngine {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            guard let self else { return }
             let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if rawType == AVAudioSession.InterruptionType.began.rawValue {
-                Task { @MainActor in
-                    self.pause()
-                }
+            guard rawType == AVAudioSession.InterruptionType.began.rawValue else { return }
+            MainActor.assumeIsolated {
+                self?.pause()
             }
         }
         #endif
     }
 
     deinit {
-        if let timeObserverToken {
-            player.removeTimeObserver(timeObserverToken)
-        }
+        // deinit is nonisolated and may run on any thread, so it only performs
+        // thread-safe cleanup. The periodic time observer belongs to `player`,
+        // which is owned by this engine and released with it; hosts that need
+        // deterministic teardown call `shutdown()` on the main actor first.
+        pendingSeekTask?.cancel()
         if let endObserverToken {
             NotificationCenter.default.removeObserver(endObserverToken)
         }
@@ -91,7 +94,6 @@ public final class AVIRAPlaybackEngine {
             NotificationCenter.default.removeObserver(interruptionObserverToken)
         }
         itemStatusObservation?.invalidate()
-        player.pause()
     }
 
     /// Builds a composition plan for the document off the main actor and swaps
@@ -151,7 +153,8 @@ public final class AVIRAPlaybackEngine {
             object: newItem,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            // Delivered on the main queue.
+            MainActor.assumeIsolated {
                 self?.handlePlaybackEnded()
             }
         }
@@ -159,9 +162,7 @@ public final class AVIRAPlaybackEngine {
         installPeriodicObserverIfNeeded()
         let clamped = AVIRATimelineMath.clampedSeekTarget(playheadUs, durationUs: state.durationUs)
         if clamped > 0 {
-            Task { @MainActor in
-                await self.seek(toUs: clamped)
-            }
+            schedulePendingSeek(toUs: clamped, thenPlay: false)
         }
         for diagnostic in diagnostics where diagnostic.severity == .warning {
             // Surfaced through diagnostics; kept out of playback state.
@@ -179,7 +180,9 @@ public final class AVIRAPlaybackEngine {
             forInterval: interval,
             queue: .main
         ) { [weak self] time in
-            Task { @MainActor [weak self] in
+            // Delivered on the main queue: handle synchronously instead of
+            // spawning a task per tick.
+            MainActor.assumeIsolated {
                 self?.handleTimeChanged(time)
             }
         }
@@ -194,10 +197,7 @@ public final class AVIRAPlaybackEngine {
         }
         if state.reachedEnd {
             state.reachedEnd = false
-            Task { @MainActor in
-                await self.seek(toUs: 0)
-                self.player.play()
-            }
+            schedulePendingSeek(toUs: 0, thenPlay: true)
             state.isPlaying = true
             publish()
             return
@@ -237,16 +237,27 @@ public final class AVIRAPlaybackEngine {
         state.reachedEnd = false
         state.currentTimeUs = toUs
         publish()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            player.seek(
-                to: CMTime(value: CMTimeValue(toUs), timescale: 1_000_000),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    _ = self
-                    continuation.resume()
-                }
+        await performPreciseSeek(toUs: toUs)
+    }
+
+    /// Precise AVPlayer seek using AVFoundation's own async API. The previous
+    /// implementation wrapped the completion handler in a checked continuation
+    /// that was resumed from a nested main-actor Task; under XCTest that
+    /// pattern aborted with "freed pointer was not the last allocation".
+    private func performPreciseSeek(toUs: Int64) async {
+        let target = CMTime(value: CMTimeValue(toUs), timescale: 1_000_000)
+        _ = await player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func schedulePendingSeek(toUs: Int64, thenPlay: Bool) {
+        pendingSeekTask?.cancel()
+        let expectedGeneration = generation
+        pendingSeekTask = Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled, self.generation == expectedGeneration else { return }
+            await self.seek(toUs: toUs)
+            guard !Task.isCancelled, self.generation == expectedGeneration else { return }
+            if thenPlay, self.state.isPlaying {
+                self.player.play()
             }
         }
     }
@@ -281,7 +292,9 @@ public final class AVIRAPlaybackEngine {
     public func endScrub() async {
         guard state.isScrubbing else { return }
         state.isScrubbing = false
+        let resumeGeneration = generation
         await seek(toUs: state.currentTimeUs)
+        guard generation == resumeGeneration, item != nil else { return }
         if wasPlayingBeforeScrub {
             player.play()
             state.isPlaying = true
@@ -299,6 +312,8 @@ public final class AVIRAPlaybackEngine {
     }
 
     private func teardownItem() {
+        pendingSeekTask?.cancel()
+        pendingSeekTask = nil
         if let timeObserverToken {
             player.removeTimeObserver(timeObserverToken)
             self.timeObserverToken = nil

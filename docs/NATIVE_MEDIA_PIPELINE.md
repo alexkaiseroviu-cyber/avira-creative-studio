@@ -73,14 +73,19 @@ the project.
 
 ## Editor workflow
 
-Open a project → project overview → **Open in editor**. The editor provides the
-black media canvas with `AVPlayerLayer`, a compact transport (play/pause,
-scrubber, timecodes, buffering state), a proportional timeline strip with
-playhead and tap-to-seek, clip removal, import, per-asset proxy
-generate/cancel/regenerate with progress, and the export sheet (codec, quality,
-real progress, cancel, retry, share/save the verified output). Edits save
-through the existing `AVIRAProjectFileStore` with a bumped revision; the
-React Native editor can reopen the same document unchanged.
+Open a project → project overview → **Open in editor** (available from both
+the native workspace and the opt-in SwiftUI shell). The editor provides the
+black media canvas with `AVPlayerLayer`, a compact transport (play/pause, jump to
+start, next edit point, scrubber, timecodes, buffering state), a proportional
+timeline strip with playhead, drag-to-scrub ruler, and clip selection, clip
+removal, Files import (video/audio are probed and appended to the matching
+track; photos are stored durably and reported as not yet placeable), and the
+export sheet (codec, quality, real progress, cancel, retry, share/save the
+verified output). Playback resolves clips through the document asset table
+(proxy first when present, original otherwise); export always uses originals.
+Edits save through the existing `AVIRAProjectFileStore` with a bumped revision;
+the React Native editor can reopen the same document unchanged. Proxy
+generation controls are not surfaced in the editor UI yet.
 
 ## Verified by tests (macOS `swift test`)
 

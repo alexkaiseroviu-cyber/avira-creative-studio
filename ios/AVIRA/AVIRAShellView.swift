@@ -335,6 +335,7 @@ struct AVIRAShellProjectOverview: View {
     @Environment(\.dismiss) private var dismiss
     @State private var project: AVIRADecodedProject?
     @State private var errorMessage: String?
+    @State private var showingEditor = false
 
     var body: some View {
         NavigationStack {
@@ -358,6 +359,12 @@ struct AVIRAShellProjectOverview: View {
                             Text(project.isReadOnly ? "Future-schema project · read only" : "Native project stored on this device")
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
+                            if !project.isReadOnly {
+                                AVIRAPrimaryButton(title: "Open in editor") {
+                                    showingEditor = true
+                                }
+                                .accessibilityHint("Opens the native timeline editor with playback, import, and export.")
+                            }
                         }
                         .padding(22)
                     }
@@ -385,6 +392,25 @@ struct AVIRAShellProjectOverview: View {
                 } catch {
                     errorMessage = error.localizedDescription
                 }
+            }
+            .fullScreenCover(isPresented: $showingEditor, onDismiss: reloadProject) {
+                NavigationStack {
+                    AVIRANativeTimelineEditorView(projectID: projectID)
+                }
+            }
+        }
+    }
+
+    /// Refreshes the overview metrics after the editor saved changes.
+    private func reloadProject() {
+        Task {
+            do {
+                let store = try AVIRAProjectFileStore()
+                if let refreshed = try await store.load(projectID: projectID) {
+                    project = refreshed
+                }
+            } catch {
+                errorMessage = error.localizedDescription
             }
         }
     }

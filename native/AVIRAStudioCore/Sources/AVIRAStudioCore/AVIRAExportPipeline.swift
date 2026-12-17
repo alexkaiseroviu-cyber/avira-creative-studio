@@ -203,7 +203,7 @@ public actor AVIRAExportEngine {
 
         // Validate the output before reporting success.
         do {
-            try validateOutput(at: temporaryURL, expectedDurationUs: plan.expectedDurationUs)
+            try await validateOutput(at: temporaryURL, expectedDurationUs: plan.expectedDurationUs)
         } catch {
             try? fileManager.removeItem(at: temporaryURL)
             throw error
@@ -272,7 +272,7 @@ public actor AVIRAExportEngine {
         }
     }
 
-    private func validateOutput(at url: URL, expectedDurationUs: Int64) throws {
+    private func validateOutput(at url: URL, expectedDurationUs: Int64) async throws {
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values?.isRegularFile == true, let size = values?.fileSize, size > 0 else {
             throw AVIRAExportError.outputValidationFailed("The encoder produced no readable file.")

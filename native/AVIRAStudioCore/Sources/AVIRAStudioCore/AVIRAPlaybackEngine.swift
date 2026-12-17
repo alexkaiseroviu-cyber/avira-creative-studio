@@ -109,7 +109,7 @@ public final class AVIRAPlaybackEngine {
         state = AVIRAPlaybackState()
         state.durationUs = AVIRATimelineMath.totalDurationUs(of: document)
 
-        let plan: AVIRACompositionPlan?
+        let plan: AVIRACompositionPlan
         do {
             plan = try await AVIRATimelineComposer.makePlan(document: document, resolver: resolver)
         } catch let error as AVIRACompositionError {

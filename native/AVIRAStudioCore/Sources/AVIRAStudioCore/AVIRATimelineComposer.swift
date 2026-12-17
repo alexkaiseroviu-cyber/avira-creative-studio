@@ -337,7 +337,8 @@ public enum AVIRATimelineComposer {
         instruction.timeRange = CMTimeRange(start: .zero, duration: usToCMTime(durationUs))
         instruction.enablePostProcessing = false
         let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-        layerInstruction.setTransform(try await aspectFitTransform(sourceTrack: videoTrack, renderSize: renderSize))
+        let fitTransform = try await aspectFitTransform(sourceTrack: videoTrack, renderSize: renderSize)
+        layerInstruction.setTransform(fitTransform, at: .zero)
         instruction.layerInstructions = [layerInstruction]
         fitComposition.instructions = [instruction]
         return fitComposition

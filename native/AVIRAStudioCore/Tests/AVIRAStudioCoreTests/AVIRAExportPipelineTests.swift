@@ -40,7 +40,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
         let engine = AVIRAExportEngine()
         let request = AVIRAExportRequest(fileName: "Test Movie.mp4", destinationDirectory: directory)
         let plan = try await engine.makePlan(
-            document: exportDocument(videoURL: videoURL, seconds: 2.0),
+            document: try exportDocument(videoURL: videoURL, seconds: 2.0),
             resolver: makeResolver(videoURL: videoURL),
             request: request
         )
@@ -112,7 +112,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
         let engine = AVIRAExportEngine()
         let request = AVIRAExportRequest(fileName: "Cancelled Movie.mp4", destinationDirectory: directory)
         let plan = try await engine.makePlan(
-            document: exportDocument(videoURL: videoURL, seconds: 4.0),
+            document: try exportDocument(videoURL: videoURL, seconds: 4.0),
             resolver: makeResolver(videoURL: videoURL),
             request: request
         )
@@ -145,7 +145,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
 
         let engine = AVIRAExportEngine()
         let resolver = makeResolver(videoURL: videoURL)
-        let document = exportDocument(videoURL: videoURL, seconds: 3.0)
+        let document = try exportDocument(videoURL: videoURL, seconds: 3.0)
         let request = AVIRAExportRequest(fileName: "First.mp4", destinationDirectory: directory)
         let plan = try await engine.makePlan(document: document, resolver: resolver, request: request)
 
@@ -187,7 +187,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 1.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let resolver = makeResolver(videoURL: videoURL)
-        let document = exportDocument(videoURL: videoURL, seconds: 1.0)
+        let document = try exportDocument(videoURL: videoURL, seconds: 1.0)
 
         // Unusable file name.
         do {
@@ -243,7 +243,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
 
         let engine = AVIRAExportEngine()
         let resolver = makeResolver(videoURL: videoURL)
-        let document = exportDocument(videoURL: videoURL, seconds: 3.0)
+        let document = try exportDocument(videoURL: videoURL, seconds: 3.0)
         let request = AVIRAExportRequest(fileName: "Retry Movie.mp4", destinationDirectory: directory)
 
         // First attempt: cancelled by the user.

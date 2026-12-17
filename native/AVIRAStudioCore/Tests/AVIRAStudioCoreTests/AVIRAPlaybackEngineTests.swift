@@ -35,7 +35,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
                 expectation.fulfill()
             }
         }
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         await fulfillment(of: [expectation], timeout: 10)
 
         XCTAssertTrue(engine.state.isPrepared)
@@ -48,7 +48,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
             XCTFail("Engine failed to prepare")
             return
@@ -70,7 +70,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
 
         await engine.seek(toUs: 1_000_000)
         XCTAssertEqual(engine.state.currentTimeUs, 1_000_000)
@@ -93,7 +93,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         engine.play()
         XCTAssertTrue(engine.state.isPlaying)
 
@@ -113,7 +113,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 1.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
             XCTFail("Engine failed to prepare")
             return
@@ -144,7 +144,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
         let resolver = resolver(videoURL: videoURL)
-        let document = playableDocument(videoURL: videoURL)
+        let document = try playableDocument(videoURL: videoURL)
         await engine.load(document: document, resolver: resolver)
         await engine.seek(toUs: 800_000)
 
@@ -188,7 +188,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         guard engine.state.isPrepared else {
             XCTFail("Engine failed to prepare")
             return
@@ -228,7 +228,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 2.0)
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         let engine = AVIRAPlaybackEngine()
-        await engine.load(document: playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
+        await engine.load(document: try playableDocument(videoURL: videoURL), resolver: resolver(videoURL: videoURL))
         engine.play()
         XCTAssertTrue(engine.state.isPlaying)
 

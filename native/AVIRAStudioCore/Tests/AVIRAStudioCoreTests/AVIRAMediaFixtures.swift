@@ -88,7 +88,7 @@ enum AVIRAMediaFixtures {
             }
         }
         input.markAsFinished()
-        await finishWriting(writer: writer)
+        try await finishWriting(writer: writer)
         return url
     }
 

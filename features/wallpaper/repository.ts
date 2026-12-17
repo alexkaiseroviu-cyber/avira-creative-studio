@@ -15,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isWallpaperDevice(value: unknown): value is WallpaperDevice {
-  return value === "iphone" || value === "android" || value === "tablet";
+  return value === "iphone" || value === "tablet";
 }
 
 export function parseStoredWallpaper(value: unknown): WallpaperDocument | null {

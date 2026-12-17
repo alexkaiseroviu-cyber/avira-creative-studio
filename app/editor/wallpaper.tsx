@@ -14,7 +14,7 @@ import { renderPhotoToFile } from "@/features/photo/render";
 import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 import { pickNativeMedia } from "@/features/media/native-picker";
 
-const devices: WallpaperDevice[] = ["iphone", "android", "tablet"];
+const devices: WallpaperDevice[] = ["iphone", "tablet"];
 
 export default function WallpaperEditorScreen() {
   const { height: viewportHeight } = useWindowDimensions();
@@ -76,7 +76,7 @@ export default function WallpaperEditorScreen() {
         : `Rendered at ${rendered.width}×${rendered.height}, the ${device.label} panel size.`;
       setExportMessage(
         library.status === "saved"
-          ? `${sizeNote} Saved to your photo library — set it as wallpaper from Photos (iOS) or your wallpaper picker (Android). Apps cannot set the system wallpaper directly.`
+          ? `${sizeNote} Saved to your photo library — set it as wallpaper from Photos. Apps cannot set the system wallpaper directly.`
           : `${sizeNote} The file is in app storage; photo library: ${library.reason}`,
       );
       feedback.trigger("success");

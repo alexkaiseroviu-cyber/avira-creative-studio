@@ -52,7 +52,7 @@ describe("native media picker", () => {
 
   it("rejects native picker use on web instead of returning a fake selection", async () => {
     nativeState.platform = "web";
-    await expect(pickNativeMedia("video", true)).rejects.toThrow(/native iOS and Android/);
+    await expect(pickNativeMedia("video", true)).rejects.toThrow(/native iOS app/);
   });
 
   it("uses native camera capture for photos and video", async () => {

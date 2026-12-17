@@ -10,7 +10,7 @@ import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge"
  * render request — pixel crop geometry in the rotated frame and adjustment
  * values mapped into native filter units — and hands it to the
  * AVIRAMediaCore `renderPhoto` implementation, which performs the actual
- * pixel work (Core Image on iOS, Bitmap/ColorMatrix on Android) and writes
+ * pixel work (Core Image on iOS) and writes
  * a full-resolution JPEG to durable app-owned storage.
  *
  * Nothing here fabricates a result: when the native module is absent

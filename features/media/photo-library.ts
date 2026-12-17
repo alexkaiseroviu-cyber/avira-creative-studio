@@ -4,8 +4,8 @@ import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge"
 
 /**
  * Save a rendered image file into the system photo library, via the
- * AVIRAMediaCore native module (PHPhotoLibrary on iOS, MediaStore on
- * Android). This is the honest route for photo/wallpaper outputs: iOS has
+ * AVIRAMediaCore native module (PHPhotoLibrary on iOS). This is the honest
+ * route for photo/wallpaper outputs: iOS has
  * no public API to set a wallpaper directly, so "apply" for wallpaper in
  * AVIRA means a correctly-sized image in the user's photo library, with
  * in-app wording that says exactly that.

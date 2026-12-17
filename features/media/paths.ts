@@ -16,8 +16,8 @@ function assertSafeSegment(value: string, label: string): void {
  * Phase 0 durable-storage contract.
  *
  * `local://avira/...` is a virtual, app-owned media path. Native adapters must
- * resolve it into durable app-owned storage — the iOS documents directory and
- * the Android internal files directory — never the OS cache directory, which
+ * resolve it into durable app-owned storage (the iOS documents directory),
+ * never the OS cache directory, which
  * the system may purge under storage pressure. Exports and proxies written to
  * these destinations survive until the app or the user removes them.
  */

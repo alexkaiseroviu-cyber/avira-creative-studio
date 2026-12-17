@@ -1,4 +1,4 @@
-export type WallpaperDevice = "iphone" | "android" | "tablet";
+export type WallpaperDevice = "iphone" | "tablet";
 
 export type WallpaperDocument = {
   id: string;
@@ -7,8 +7,7 @@ export type WallpaperDocument = {
   parallaxEnabled: boolean;
   /** Legacy field retained so previously saved documents still restore.
    *  Live wallpaper is not offered as a feature: iOS has no public
-   *  live-wallpaper API and Android requires a separate live-wallpaper
-   *  service, so the editor no longer presents a control for it. */
+   *  live-wallpaper API, so the editor does not present a control for it. */
   liveWallpaperEnabled: boolean;
   /** Legacy layer count retained for restore compatibility only. */
   layers: number;
@@ -29,13 +28,12 @@ export type WallpaperAction =
 /**
  * Device classes with their preview size in points and the reference
  * full-resolution render size in pixels (current flagship-class panels:
- * iPhone 1320×2868, Android 1440×3120, tablet 2048×2732). Export renders
+ * iPhone 1320×2868, tablet 2048×2732). Export renders
  * at exactly these pixel sizes, cropped from the source — never upscaled
  * beyond the source's own resolution.
  */
 export const wallpaperDevices: Record<WallpaperDevice, { label: string; ratio: string; width: number; height: number; pixelWidth: number; pixelHeight: number }> = {
   iphone: { label: "iPhone", ratio: "9:19.5", width: 390, height: 844, pixelWidth: 1320, pixelHeight: 2868 },
-  android: { label: "Android", ratio: "9:20", width: 412, height: 915, pixelWidth: 1440, pixelHeight: 3120 },
   tablet: { label: "Tablet", ratio: "3:4", width: 768, height: 1024, pixelWidth: 2048, pixelHeight: 2732 },
 };
 

@@ -146,38 +146,33 @@ describe("compiler: features, ramps, and resolution", () => {
 });
 
 describe("composition export support matrix", () => {
-  it("supports multi-clip with audio on both platforms", () => {
+  it("supports multi-clip with audio on iOS", () => {
     const document = documentWith([clip({ id: "a", sourceUri: "file://a.mp4" }), clip({ id: "b", sourceUri: "file://b.mp4", startUs: 4_000_000 })]);
     const graph = compileTimeline(document);
     expect(getCompositionExportSupport(graph, CAPS, "ios").supported).toBe(true);
-    expect(getCompositionExportSupport(graph, CAPS, "android").supported).toBe(true);
   });
 
-  it("blocks text on both platforms instead of dropping it", () => {
+  it("blocks text on iOS instead of dropping it", () => {
     const document = documentWith([clip({ id: "t", kind: "text", text: "Title" })], "text");
     const graph = compileTimeline(document);
     expect(getCompositionExportSupport(graph, CAPS, "ios").supported).toBe(false);
-    expect(getCompositionExportSupport(graph, CAPS, "android").blockReasons.join(" ")).toMatch(/Text/);
+    expect(getCompositionExportSupport(graph, CAPS, "ios").blockReasons.join(" ")).toMatch(/Text/);
   });
 
-  it("supports transitions on iOS but blocks them on Android, and blocks grades on both", () => {
+  it("supports transitions on iOS and blocks grades", () => {
     const document = documentWith([
       clip({ id: "a", sourceUri: "file://a.mp4" }),
       clip({ id: "b", sourceUri: "file://b.mp4", startUs: 4_000_000, transitionIn: { type: "crossDissolve", durationUs: 500_000 } }),
     ]);
     const graph = compileTimeline(document);
     expect(getCompositionExportSupport(graph, CAPS, "ios").supported).toBe(true);
-    const android = getCompositionExportSupport(graph, CAPS, "android");
-    expect(android.supported).toBe(false);
-    expect(android.blockReasons.join(" ")).toMatch(/Transitions/);
 
     const graded = documentWith([clip({ id: "a", sourceUri: "file://a.mp4", colorGrade: { exposure: 20, contrast: 0, saturation: 0, temperature: 0 } })]);
     const gradedGraph = compileTimeline(graded);
-    // Grades are carried by the model/preview but not rendered by either
+    // Grades are carried by the model/preview but not rendered by the
     // video exporter yet — blocked, never silently dropped.
     expect(getCompositionExportSupport(gradedGraph, CAPS, "ios").supported).toBe(false);
     expect(getCompositionExportSupport(gradedGraph, CAPS, "ios").blockReasons.join(" ")).toMatch(/grade/);
-    expect(getCompositionExportSupport(gradedGraph, CAPS, "android").supported).toBe(false);
   });
 
   it("blocks animated transform keyframes on iOS with a precise reason", () => {
@@ -185,13 +180,6 @@ describe("composition export support matrix", () => {
     const support = getCompositionExportSupport(compileTimeline(document), CAPS, "ios");
     expect(support.supported).toBe(false);
     expect(support.blockReasons[0]).toMatch(/transform keyframes/);
-  });
-
-  it("blocks non-unity audio gain on Android", () => {
-    const document = documentWith([clip({ id: "a", kind: "audio", sourceUri: "file://a.m4a", volume: 0.5 })], "audio");
-    const support = getCompositionExportSupport(compileTimeline(document), CAPS, "android");
-    expect(support.supported).toBe(false);
-    expect(support.blockReasons.join(" ")).toMatch(/volume/);
   });
 
   it("validates composition export requests", () => {

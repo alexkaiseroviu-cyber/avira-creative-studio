@@ -360,7 +360,7 @@ public actor AVIRAExportEngine {
         let name = URL(fileURLWithPath: value).lastPathComponent
             .replacingOccurrences(of: ":", with: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard name != ".", name != ".." else { return "" }
+        guard !name.isEmpty, name != ".", name != ".." else { return "" }
         return String(name.prefix(200))
     }
 }

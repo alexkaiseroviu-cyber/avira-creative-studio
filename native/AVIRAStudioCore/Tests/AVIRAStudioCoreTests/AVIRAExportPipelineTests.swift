@@ -194,7 +194,7 @@ final class AVIRAExportPipelineTests: XCTestCase {
             _ = try await engine.makePlan(
                 document: document,
                 resolver: resolver,
-                request: AVIRAExportRequest(fileName: "", destinationDirectory: outputDirectory())
+                request: AVIRAExportRequest(fileName: ".", destinationDirectory: outputDirectory())
             )
             XCTFail("Expected invalidRequest")
         } catch let error as AVIRAExportError {

@@ -54,8 +54,7 @@ describe("A.V.I.R.A. production export settings", () => {
     const capabilities = { decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true };
     const request = buildExportRequest(SAMPLE_VIDEO_PROJECT, createExportSettings("draft"), "file://exports/demo.mp4");
     expect(getNativeExportBlockReason({ ...capabilities, productionExport: false }, request, "ios")).toContain("AVIRAMediaCore");
-    expect(getNativeExportBlockReason(capabilities, request, "web")).toContain("native iOS or Android");
-    expect(getNativeExportBlockReason(capabilities, { ...request, format: "mov" }, "android")).toContain("MOV export is not supported");
+    expect(getNativeExportBlockReason(capabilities, request, "web")).toContain("native iOS");
   });
 
   it("keeps layered timelines on the TypeScript export fallback", () => {
@@ -75,9 +74,6 @@ describe("A.V.I.R.A. production export settings", () => {
     expect(getNativeExportBlockReason({
       decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
     }, silentVideo, "ios")).toBeNull();
-    expect(getNativeExportBlockReason({
-      decoding: true, proxyGeneration: true, compositing: false, audioMixing: false, productionExport: true,
-    }, silentVideo, "android")).toBeNull();
   });
 
   it("rejects a native export when any extra clip would be omitted", () => {

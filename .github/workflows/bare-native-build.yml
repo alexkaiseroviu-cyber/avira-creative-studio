@@ -10,7 +10,6 @@ on:
       - "features/**"
       - "modules/**"
       - "ios/**"
-      - "android/**"
       - "navigation/**"
       - "lib/**"
       - "index.js"
@@ -33,35 +32,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android:
-    name: Android native compile
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 9.12.0
-          run_install: false
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Build Android debug APK
-        run: ./android/gradlew -p android :app:assembleDebug
-
   ios:
     name: iOS simulator compile
     runs-on: macos-15

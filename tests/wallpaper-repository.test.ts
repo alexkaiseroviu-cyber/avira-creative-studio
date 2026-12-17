@@ -38,7 +38,7 @@ describe("wallpaper local repository", () => {
 
   it("serializes overlapping saves so the newest requested document wins", async () => {
     const first = { ...createWallpaperDocument(), revision: 1 };
-    const second = { ...first, device: "android" as const, revision: 2 };
+    const second = { ...first, device: "tablet" as const, revision: 2 };
     await Promise.all([saveWallpaperDocument(first), saveWallpaperDocument(second)]);
     expect(await loadWallpaperDocument()).toEqual({ status: "loaded", document: second });
   });

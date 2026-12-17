@@ -82,7 +82,7 @@ export default function FeedbackSettingsScreen() {
 
         <View style={styles.note}>
           <Ionicons name="information-circle-outline" size={18} color={AVIRA_COLORS.muted} />
-          <Text style={styles.noteText}>Haptics are available on supported iOS and Android devices. Web previews remain silent. Device-level mute and accessibility settings may also affect feedback.</Text>
+          <Text style={styles.noteText}>Haptics are available on supported iOS devices. Web previews remain silent. Device-level mute and accessibility settings may also affect feedback.</Text>
         </View>
       </View>
     </ScreenContainer>

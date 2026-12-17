@@ -4,10 +4,9 @@ import { getAviraMediaCore } from "../../modules/avira-media-core/native-bridge"
 
 /**
  * Control surface for the native composition player view
- * (AVIRACompositionPlayerView on iOS and Android). The iOS view owns a player
+ * (AVIRACompositionPlayerView on iOS). The iOS view owns a player
  * whose item is built from the compiled spec, so preview plays its multitrack
- * timeline from one clock. Android currently exposes only a single-item player
- * and does not yet dispatch this status event.
+ * timeline from one clock.
  *
  * Every function degrades to a falsy/no-op result when the module or
  * view is absent (web, unmounted view); nothing here pretends

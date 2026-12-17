@@ -156,7 +156,7 @@ export default function VideoEditorScreen() {
             </View>
           </View>
           {(!projectId || error) ? <View accessibilityRole="alert" style={styles.error}><Ionicons name="alert-circle-outline" size={17} color={AVIRA_COLORS.platinum} /><Text style={styles.errorText}>{error ?? "This editor route is missing its project identifier."}</Text></View> : null}
-          <Text style={styles.disclaimer}>{Platform.OS === "ios" ? "Native AVFoundation preview · local media · v1 composition contract" : "Full multitrack composition playback is iOS-only; no Android parity is claimed."}</Text>
+          <Text style={styles.disclaimer}>{Platform.OS === "ios" ? "Native AVFoundation preview · local media · v1 composition contract" : "Full multitrack composition playback is available in the native iOS app."}</Text>
         </>}
       </View>
     </ScreenContainer>

@@ -16,7 +16,7 @@ describe("A.V.I.R.A. wallpaper studio", () => {
 
   it("restores a saved document without incrementing its revision", () => {
     const initial = createWallpaperDocument();
-    const saved = { ...initial, device: "android" as const, revision: 8 };
+    const saved = { ...initial, device: "tablet" as const, revision: 8 };
     expect(wallpaperReducer(initial, { type: "DOCUMENT_RESTORED", document: saved })).toBe(saved);
   });
 

@@ -23,7 +23,7 @@ export async function pickNativeMedia(
   multiple = false,
 ): Promise<NativePickedMedia[]> {
   if (Platform.OS === "web") {
-    throw new Error("Media selection is available in the native iOS and Android apps.");
+    throw new Error("Media selection is available in the native iOS app.");
   }
   const module = getAviraMediaCore<NativePickerModule>();
   if (!module?.pickMedia) {
@@ -35,7 +35,7 @@ export async function pickNativeMedia(
 /** Opens the native camera flow and imports captured photos/videos into durable storage. */
 export async function captureNativeMedia(): Promise<NativePickedMedia[]> {
   if (Platform.OS === "web") {
-    throw new Error("Camera capture is available in the native iOS and Android apps.");
+    throw new Error("Camera capture is available in the native iOS app.");
   }
   const module = getAviraMediaCore<NativePickerModule>();
   if (!module?.captureMedia) {

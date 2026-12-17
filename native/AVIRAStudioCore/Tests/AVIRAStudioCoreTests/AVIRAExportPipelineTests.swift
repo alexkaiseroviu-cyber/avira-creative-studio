@@ -196,9 +196,11 @@ final class AVIRAExportPipelineTests: XCTestCase {
                 resolver: resolver,
                 request: AVIRAExportRequest(fileName: ".", destinationDirectory: outputDirectory())
             )
-            XCTFail("Expected invalidRequest")
+            XCTFail("Expected invalidRequest but makePlan succeeded")
         } catch let error as AVIRAExportError {
             XCTAssertEqual(error, .invalidRequest("The export file name is not usable."))
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
 
         // Range beyond the timeline.

@@ -106,9 +106,19 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         let engine = AVIRAProxyEngine(cacheDirectory: cache)
 
         let generationTask = Task {
-            try await engine.generate(assetID: "asset-v", sourceURL: sourceURL, preset: .half) { _ in }
+            try await engine.generate(assetID: "asset-v", sourceURL: sourceURL, preset: .half) { _ in
+                Task { await engine.cancelActiveGeneration() }
+            }
         }
-        try await Task.sleep(nanoseconds: 400_000_000)
+        // Cancel as soon as generation enters flight instead of sleeping 400ms,
+        // which is longer than Apple Silicon's hardware encoder needs for a 4s clip.
+        for _ in 0..<40 {
+            if await engine.isGenerating {
+                await engine.cancelActiveGeneration()
+                break
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
         await engine.cancelActiveGeneration()
 
         do {

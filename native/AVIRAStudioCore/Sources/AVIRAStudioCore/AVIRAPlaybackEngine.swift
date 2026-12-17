@@ -262,14 +262,16 @@ public final class AVIRAPlaybackEngine {
         }
     }
 
-    /// Marks the transport as scrubbing: playback pauses without losing its
-    /// playing state so it can resume after the scrub ends.
+    /// Marks the transport as scrubbing: playback pauses and the published
+    /// transport state reports paused, remembering whether it was playing so
+    /// it can resume after the scrub ends.
     public func beginScrub() {
         guard item != nil else { return }
         wasPlayingBeforeScrub = state.isPlaying
         if state.isPlaying {
             player.pause()
         }
+        state.isPlaying = false
         state.isScrubbing = true
         publish()
     }

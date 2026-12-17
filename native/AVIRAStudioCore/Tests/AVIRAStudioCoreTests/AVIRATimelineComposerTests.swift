@@ -64,7 +64,9 @@ final class AVIRATimelineComposerTests: XCTestCase {
 
         XCTAssertTrue(plan.isPlayable)
         XCTAssertEqual(plan.durationUs, 1_800_000)
-        let segments = plan.composition.tracks(withMediaType: .video).first?.segments ?? []
+        // `segments` also lists the empty gaps before the first clip and
+        // between clips; only non-empty segments correspond to clips.
+        let segments = (plan.composition.tracks(withMediaType: .video).first?.segments ?? []).filter { !$0.isEmpty }
         XCTAssertEqual(segments.count, 2)
         // Clips are inserted in timeline order regardless of array order.
         XCTAssertEqual(segments[0].timeMapping.target.start.seconds, 0.5, accuracy: 0.002)
@@ -137,7 +139,8 @@ final class AVIRATimelineComposerTests: XCTestCase {
 
         var document = try AVIRATestDocuments.document()
         let present = AVIRATestDocuments.clip(id: "clip-present", kind: .video, assetID: "asset-v", startUs: 0, durationUs: 1_000_000)
-        let missing = AVIRATestDocuments.clip(id: "clip-missing", kind: .video, assetID: "asset-gone", startUs: 0, durationUs: 1_000_000)
+        // Placed after the present clip so the two do not overlap.
+        let missing = AVIRATestDocuments.clip(id: "clip-missing", kind: .video, assetID: "asset-gone", startUs: 1_000_000, durationUs: 1_000_000)
         document.tracks[0].clips = [present, missing]
         document.assets = [
             AVIRATimelineAsset(id: "asset-v", kind: .video, uri: videoURL.path, name: "Video", durationUs: 1_000_000)

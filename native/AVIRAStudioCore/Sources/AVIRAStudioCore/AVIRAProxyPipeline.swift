@@ -75,6 +75,11 @@ public actor AVIRAProxyEngine {
     private let maximumCacheBytes: Int64
     private var activeSession: AVAssetExportSession?
     private var activeAssetID: String?
+    /// True from the moment a generation starts (including probing and
+    /// preflight) until it finishes, so cancellation also covers the window
+    /// before the export session exists.
+    private var generationInFlight = false
+    private var cancellationRequested = false
 
     public init(
         cacheDirectory: URL,
@@ -88,7 +93,7 @@ public actor AVIRAProxyEngine {
 
     /// True while a proxy generation is running on this engine.
     public var isGenerating: Bool {
-        activeSession != nil
+        generationInFlight
     }
 
     /// Generates (or regenerates) the proxy for one asset. Always rebuilds
@@ -99,8 +104,16 @@ public actor AVIRAProxyEngine {
         preset: AVIRAProxyPreset,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> AVIRAProxyRecord {
-        guard activeSession == nil else {
+        guard !generationInFlight else {
             throw AVIRAProxyError.alreadyGenerating
+        }
+        generationInFlight = true
+        cancellationRequested = false
+        defer {
+            generationInFlight = false
+            cancellationRequested = false
+            activeSession = nil
+            activeAssetID = nil
         }
         guard fileManager.fileExists(atPath: sourceURL.path) else {
             throw AVIRAProxyError.sourceMissing
@@ -122,9 +135,8 @@ public actor AVIRAProxyEngine {
         }
         activeSession = session
         activeAssetID = assetID
-        defer {
-            activeSession = nil
-            activeAssetID = nil
+        if cancellationRequested {
+            throw AVIRAProxyError.cancelled
         }
 
         let temporaryURL = cacheDirectory
@@ -138,7 +150,15 @@ public actor AVIRAProxyEngine {
             try await runSession(session, onProgress: onProgress)
         } catch {
             try? fileManager.removeItem(at: temporaryURL)
+            if cancellationRequested { throw AVIRAProxyError.cancelled }
             throw error
+        }
+
+        // A cancellation that raced the encoder finishing must still leave no
+        // proxy behind.
+        if cancellationRequested {
+            try? fileManager.removeItem(at: temporaryURL)
+            throw AVIRAProxyError.cancelled
         }
 
         let values = try? temporaryURL.resourceValues(forKeys: [.fileSizeKey])
@@ -176,7 +196,11 @@ public actor AVIRAProxyEngine {
 
     /// Cancels the running generation. The temporary file is cleaned up and
     /// `AVIRAProxyError.cancelled` is thrown to the waiting caller.
+    /// Cancellation also covers a generation that is still probing or
+    /// preparing its encoder, before the export session exists.
     public func cancelActiveGeneration() {
+        guard generationInFlight else { return }
+        cancellationRequested = true
         activeSession?.cancelExport()
     }
 

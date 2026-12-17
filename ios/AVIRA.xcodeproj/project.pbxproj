@@ -34,6 +34,7 @@
 		B22B00000000000000000002 /* AVIRANativeProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B00000000000000000001 /* AVIRANativeProjectsView.swift */; };
 		E5F1A0000000000000000001 /* AVIRADesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000002 /* AVIRADesignSystem.swift */; };
 		E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000004 /* AVIRAShellView.swift */; };
+		A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */; };
 /* End PBXBuildFile section */
 
 		C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeWorkspaceView.swift; path = AVIRA/AVIRANativeWorkspaceView.swift; sourceTree = "<group>"; };
@@ -54,6 +55,7 @@
 		B22B00000000000000000001 /* AVIRANativeProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeProjectsView.swift; path = AVIRA/AVIRANativeProjectsView.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000002 /* AVIRADesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRADesignSystem.swift; path = AVIRA/AVIRADesignSystem.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000004 /* AVIRAShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAShellView.swift; path = AVIRA/AVIRAShellView.swift; sourceTree = "<group>"; };
+		A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeTimelineEditorView.swift; path = AVIRA/AVIRANativeTimelineEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +83,7 @@
 				C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */,
 				E5F1A0000000000000000002 /* AVIRADesignSystem.swift */,
 				E5F1A0000000000000000004 /* AVIRAShellView.swift */,
+				A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -296,6 +299,7 @@
 				C33D00000000000000000002 /* AVIRANativeWorkspaceView.swift in Sources */,
 				E5F1A0000000000000000001 /* AVIRADesignSystem.swift in Sources */,
 				E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */,
+				A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

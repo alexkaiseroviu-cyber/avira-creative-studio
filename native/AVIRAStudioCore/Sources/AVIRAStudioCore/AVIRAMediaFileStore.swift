@@ -101,6 +101,12 @@ public actor AVIRAMediaFileStore {
         try Self.createDirectories(at: self.rootURL, fileManager: fileManager)
     }
 
+    /// The durable storage root (app-managed media, proxies, exports).
+    /// Readable synchronously: it is backed by an immutable Sendable value.
+    nonisolated public var storageRootURL: URL {
+        rootURL
+    }
+
     public func importFile(
         from sourceURL: URL,
         kind: AVIRAMediaKind,

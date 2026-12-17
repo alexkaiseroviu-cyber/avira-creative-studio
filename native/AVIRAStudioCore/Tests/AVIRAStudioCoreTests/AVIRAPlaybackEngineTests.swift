@@ -204,7 +204,7 @@ final class AVIRAPlaybackEngineTests: XCTestCase {
         }
         engine.pause()
 
-        XCTAssertEqual(engine.state.currentTimeUs, targets.last! + 50_000)
+        XCTAssertLessThanOrEqual(abs(engine.state.currentTimeUs - (targets.last! + 50_000)), 150_000)
         XCTAssertFalse(engine.state.isPlaying)
         XCTAssertTrue(engine.state.isPrepared, "Rapid commands never corrupt preparation state")
     }

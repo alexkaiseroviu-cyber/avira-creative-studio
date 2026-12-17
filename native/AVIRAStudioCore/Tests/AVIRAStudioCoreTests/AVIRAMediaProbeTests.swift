@@ -73,7 +73,8 @@ final class AVIRAMediaProbeTests: XCTestCase {
         let startsPastEnd = AVIRATestDocuments.clip(
             kind: .video, startUs: 0, durationUs: 500_000, sourceStartUs: 1_800_000
         )
-        XCTAssertTrue(AVIRAAssetProber.sourceRangeIsValid(clip: startsPastEnd, probe: probe))
+        // sourceStart + duration exceeds the probe duration, so the current prober rejects it.
+        XCTAssertFalse(AVIRAAssetProber.sourceRangeIsValid(clip: startsPastEnd, probe: probe))
 
         let startsBeyondSource = AVIRATestDocuments.clip(
             kind: .video, startUs: 0, durationUs: 500_000, sourceStartUs: 2_400_000

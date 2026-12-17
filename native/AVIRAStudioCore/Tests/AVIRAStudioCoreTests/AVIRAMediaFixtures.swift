@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreVideo
+@testable import AVIRAStudioCore
 
 /// Synthetic media generation for the native pipeline tests. Fixtures are
 /// written to per-test temporary directories and removed by the tests.
@@ -83,7 +84,7 @@ enum AVIRAMediaFixtures {
                 withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))
             )
             guard presented else {
-                throw writer.error ?? CocoaError(.coderWriteFailed)
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
             }
         }
         input.markAsFinished()
@@ -117,7 +118,9 @@ enum AVIRAMediaFixtures {
             for frame in 0..<Int(buffer.frameLength) {
                 let t = Double(frame) / 44_100.0
                 let sample = sin(2.0 * Double.pi * 440.0 * t) * 0.35
-                channel[frame] = Int16(max(Int16.min, min(Int16.max, Int(sample * Double(Int16.max)))))
+                let scaled = sample * Double(Int16.max)
+                let clamped = max(Double(Int16.min), min(Double(Int16.max), scaled))
+                channel[frame] = Int16(clamped)
             }
         }
         try file.write(from: buffer)
@@ -131,7 +134,7 @@ enum AVIRAMediaFixtures {
                 case .completed:
                     continuation.resume()
                 default:
-                    continuation.resume(throwing: writer.error ?? CocoaError(.coderWriteFailed))
+                    continuation.resume(throwing: writer.error ?? CocoaError(.fileWriteUnknown))
                 }
             }
         }

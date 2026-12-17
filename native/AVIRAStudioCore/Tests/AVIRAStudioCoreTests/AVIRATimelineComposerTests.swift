@@ -67,10 +67,10 @@ final class AVIRATimelineComposerTests: XCTestCase {
         let segments = plan.composition.tracks(withMediaType: .video).first?.segments ?? []
         XCTAssertEqual(segments.count, 2)
         // Clips are inserted in timeline order regardless of array order.
-        XCTAssertEqual(segments[0].timeRange.start.seconds, 0.5, accuracy: 0.002)
-        XCTAssertEqual(segments[0].timeRange.duration.seconds, 0.8, accuracy: 0.002)
-        XCTAssertEqual(segments[1].timeRange.start.seconds, 1.4, accuracy: 0.002)
-        XCTAssertEqual(segments[1].timeRange.duration.seconds, 0.4, accuracy: 0.002)
+        XCTAssertEqual(segments[0].timeMapping.target.start.seconds, 0.5, accuracy: 0.002)
+        XCTAssertEqual(segments[0].timeMapping.target.duration.seconds, 0.8, accuracy: 0.002)
+        XCTAssertEqual(segments[1].timeMapping.target.start.seconds, 1.4, accuracy: 0.002)
+        XCTAssertEqual(segments[1].timeMapping.target.duration.seconds, 0.4, accuracy: 0.002)
     }
 
     func testVideoWithAudioUsesBothCompositionTracks() async throws {
@@ -100,8 +100,8 @@ final class AVIRATimelineComposerTests: XCTestCase {
         XCTAssertEqual(plan.composition.tracks(withMediaType: .video).count, 1)
         XCTAssertEqual(plan.composition.tracks(withMediaType: .audio).count, 1)
         // Synchronization: both media types are placed at the same timeline start.
-        let videoStart = plan.composition.tracks(withMediaType: .video).first?.segments.first?.timeRange.start
-        let audioStart = plan.composition.tracks(withMediaType: .audio).first?.segments.first?.timeRange.start
+        let videoStart = plan.composition.tracks(withMediaType: .video).first?.segments.first?.timeMapping.target.start
+        let audioStart = plan.composition.tracks(withMediaType: .audio).first?.segments.first?.timeMapping.target.start
         XCTAssertEqual(videoStart?.seconds ?? -1, audioStart?.seconds ?? -2, accuracy: 0.002)
     }
 

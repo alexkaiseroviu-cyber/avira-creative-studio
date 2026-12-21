@@ -35,6 +35,7 @@
 		E5F1A0000000000000000001 /* AVIRADesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000002 /* AVIRADesignSystem.swift */; };
 		E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000004 /* AVIRAShellView.swift */; };
 		E5F1A0000000000000000005 /* AVIRAPhotoEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */; };
+		E5F1A0000000000000000007 /* AVIRAWallpaperEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */; };
 		A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */; };
 /* End PBXBuildFile section */
 
@@ -57,6 +58,7 @@
 		E5F1A0000000000000000002 /* AVIRADesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRADesignSystem.swift; path = AVIRA/AVIRADesignSystem.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000004 /* AVIRAShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAShellView.swift; path = AVIRA/AVIRAShellView.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAPhotoEditorView.swift; path = AVIRA/AVIRAPhotoEditorView.swift; sourceTree = "<group>"; };
+		E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAWallpaperEditorView.swift; path = AVIRA/AVIRAWallpaperEditorView.swift; sourceTree = "<group>"; };
 		A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeTimelineEditorView.swift; path = AVIRA/AVIRANativeTimelineEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -86,6 +88,7 @@
 				E5F1A0000000000000000002 /* AVIRADesignSystem.swift */,
 				E5F1A0000000000000000004 /* AVIRAShellView.swift */,
 				E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */,
+				E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */,
 				A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
@@ -303,6 +306,7 @@
 				E5F1A0000000000000000001 /* AVIRADesignSystem.swift in Sources */,
 				E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */,
 				E5F1A0000000000000000005 /* AVIRAPhotoEditorView.swift in Sources */,
+				E5F1A0000000000000000007 /* AVIRAWallpaperEditorView.swift in Sources */,
 				A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

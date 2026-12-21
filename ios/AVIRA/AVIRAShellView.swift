@@ -46,6 +46,7 @@ final class AVIRAShellModel: ObservableObject {
     @Published var openedProjectID: String?
     @Published var isVectraPresented = false
     @Published var isPhotoEditorPresented = false
+    @Published var isWallpaperEditorPresented = false
 
     func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == Self.urlScheme else { return }
@@ -59,6 +60,9 @@ final class AVIRAShellModel: ObservableObject {
         case "photo-edit":
             selectedTab = .create
             isPhotoEditorPresented = true
+        case "wallpaper":
+            selectedTab = .create
+            isWallpaperEditorPresented = true
         case "vectra":
             selectedTab = .profile
             isVectraPresented = true
@@ -105,6 +109,11 @@ public struct AVIRAShellView: View {
         .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
             NavigationStack {
                 AVIRAPhotoEditorView()
+            }
+        }
+        .fullScreenCover(isPresented: $shell.isWallpaperEditorPresented) {
+            NavigationStack {
+                AVIRAWallpaperEditorView()
             }
         }
     }
@@ -197,11 +206,13 @@ struct AVIRAShellHomeView: View {
                 }
                 AVIRAShellToolCard(
                     title: "Wallpaper studio",
-                    detail: "Runs in the React Native workspace today. The native SwiftUI replacement is planned for migration slice 6.",
+                    detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                     symbol: "iphone.gen3",
-                    actionTitle: nil,
-                    action: {}
-                )
+                    actionTitle: "Open Studio"
+                ) {
+                    AVIRADesignSystem.haptic(.medium)
+                    shell.isWallpaperEditorPresented = true
+                }
             }
         }
     }
@@ -483,11 +494,13 @@ struct AVIRAShellCreateView: View {
                             }
                             AVIRAShellToolCard(
                                 title: "Wallpaper",
-                                detail: "The React Native studio is the shipped implementation. The native wallpaper studio is planned for migration slice 6.",
+                                detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                                 symbol: "iphone.gen3",
-                                actionTitle: nil,
-                                action: {}
-                            )
+                                actionTitle: "Open Studio"
+                            ) {
+                                AVIRADesignSystem.haptic(.medium)
+                                shell.isWallpaperEditorPresented = true
+                            }
                         }
                     }
                     .padding(.horizontal, 16)

@@ -108,8 +108,6 @@ struct AVIRAMissingMediaRecoveryView: View {
 
 extension AVIRATimelineEditorModel {
 
-    private static let integrityResolverKey = "integrityResolver"
-
     var integrityReport: AVIRAProjectIntegrityReport? {
         // Stored via associated object or published property; for simplicity
         // we recompute on demand. In production this would be @Published.
@@ -130,7 +128,8 @@ extension AVIRATimelineEditorModel {
         )
         _ = try? await projectStore.reconcileMedia(projectID: projectID, resolver: resolver)
         if let decoded = try? await projectStore.load(projectID: projectID) {
-            document = decoded.stored.document
+            // `document` is private(set); go through the model's own mutator.
+            await applyReloadedDocument(decoded.stored.document)
         }
     }
 

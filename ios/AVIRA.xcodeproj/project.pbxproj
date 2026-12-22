@@ -40,6 +40,7 @@
 		E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000004 /* AVIRAOAuthService.swift */; };
 		E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */; };
 		A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */; };
+		A7B400000000000000000004 /* AVIRAMissingMediaRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000003 /* AVIRAMissingMediaRecoveryView.swift */; };
 /* End PBXBuildFile section */
 
 		C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeWorkspaceView.swift; path = AVIRA/AVIRANativeWorkspaceView.swift; sourceTree = "<group>"; };
@@ -66,6 +67,7 @@
 		E5F2A0000000000000000004 /* AVIRAOAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAOAuthService.swift; path = AVIRA/AVIRAOAuthService.swift; sourceTree = "<group>"; };
 		E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeURLRouter.swift; path = AVIRA/AVIRANativeURLRouter.swift; sourceTree = "<group>"; };
 		A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeTimelineEditorView.swift; path = AVIRA/AVIRANativeTimelineEditorView.swift; sourceTree = "<group>"; };
+		A7B400000000000000000003 /* AVIRAMissingMediaRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAMissingMediaRecoveryView.swift; path = AVIRA/AVIRAMissingMediaRecoveryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +101,7 @@
 				E5F2A0000000000000000004 /* AVIRAOAuthService.swift */,
 				E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */,
 				A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */,
+				A7B400000000000000000003 /* AVIRAMissingMediaRecoveryView.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -320,6 +323,7 @@
 				E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */,
 				E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */,
 				A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */,
+				A7B400000000000000000004 /* AVIRAMissingMediaRecoveryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

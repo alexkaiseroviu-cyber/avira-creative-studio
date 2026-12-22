@@ -158,7 +158,7 @@ public actor AVIRAProxyEngine {
         do {
             try await runSession(session, start: start, onProgress: onProgress)
         } catch {
-            try? fileManager.removeItem(at: temporaryURL)
+            await removeTemporaryFile(temporaryURL)
             if cancellationRequested { throw AVIRAProxyError.cancelled }
             throw error
         }
@@ -166,7 +166,7 @@ public actor AVIRAProxyEngine {
         // A cancellation that raced the encoder finishing must still leave no
         // proxy behind.
         if cancellationRequested {
-            try? fileManager.removeItem(at: temporaryURL)
+            await removeTemporaryFile(temporaryURL)
             throw AVIRAProxyError.cancelled
         }
 
@@ -337,6 +337,18 @@ public actor AVIRAProxyEngine {
             if start.requestCancellation() {
                 session.cancelExport()
             }
+        }
+    }
+
+    /// Removes a temporary proxy output file, retrying briefly in case
+    /// AVAssetExportSession's writer queue finishes closing the file handle
+    /// slightly after `exportAsynchronously` invokes its completion handler.
+    private func removeTemporaryFile(_ url: URL) async {
+        for _ in 0..<8 {
+            if !fileManager.fileExists(atPath: url.path) { return }
+            try? fileManager.removeItem(at: url)
+            if !fileManager.fileExists(atPath: url.path) { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
     }
 

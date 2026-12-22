@@ -36,6 +36,9 @@
 		E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000004 /* AVIRAShellView.swift */; };
 		E5F1A0000000000000000005 /* AVIRAPhotoEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */; };
 		E5F1A0000000000000000007 /* AVIRAWallpaperEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */; };
+		E5F2A0000000000000000001 /* AVIRAKeychainSecureStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */; };
+		E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000004 /* AVIRAOAuthService.swift */; };
+		E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */; };
 		A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */; };
 /* End PBXBuildFile section */
 
@@ -59,6 +62,9 @@
 		E5F1A0000000000000000004 /* AVIRAShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAShellView.swift; path = AVIRA/AVIRAShellView.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAPhotoEditorView.swift; path = AVIRA/AVIRAPhotoEditorView.swift; sourceTree = "<group>"; };
 		E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAWallpaperEditorView.swift; path = AVIRA/AVIRAWallpaperEditorView.swift; sourceTree = "<group>"; };
+		E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAKeychainSecureStorage.swift; path = AVIRA/AVIRAKeychainSecureStorage.swift; sourceTree = "<group>"; };
+		E5F2A0000000000000000004 /* AVIRAOAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAOAuthService.swift; path = AVIRA/AVIRAOAuthService.swift; sourceTree = "<group>"; };
+		E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeURLRouter.swift; path = AVIRA/AVIRANativeURLRouter.swift; sourceTree = "<group>"; };
 		A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeTimelineEditorView.swift; path = AVIRA/AVIRANativeTimelineEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -89,6 +95,9 @@
 				E5F1A0000000000000000004 /* AVIRAShellView.swift */,
 				E5F1A0000000000000000006 /* AVIRAPhotoEditorView.swift */,
 				E5F1A0000000000000000008 /* AVIRAWallpaperEditorView.swift */,
+				E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */,
+				E5F2A0000000000000000004 /* AVIRAOAuthService.swift */,
+				E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */,
 				A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
@@ -307,6 +316,9 @@
 				E5F1A0000000000000000003 /* AVIRAShellView.swift in Sources */,
 				E5F1A0000000000000000005 /* AVIRAPhotoEditorView.swift in Sources */,
 				E5F1A0000000000000000007 /* AVIRAWallpaperEditorView.swift in Sources */,
+				E5F2A0000000000000000001 /* AVIRAKeychainSecureStorage.swift in Sources */,
+				E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */,
+				E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */,
 				A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -2,7 +2,9 @@ name: AVIRA Apple Native Core
 
 on:
   pull_request:
-    branches: [main]
+    # Migration slices are stacked on the integration branch (issue #64), so
+    # verification must run for pull requests targeting any branch, not only
+    # main. Path filters below still scope each workflow to relevant changes.
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"

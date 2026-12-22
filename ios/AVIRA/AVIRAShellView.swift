@@ -78,6 +78,7 @@ final class AVIRAShellModel: ObservableObject {
 
 public struct AVIRAShellView: View {
     @StateObject private var shell = AVIRAShellModel()
+    @ObservedObject private var auth = AVIRAOAuthService.shared
 
     public init() {}
 
@@ -105,7 +106,16 @@ public struct AVIRAShellView: View {
         }
         .tint(AVIRADesignSystem.accent)
         .preferredColorScheme(.dark)
-        .onOpenURL { shell.handleDeepLink($0) }
+        .onOpenURL { AVIRANativeURLRouter.shared.handle($0) }
+        .onAppear { AVIRANativeURLRouter.shared.attachShell(shell) }
+        .task {
+            await navigateHomeIfAuthenticated()
+        }
+        .onChange(of: auth.state) { _ in
+            Task {
+                await navigateHomeIfAuthenticated()
+            }
+        }
         .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
             NavigationStack {
                 AVIRAPhotoEditorView()
@@ -115,6 +125,15 @@ public struct AVIRAShellView: View {
             NavigationStack {
                 AVIRAWallpaperEditorView()
             }
+        }
+    }
+
+    /// After a successful authentication the shell returns home. The request
+    /// is consumed once, so a cold-start callback that finished before the
+    /// interface appeared still navigates (issue #64 slice 7).
+    private func navigateHomeIfAuthenticated() async {
+        if await auth.consumeNavigationRequest() {
+            shell.selectedTab = .home
         }
     }
 }
@@ -693,6 +712,7 @@ struct AVIRAShellAssetsView: View {
 
 struct AVIRAShellProfileView: View {
     @ObservedObject var shell: AVIRAShellModel
+    @ObservedObject private var auth = AVIRAOAuthService.shared
 
     private var versionLabel: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -714,6 +734,45 @@ struct AVIRAShellProfileView: View {
                             Text(versionLabel)
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: "Account")
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    if auth.isSigningIn {
+                                        HStack(spacing: 10) {
+                                            ProgressView().tint(AVIRADesignSystem.accent)
+                                            Text("Completing sign in...")
+                                                .font(AVIRADesignSystem.bodyFont)
+                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        }
+                                    } else if auth.isSignedIn {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(auth.currentUser?.name ?? auth.currentUser?.openId ?? "Signed in")
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            if let email = auth.currentUser?.email {
+                                                Text(email)
+                                                    .font(AVIRADesignSystem.captionFont)
+                                                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                            }
+                                        }
+                                        AVIRAGhostButton(title: "Sign out") {
+                                            auth.signOut()
+                                        }
+                                    } else {
+                                        Text("Sign in with your Manus account to use your studio session on this device.")
+                                            .font(AVIRADesignSystem.captionFont)
+                                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        AVIRAPrimaryButton(title: "Sign in") {
+                                            auth.startSignIn()
+                                        }
+                                    }
+                                    if let message = auth.lastErrorMessage {
+                                        AVIRAStatusBanner(kind: .error(message))
+                                    }
+                                }
+                            }
                         }
                         VStack(alignment: .leading, spacing: 12) {
                             AVIRASectionHeader(title: "Studio")

@@ -127,8 +127,10 @@ final class AVIRAWallpaperDocumentTests: XCTestCase {
         var doc = AVIRAWallpaperDocument()
         doc.sourceUri = "file:///tmp/wallpaper.jpg"
         // Source is 4:3 landscape; iPhone panel is 9:19.5 portrait.
-        // The crop must fit the panel aspect inside the source.
-        let plan = aviraPlanWallpaperRender(document: doc, sourceWidth: 2000, sourceHeight: 1500)
+        // The crop must fit the panel aspect inside the source. The source is
+        // large enough that the aspect-fitting crop covers the panel exactly
+        // (1320×2868), so no upscaling — and no below-panel output — occurs.
+        let plan = aviraPlanWallpaperRender(document: doc, sourceWidth: 3824, sourceHeight: 2868)
         XCTAssertNotNil(plan)
         let panelAspect = 1320.0 / 2868.0
         let cropAspect = Double(plan!.cropWidth) / Double(plan!.cropHeight)

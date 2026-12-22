@@ -70,9 +70,7 @@ public enum AVIRAPhotoRenderEngine {
             output = applyAdjustments(output, params: params)
         }
 
-        guard let context = CIContext(options: [.useSoftwareRenderer: false]) else {
-            throw AVIRAPhotoRenderError.renderFailed("Could not create CIContext")
-        }
+        let context = CIContext(options: [.useSoftwareRenderer: false])
         guard let cgImage = context.createCGImage(output, from: output.extent) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not create CGImage from rendered output")
         }
@@ -101,24 +99,26 @@ public enum AVIRAPhotoRenderEngine {
 
         // Exposure + brightness + contrast + saturation via CIColorControls
         if params.exposureEv != 0 || params.brightness != 0 || params.contrast != 1 || params.saturation != 1 {
-            let filter = CIFilter.colorControls()
-            filter.inputImage = output
-            filter.ev = params.exposureEv
-            filter.brightness = params.brightness
-            filter.contrast = params.contrast
-            filter.saturation = params.saturation
-            output = filter.outputImage ?? output
+            if let filter = CIFilter(name: "CIColorControls") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(params.exposureEv, forKey: "inputEV")
+                filter.setValue(params.brightness, forKey: "inputBrightness")
+                filter.setValue(params.contrast, forKey: "inputContrast")
+                filter.setValue(params.saturation, forKey: "inputSaturation")
+                output = filter.outputImage ?? output
+            }
         }
 
         // Warmth via CITemperatureAndTint (white balance shift)
         if params.temperatureDelta != 0 {
-            let filter = CIFilter.temperatureAndTint()
-            filter.inputImage = output
             // Neutral is 6500K; positive delta = warmer (lower Kelvin toward target)
             let clamped = max(-3000, min(3000, params.temperatureDelta))
-            filter.neutral = 6500
-            filter.targetNeutral = 6500 - clamped
-            output = filter.outputImage ?? output
+            if let filter = CIFilter(name: "CITemperatureAndTint") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(6500.0, forKey: "inputNeutral")
+                filter.setValue(6500.0 - clamped, forKey: "inputTargetNeutral")
+                output = filter.outputImage ?? output
+            }
         }
 
         return output
@@ -128,9 +128,9 @@ public enum AVIRAPhotoRenderEngine {
         let normalized = AVIRAPhotoCrop.normalizeRotation(degrees)
         guard normalized != 0 else { return input }
         let angle = Double(normalized) * .pi / 180.0
-        let filter = CIFilter.rotate()
-        filter.inputImage = input
-        filter.angle = angle
+        guard let filter = CIFilter(name: "CIRotate") else { return input }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(angle, forKey: "inputAngle")
         return filter.outputImage ?? input
     }
 

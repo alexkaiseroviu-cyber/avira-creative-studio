@@ -42,15 +42,15 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: importedAudio.url.path))
 
         // 2. Probe imported media
-        let videoProbe = try await AVIRAMediaProbe.probe(url: importedVideo.url)
-        let audioProbe = try await AVIRAMediaProbe.probe(url: importedAudio.url)
+        let videoProbe = try await AVIRAAssetProber.probe(url: importedVideo.url)
+        let audioProbe = try await AVIRAAssetProber.probe(url: importedAudio.url)
         XCTAssertTrue(videoProbe.hasVideo)
-        XCTAssertEqual(videoProbe.durationSeconds, 2.0, accuracy: 0.25)
+        XCTAssertEqual(Double(videoProbe.durationUs) / 1_000_000.0, 2.0, accuracy: 0.25)
         XCTAssertTrue(audioProbe.hasAudio)
-        XCTAssertEqual(audioProbe.durationSeconds, 2.0, accuracy: 0.25)
+        XCTAssertEqual(Double(audioProbe.durationUs) / 1_000_000.0, 2.0, accuracy: 0.25)
 
         // 3. Persist & reload multi-track timeline project
-        let projectStore = try AVIRAProjectFileStore(rootURL: rootDir.appendingPathComponent("projects", isDirectory: true))
+        let projectStore = try AVIRAProjectFileStore(directoryURL: rootDir.appendingPathComponent("projects", isDirectory: true))
         var document = try AVIRATestDocuments.document(canvasWidth: 640, canvasHeight: 480)
         let durationUs: Int64 = 2_000_000
         document.tracks[0].clips = [
@@ -63,7 +63,7 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
             AVIRATimelineAsset(id: importedVideo.id, kind: .video, uri: importedVideo.url.absoluteString, name: "clip.mov", durationUs: durationUs),
             AVIRATimelineAsset(id: importedAudio.id, kind: .audio, uri: importedAudio.url.absoluteString, name: "track.caf", durationUs: durationUs),
         ]
-        try await projectStore.save(document: document)
+        try await projectStore.save(document)
 
         let reloaded = try await projectStore.load(projectID: document.id)
         XCTAssertNotNil(reloaded)
@@ -75,8 +75,7 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         resolver.urlsByAssetID[importedAudio.id] = importedAudio.url
 
         // 4. Verify composition A/V track synchronization
-        let composer = AVIRATimelineComposer()
-        let compositionPlan = try await composer.build(document: loadedDoc, resolver: resolver)
+        let compositionPlan = try await AVIRATimelineComposer.makePlan(document: loadedDoc, resolver: resolver)
         let compVideoTracks = try await compositionPlan.composition.loadTracks(withMediaType: .video)
         let compAudioTracks = try await compositionPlan.composition.loadTracks(withMediaType: .audio)
         XCTAssertFalse(compVideoTracks.isEmpty, "Composition must contain a video track")

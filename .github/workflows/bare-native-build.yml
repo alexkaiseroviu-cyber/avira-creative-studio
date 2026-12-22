@@ -2,9 +2,6 @@ name: AVIRA Bare Native Builds
 
 on:
   pull_request:
-    # Migration slices are stacked on the integration branch (issue #64), so
-    # verification must run for pull requests targeting any branch, not only
-    # main. Path filters below still scope each workflow to relevant changes.
     paths:
       - "app/**"
       - "components/**"
@@ -12,6 +9,7 @@ on:
       - "features/**"
       - "modules/**"
       - "ios/**"
+      - "native/AVIRAStudioCore/**"
       - "navigation/**"
       - "lib/**"
       - "index.js"
@@ -35,7 +33,7 @@ concurrency:
 
 jobs:
   ios:
-    name: iOS simulator compile
+    name: iOS simulator build & runtime UI verification
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -59,13 +57,33 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/avira-rn-cli/node_modules
         run: cd ios && pod install --repo-update
-      - name: Build iOS simulator app
+      - name: Select and boot iOS Simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "Booting iOS Simulator $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+      - name: Build and run iOS simulator runtime UI tests
         run: >-
           xcodebuild
           -workspace ios/AVIRA.xcworkspace
           -scheme AVIRA
           -configuration Debug
           -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator'
+          -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"
           CODE_SIGNING_ALLOWED=NO
-          build
+          test

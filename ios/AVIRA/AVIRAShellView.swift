@@ -405,6 +405,7 @@ struct AVIRAShellProjectOverview: View {
                                     showingEditor = true
                                 }
                                 .accessibilityHint("Opens the native timeline editor with playback, import, and export.")
+                                .accessibilityIdentifier("project-overview-open-editor")
                             }
                         }
                         .padding(22)
@@ -488,7 +489,7 @@ struct AVIRAShellCreateView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 12) {
                             AVIRASectionHeader(title: "Start something")
-                            Text("Pick a tool. Video projects are native today; the remaining editors follow the migration plan.")
+                            Text("Create a video project, edit a photo, or render a device wallpaper natively.")
                                 .font(AVIRADesignSystem.bodyFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                         }

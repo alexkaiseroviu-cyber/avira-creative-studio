@@ -194,6 +194,12 @@ final class AVIRATimelineEditorModel: ObservableObject {
 
     // MARK: Transport
 
+    func handleScenePhaseChange(_ phase: ScenePhase) {
+        if phase != .active {
+            engine.handleAppWillResignActive()
+        }
+    }
+
     func togglePlayPause() {
         AVIRADesignSystem.haptic(.light)
         engine.togglePlayPause()
@@ -504,8 +510,10 @@ struct AVIRANativeTimelineEditorView: View {
 
     @StateObject private var model = AVIRATimelineEditorModel()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingImporter = false
     @State private var showingExport = false
+    @State private var showingMissingMedia = false
 
     init(projectID: String) {
         self.projectID = projectID
@@ -539,6 +547,7 @@ struct AVIRANativeTimelineEditorView: View {
                     model.close()
                     dismiss()
                 }
+                .accessibilityIdentifier("timeline-editor-close")
             }
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
@@ -552,6 +561,7 @@ struct AVIRANativeTimelineEditorView: View {
                 }
                 .disabled(model.document == nil || model.isReadOnly || model.isImporting)
                 .accessibilityLabel("Import media")
+                .accessibilityIdentifier("timeline-editor-import")
 
                 Button {
                     showingExport = true
@@ -560,6 +570,7 @@ struct AVIRANativeTimelineEditorView: View {
                 }
                 .disabled(model.document == nil)
                 .accessibilityLabel("Export")
+                .accessibilityIdentifier("timeline-editor-export")
             }
         }
         .tint(AVIRADesignSystem.accent)
@@ -578,6 +589,25 @@ struct AVIRANativeTimelineEditorView: View {
         .sheet(isPresented: $showingExport) {
             AVIRAEditorExportSheet(model: model)
         }
+        .sheet(isPresented: $showingMissingMedia) {
+            NavigationStack {
+                ZStack {
+                    AVIRADesignSystem.background.ignoresSafeArea()
+                    ScrollView {
+                        AVIRAMissingMediaRecoveryView(model: model)
+                            .padding(.horizontal, 16)
+                    }
+                }
+                .navigationTitle("Missing Media")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { showingMissingMedia = false }
+                    }
+                }
+                .preferredColorScheme(.dark)
+            }
+        }
         .alert("Editor", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -595,6 +625,9 @@ struct AVIRANativeTimelineEditorView: View {
             Text(model.noticeMessage ?? "")
         }
         .task { await model.open(projectID: projectID) }
+        .onChange(of: scenePhase) { newPhase in
+            model.handleScenePhaseChange(newPhase)
+        }
         .onDisappear { model.close() }
         .preferredColorScheme(.dark)
     }
@@ -604,6 +637,16 @@ struct AVIRANativeTimelineEditorView: View {
             canvas(document: document)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
+
+            if model.integrityReport?.hasMissingMedia == true {
+                Button {
+                    showingMissingMedia = true
+                } label: {
+                    AVIRAStatusBanner(kind: .error("Missing media detected — tap to relink."))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("timeline-editor-missing-media-banner")
+            }
 
             AVIRAEditorTransportBar(model: model)
 

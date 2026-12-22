@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 import AVIRAStudioCore
 
 // Native SwiftUI wallpaper studio (issue #64, migration slice 6).
@@ -183,6 +184,7 @@ struct AVIRAWallpaperEditorView: View {
     @StateObject private var model = AVIRAWallpaperEditorModel()
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var showingFileImporter = false
 
     var body: some View {
         NavigationStack {
@@ -199,11 +201,30 @@ struct AVIRAWallpaperEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Close") { dismiss() }
+                        .accessibilityIdentifier("wallpaper-editor-close")
                 }
             }
         }
         .onChange(of: selectedPhotoItem) { newItem in
             loadPhotoItem(newItem)
+        }
+    }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+                model.selectImage(image)
+            } else {
+                model.errorMessage = "Could not decode the selected image file."
+            }
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError {
+                model.errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -237,8 +258,15 @@ struct AVIRAWallpaperEditorView: View {
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                AVIRAPrimaryButton(title: "Choose Photo") {}
+            VStack(spacing: 12) {
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                    AVIRAPrimaryButtonLabel(title: "Choose Photo")
+                }
+                .accessibilityIdentifier("wallpaper-editor-choose-photo")
+                AVIRAGhostButton(title: "Import from Files") {
+                    showingFileImporter = true
+                }
+                .accessibilityIdentifier("wallpaper-editor-import-files")
             }
             .padding(.horizontal, 24)
             Spacer()

@@ -2,6 +2,9 @@ import Foundation
 #if canImport(CoreImage)
 import CoreImage
 #endif
+#if canImport(ImageIO)
+import ImageIO
+#endif
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -55,27 +58,36 @@ public enum AVIRAPhotoRenderEngine {
 
         var output = input
 
-        // 1. Rotation (quarter turns)
+        // 1. Rotation (quarter turns, preserving a zero-based origin)
         let rotation = AVIRAPhotoCrop.normalizeRotation(document.crop.rotation)
         if rotation != 0 {
             output = rotate(output, degrees: rotation)
         }
 
-        // 2. Crop to geometry (in the rotated frame)
-        let cropRect = CGRect(x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height)
-        output = output.cropped(to: cropRect)
+        // 2. Crop to geometry (in the rotated frame; convert top-left y to CI bottom-left y)
+        let extent = output.extent
+        let ciY = extent.origin.y + max(0, extent.height - CGFloat(geometry.y + geometry.height))
+        let cropRect = CGRect(
+            x: extent.origin.x + CGFloat(geometry.x),
+            y: ciY,
+            width: CGFloat(geometry.width),
+            height: CGFloat(geometry.height)
+        ).intersection(extent)
+        if !cropRect.isEmpty {
+            output = output.cropped(to: cropRect)
+        }
 
         // 3. Adjustment filter chain
         if !params.isIdentity {
             output = applyAdjustments(output, params: params)
         }
 
-        let context = CIContext(options: [.useSoftwareRenderer: false])
+        let context = CIContext(options: nil)
         guard let cgImage = context.createCGImage(output, from: output.extent) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not create CGImage from rendered output")
         }
         #if canImport(UIKit)
-        return PhotoImage(cgImage: cgImage, scale: source.scale, orientation: source.imageOrientation)
+        return PhotoImage(cgImage: cgImage, scale: source.scale, orientation: .up)
         #elseif canImport(AppKit)
         return PhotoImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
         #else
@@ -97,26 +109,33 @@ public enum AVIRAPhotoRenderEngine {
     private static func applyAdjustments(_ input: CIImage, params: AVIRAPhotoRenderParams) -> CIImage {
         var output = input
 
-        // Exposure + brightness + contrast + saturation via CIColorControls
-        if params.exposureEv != 0 || params.brightness != 0 || params.contrast != 1 || params.saturation != 1 {
-            if let filter = CIFilter(name: "CIColorControls") {
+        // Exposure via CIExposureAdjust (inputEV is not valid on CIColorControls)
+        if params.exposureEv != 0 {
+            if let filter = CIFilter(name: "CIExposureAdjust") {
                 filter.setValue(output, forKey: kCIInputImageKey)
-                filter.setValue(params.exposureEv, forKey: "inputEV")
-                filter.setValue(params.brightness, forKey: "inputBrightness")
-                filter.setValue(params.contrast, forKey: "inputContrast")
-                filter.setValue(params.saturation, forKey: "inputSaturation")
+                filter.setValue(params.exposureEv, forKey: kCIInputEVKey)
                 output = filter.outputImage ?? output
             }
         }
 
-        // Warmth via CITemperatureAndTint (white balance shift)
+        // Brightness + contrast + saturation via CIColorControls
+        if params.brightness != 0 || params.contrast != 1 || params.saturation != 1 {
+            if let filter = CIFilter(name: "CIColorControls") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(params.brightness, forKey: kCIInputBrightnessKey)
+                filter.setValue(params.contrast, forKey: kCIInputContrastKey)
+                filter.setValue(params.saturation, forKey: kCIInputSaturationKey)
+                output = filter.outputImage ?? output
+            }
+        }
+
+        // Warmth via CITemperatureAndTint (requires CIVector, not Double)
         if params.temperatureDelta != 0 {
-            // Neutral is 6500K; positive delta = warmer (lower Kelvin toward target)
-            let clamped = max(-3000, min(3000, params.temperatureDelta))
+            let clamped = max(-3000.0, min(3000.0, params.temperatureDelta))
             if let filter = CIFilter(name: "CITemperatureAndTint") {
                 filter.setValue(output, forKey: kCIInputImageKey)
-                filter.setValue(6500.0, forKey: "inputNeutral")
-                filter.setValue(6500.0 - clamped, forKey: "inputTargetNeutral")
+                filter.setValue(CIVector(x: 6500.0, y: 0.0), forKey: "inputNeutral")
+                filter.setValue(CIVector(x: 6500.0 - clamped, y: 0.0), forKey: "inputTargetNeutral")
                 output = filter.outputImage ?? output
             }
         }
@@ -126,20 +145,26 @@ public enum AVIRAPhotoRenderEngine {
 
     private static func rotate(_ input: CIImage, degrees: Int) -> CIImage {
         let normalized = AVIRAPhotoCrop.normalizeRotation(degrees)
-        guard normalized != 0 else { return input }
-        let angle = Double(normalized) * .pi / 180.0
-        guard let filter = CIFilter(name: "CIRotate") else { return input }
-        filter.setValue(input, forKey: kCIInputImageKey)
-        filter.setValue(angle, forKey: "inputAngle")
-        return filter.outputImage ?? input
+        switch normalized {
+        case 90:
+            return input.oriented(.right)
+        case 180:
+            return input.oriented(.down)
+        case 270:
+            return input.oriented(.left)
+        default:
+            return input
+        }
     }
 
     // MARK: - Platform bridge
 
     private static func coreImageFrom(_ image: PhotoImage) -> CIImage? {
         #if canImport(UIKit)
-        guard let cgImage = image.cgImage else { return nil }
-        return CIImage(cgImage: cgImage)
+        if let cgImage = image.cgImage {
+            return CIImage(cgImage: cgImage)
+        }
+        return image.ciImage
         #elseif canImport(AppKit)
         guard let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff),

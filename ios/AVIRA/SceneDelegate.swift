@@ -8,13 +8,14 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   var window: UIWindow?
   var reactNativeFactory: RCTReactNativeFactory?
 
-  /// Opt-in native SwiftUI shell (issue #64 slice 1). Launch with
-  /// "-AVIRANativeShell" or set the AVIRANativeShellEnabled user default to
-  /// boot the SwiftUI shell. React Native remains the shipped default until
-  /// every call site has a native replacement (issue rule 8).
+  /// Native SwiftUI shell is the default shipped entry point (issue #64).
+  /// Pass "-AVIRALegacyReactNative" or set AVIRALegacyReactNativeEnabled in
+  /// UserDefaults only when explicitly testing the legacy React Native shell.
   static var nativeShellEnabled: Bool {
-    ProcessInfo.processInfo.arguments.contains("-AVIRANativeShell")
-      || UserDefaults.standard.bool(forKey: "AVIRANativeShellEnabled")
+    let legacyRequested =
+      ProcessInfo.processInfo.arguments.contains("-AVIRALegacyReactNative")
+      || UserDefaults.standard.bool(forKey: "AVIRALegacyReactNativeEnabled")
+    return !legacyRequested
   }
 
   func scene(
@@ -45,7 +46,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     dependencyProvider = RCTAppDependencyProvider()
     reactNativeFactory = RCTReactNativeFactory(delegate: self)
     window = UIWindow(windowScene: windowScene)
-    
+
     #if DEBUG
     let devMenuConfiguration = RCTDevMenuConfiguration(
       devMenuEnabled: true,
@@ -54,20 +55,15 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     )
     reactNativeFactory?.devMenuConfiguration = devMenuConfiguration
     #endif
-    
+
     reactNativeFactory?.startReactNative(
       withModuleName: "AVIRA",
       in: window,
       connectionOptions: connectionOptions
     )
-
-   
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-    // In the native shell, URLs go to the native router: OAuth callbacks to
-    // the auth service, other deep links to the SwiftUI shell. Forwarding
-    // into React Native would touch an unstarted bridge.
     if Self.nativeShellEnabled {
       for context in URLContexts {
         Task { @MainActor in

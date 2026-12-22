@@ -41,6 +41,7 @@
 		E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */; };
 		A7B400000000000000000002 /* AVIRANativeTimelineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */; };
 		A7B400000000000000000004 /* AVIRAMissingMediaRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B400000000000000000003 /* AVIRAMissingMediaRecoveryView.swift */; };
+		F1A000000000000000000001 /* AVIRAUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000002 /* AVIRAUITests.swift */; };
 /* End PBXBuildFile section */
 
 		C33D00000000000000000001 /* AVIRANativeWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeWorkspaceView.swift; path = AVIRA/AVIRANativeWorkspaceView.swift; sourceTree = "<group>"; };
@@ -68,6 +69,8 @@
 		E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeURLRouter.swift; path = AVIRA/AVIRANativeURLRouter.swift; sourceTree = "<group>"; };
 		A7B400000000000000000001 /* AVIRANativeTimelineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeTimelineEditorView.swift; path = AVIRA/AVIRANativeTimelineEditorView.swift; sourceTree = "<group>"; };
 		A7B400000000000000000003 /* AVIRAMissingMediaRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAMissingMediaRecoveryView.swift; path = AVIRA/AVIRAMissingMediaRecoveryView.swift; sourceTree = "<group>"; };
+		F1A000000000000000000002 /* AVIRAUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AVIRAUITests.swift; sourceTree = "<group>"; };
+		F1A000000000000000000003 /* AVIRAUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AVIRAUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +80,13 @@
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-AVIRA.a in Frameworks */,
 				A11A00000000000000000001 /* AVIRAStudioCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -129,6 +139,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07FAE1A68108700A75B9A /* AVIRA */,
+				F1A000000000000000000005 /* AVIRAUITests */,
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
@@ -143,6 +154,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* AVIRA.app */,
+				F1A000000000000000000003 /* AVIRAUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -154,6 +166,14 @@
 				5709B34CF0A7D63546082F79 /* Pods-AVIRA.release.xcconfig */,
 			);
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		F1A000000000000000000005 /* AVIRAUITests */ = {
+			isa = PBXGroup;
+			children = (
+				F1A000000000000000000002 /* AVIRAUITests.swift */,
+			);
+			path = AVIRAUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -183,6 +203,23 @@
 			);
 			productType = "com.apple.product-type.application";
 		};
+		F1A000000000000000000006 /* AVIRAUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1A000000000000000000007 /* Build configuration list for PBXNativeTarget "AVIRAUITests" */;
+			buildPhases = (
+				F1A000000000000000000008 /* Sources */,
+				F1A000000000000000000004 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1A000000000000000000011 /* PBXTargetDependency */,
+			);
+			name = AVIRAUITests;
+			productName = AVIRAUITests;
+			productReference = F1A000000000000000000003 /* AVIRAUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -191,6 +228,9 @@
 			attributes = {
 				LastUpgradeCheck = 1210;
 				TargetAttributes = {
+					F1A000000000000000000006 = {
+						TestTargetID = 13B07F861A680F5B00A75B9A;
+					};
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1120;
 					};
@@ -213,6 +253,7 @@
 			);
 			targets = (
 				13B07F861A680F5B00A75B9A /* AVIRA */,
+				F1A000000000000000000006 /* AVIRAUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -327,7 +368,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F1A000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1A000000000000000000001 /* AVIRAUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F1A000000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 13B07F861A680F5B00A75B9A /* AVIRA */;
+			targetProxy = F1A000000000000000000010 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -527,6 +584,53 @@
 			};
 			name = Release;
 		};
+		F1A000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.avira.studio.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AVIRA;
+			};
+			name = Debug;
+		};
+		F1A000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.avira.studio.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AVIRA;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -544,6 +648,15 @@
 			buildConfigurations = (
 				83CBBA201A601CBA00E9B192 /* Debug */,
 				83CBBA211A601CBA00E9B192 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1A000000000000000000007 /* Build configuration list for PBXNativeTarget "AVIRAUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1A000000000000000000012 /* Debug */,
+				F1A000000000000000000013 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

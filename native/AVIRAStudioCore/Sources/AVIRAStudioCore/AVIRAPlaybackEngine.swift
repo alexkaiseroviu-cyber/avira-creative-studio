@@ -75,7 +75,7 @@ public final class AVIRAPlaybackEngine {
             let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard rawType == AVAudioSession.InterruptionType.began.rawValue else { return }
             MainActor.assumeIsolated {
-                self?.pause()
+                self?.handleInterruptionBegan()
             }
         }
         #endif
@@ -202,6 +202,7 @@ public final class AVIRAPlaybackEngine {
             publish()
             return
         }
+        configureAudioSessionIfAvailable()
         player.play()
         state.isPlaying = true
         publish()
@@ -211,6 +212,26 @@ public final class AVIRAPlaybackEngine {
         player.pause()
         state.isPlaying = false
         publish()
+    }
+
+    /// Pauses playback in response to an audio session interruption.
+    public func handleInterruptionBegan() {
+        guard state.isPlaying else { return }
+        pause()
+    }
+
+    /// Pauses playback when the app resigns active or enters the background.
+    public func handleAppWillResignActive() {
+        guard state.isPlaying else { return }
+        pause()
+    }
+
+    private func configureAudioSessionIfAvailable() {
+        #if canImport(AVAudioSession) && os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback)
+        try? session.setActive(true)
+        #endif
     }
 
     public func togglePlayPause() {

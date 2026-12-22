@@ -100,6 +100,38 @@ struct AVIRACard<Content: View>: View {
   }
 }
 
+/// Non-interactive visual label styled like `AVIRAPrimaryButton`.
+/// Use this inside controls that own their own tap gesture (such as
+/// `PhotosPicker`) so a nested `Button` does not swallow the tap.
+struct AVIRAPrimaryButtonLabel: View {
+  let title: String
+  var isLoading = false
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if isLoading {
+        ProgressView()
+          .tint(.black.opacity(0.8))
+      }
+      Text(title)
+        .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+        .foregroundStyle(.black.opacity(0.85))
+    }
+    .frame(maxWidth: .infinity, minHeight: 50)
+    .background(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .fill(
+          LinearGradient(
+            colors: [AVIRADesignSystem.accent, AVIRADesignSystem.success],
+            startPoint: .leading,
+            endPoint: .trailing
+          )
+        )
+    )
+    .opacity(isLoading ? 0.8 : 1)
+  }
+}
+
 struct AVIRAPrimaryButton: View {
   let title: String
   var isLoading = false
@@ -110,30 +142,10 @@ struct AVIRAPrimaryButton: View {
       AVIRADesignSystem.haptic(.medium)
       action()
     } label: {
-      HStack(spacing: 10) {
-        if isLoading {
-          ProgressView()
-            .tint(.black.opacity(0.8))
-        }
-        Text(title)
-          .font(AVIRADesignSystem.bodyFont.weight(.semibold))
-          .foregroundStyle(.black.opacity(0.85))
-      }
-      .frame(maxWidth: .infinity, minHeight: 50)
-      .background(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .fill(
-            LinearGradient(
-              colors: [AVIRADesignSystem.accent, AVIRADesignSystem.success],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
-          )
-      )
+      AVIRAPrimaryButtonLabel(title: title, isLoading: isLoading)
     }
     .buttonStyle(.plain)
     .disabled(isLoading)
-    .opacity(isLoading ? 0.8 : 1)
   }
 }
 

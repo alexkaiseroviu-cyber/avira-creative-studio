@@ -2,9 +2,6 @@ name: AVIRA Apple Native Core
 
 on:
   pull_request:
-    # Migration slices are stacked on the integration branch (issue #64), so
-    # verification must run for pull requests targeting any branch, not only
-    # main. Path filters below still scope each workflow to relevant changes.
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
@@ -13,6 +10,7 @@ on:
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,9 +21,9 @@ concurrency:
 
 jobs:
   swift-package:
-    name: Swift package tests
+    name: Swift package tests (macOS + iOS Simulator)
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -37,7 +35,30 @@ jobs:
           xcodebuild -version
       - name: Verify Swift toolchain
         run: swift --version
-      - name: Build native core
+      - name: Build native core (macOS)
         run: swift build --package-path native/AVIRAStudioCore
-      - name: Run native core tests
+      - name: Run native core tests (macOS)
         run: swift test --package-path native/AVIRAStudioCore
+      - name: Run native core tests on iOS Simulator
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Using iOS Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          cd native/AVIRAStudioCore
+          xcodebuild test \
+            -scheme AVIRAStudioCore \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO

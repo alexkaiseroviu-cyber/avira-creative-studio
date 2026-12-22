@@ -173,6 +173,6 @@ final class AVIRAOAuthService: ObservableObject {
   private static func isCancellation(_ error: Error) -> Bool {
     let nsError = error as NSError
     return nsError.domain == ASWebAuthenticationSessionErrorDomain
-      && nsError.code == (ASWebAuthenticationSessionError.canceled as NSError).code
+      && nsError.code == ASWebAuthenticationSessionError.Code.canceledLogin.rawValue
   }
 }

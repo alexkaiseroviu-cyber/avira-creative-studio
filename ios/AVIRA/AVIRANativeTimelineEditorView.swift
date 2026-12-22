@@ -382,6 +382,13 @@ final class AVIRATimelineEditorModel: ObservableObject {
         }
     }
 
+    /// Replaces the in-memory document with one reloaded from the project store
+    /// (used by missing-media recovery after reconcile). Does not save.
+    func applyReloadedDocument(_ reloaded: AVIRATimelineDocument) async {
+        document = reloaded
+        await reloadPlayback(preservingPlayheadUs: reloaded.playheadUs)
+    }
+
     // MARK: Export
 
     func startExport() {

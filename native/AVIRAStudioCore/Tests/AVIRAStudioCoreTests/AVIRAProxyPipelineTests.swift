@@ -20,7 +20,9 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         }
         let engine = AVIRAProxyEngine(cacheDirectory: cache)
 
-        var progressValues: [Double] = []
+        // The progress callback is @Sendable and runs on the engine's polling
+        // task, so the captured values are guarded by a lock.
+        let progressValues = AVIRAProgressRecorder()
         let record = try await engine.generate(
             assetID: "asset-v",
             sourceURL: sourceURL,
@@ -33,7 +35,7 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         XCTAssertEqual(record.preset, .light)
         XCTAssertTrue(FileManager.default.fileExists(atPath: record.url.path))
         XCTAssertGreaterThan(record.sizeBytes, 0)
-        XCTAssertEqual(progressValues.last ?? 0, 1.0, accuracy: 0.001)
+        XCTAssertEqual(progressValues.values.last ?? 0, 1.0, accuracy: 0.001)
 
         // The proxy is real, playable media with a video track.
         let proxyAsset = AVURLAsset(url: record.url, options: nil)
@@ -176,5 +178,24 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         _ = try await engine.generate(assetID: "asset-v", sourceURL: sourceURL, preset: .light) { _ in }
         let remaining = try FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
         XCTAssertTrue(remaining.isEmpty, "The cache budget must evict proxies that exceed it: \(remaining)")
+    }
+}
+
+/// Lock-protected collector for progress callbacks delivered from concurrently
+/// executing tasks.
+private final class AVIRAProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Double] = []
+
+    func append(_ value: Double) {
+        lock.lock()
+        storage.append(value)
+        lock.unlock()
+    }
+
+    var values: [Double] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
     }
 }

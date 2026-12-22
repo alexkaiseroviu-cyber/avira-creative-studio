@@ -80,6 +80,12 @@ public actor AVIRAProxyEngine {
     /// before the export session exists.
     private var generationInFlight = false
     private var cancellationRequested = false
+    /// Coordinates starting the export with cancellation. `cancelExport()` on a
+    /// session whose export has not started yet is not a defined operation, and
+    /// cancellation can arrive from the progress callback on another thread, so
+    /// a cancel that lands before the export starts is recorded here and the
+    /// export is never started (see `AVIRAProxyExportStart`).
+    private var exportStart: AVIRAProxyExportStart?
 
     public init(
         cacheDirectory: URL,
@@ -114,6 +120,7 @@ public actor AVIRAProxyEngine {
             cancellationRequested = false
             activeSession = nil
             activeAssetID = nil
+            exportStart = nil
         }
         guard fileManager.fileExists(atPath: sourceURL.path) else {
             throw AVIRAProxyError.sourceMissing
@@ -133,8 +140,10 @@ public actor AVIRAProxyEngine {
         guard let session = AVAssetExportSession(asset: sourceAsset, presetName: preset.exportPreset) else {
             throw AVIRAProxyError.generationFailed("The system could not create a proxy encoder for this media.")
         }
+        let start = AVIRAProxyExportStart()
         activeSession = session
         activeAssetID = assetID
+        exportStart = start
         if cancellationRequested {
             throw AVIRAProxyError.cancelled
         }
@@ -147,7 +156,7 @@ public actor AVIRAProxyEngine {
         session.shouldOptimizeForNetworkUse = true
 
         do {
-            try await runSession(session, onProgress: onProgress)
+            try await runSession(session, start: start, onProgress: onProgress)
         } catch {
             try? fileManager.removeItem(at: temporaryURL)
             if cancellationRequested { throw AVIRAProxyError.cancelled }
@@ -201,7 +210,12 @@ public actor AVIRAProxyEngine {
     public func cancelActiveGeneration() {
         guard generationInFlight else { return }
         cancellationRequested = true
-        activeSession?.cancelExport()
+        // Only cancel an export that has actually started. If it has not, the
+        // start gate records the cancellation and runSession reports it
+        // without ever calling exportAsynchronously.
+        if let session = activeSession, exportStart?.requestCancellation() ?? true {
+            session.cancelExport()
+        }
     }
 
     /// Returns the persisted proxy record when the proxy file still exists.
@@ -270,6 +284,7 @@ public actor AVIRAProxyEngine {
 
     private func runSession(
         _ session: AVAssetExportSession,
+        start: AVIRAProxyExportStart,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         let pollTask = Task {
@@ -283,6 +298,19 @@ public actor AVIRAProxyEngine {
 
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // Atomically claim the start. A cancellation recorded before this
+                // point means the export must not be started at all.
+                switch start.beginExport() {
+                case .start:
+                    break
+                case .cancelledBeforeStart:
+                    continuation.resume(throwing: AVIRAProxyError.cancelled)
+                    return
+                case .alreadyStarted:
+                    // Never start the same export session twice; the first start's
+                    // completion handler resumes this continuation.
+                    return
+                }
                 session.exportAsynchronously { [weak session] in
                     guard let session else {
                         continuation.resume(throwing: AVIRAProxyError.generationFailed("The proxy encoder was released."))
@@ -304,7 +332,11 @@ public actor AVIRAProxyEngine {
                 }
             }
         } onCancel: {
-            session.cancelExport()
+            // Task cancellation follows the same start gate, so an unstarted
+            // session is never sent cancelExport().
+            if start.requestCancellation() {
+                session.cancelExport()
+            }
         }
     }
 
@@ -358,5 +390,49 @@ public actor AVIRAProxyEngine {
                 sourceDurationUs: 0
             )
         }
+    }
+}
+
+/// Thread-safe gate deciding whether a proxy export starts or is cancelled
+/// before it starts.
+///
+/// The progress callback runs on the polling task and may request cancellation
+/// from outside the engine actor, so the decision "has the export started?"
+/// must be atomic with respect to cancellation. Exactly one of the two wins:
+/// either the export begins, and a later cancellation calls `cancelExport()`
+/// on the running session, or the cancellation is recorded first, and the
+/// export is never started and reports `cancelled`.
+final class AVIRAProxyExportStart: @unchecked Sendable {
+    enum Decision {
+        case start
+        case cancelledBeforeStart
+        case alreadyStarted
+    }
+
+    private let lock = NSLock()
+    private var started = false
+    private var cancelledBeforeStart = false
+
+    /// Claims the right to start the export exactly once. Returns
+    /// `cancelledBeforeStart` when cancellation was already requested, in which
+    /// case the caller must not start the export, and `alreadyStarted` if the
+    /// export was already started.
+    func beginExport() -> Decision {
+        lock.lock()
+        defer { lock.unlock() }
+        if started { return .alreadyStarted }
+        if cancelledBeforeStart { return .cancelledBeforeStart }
+        started = true
+        return .start
+    }
+
+    /// Records a cancellation. Returns true when the export has already
+    /// started and the caller should cancel the running session.
+    func requestCancellation() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if started { return true }
+        cancelledBeforeStart = true
+        return false
     }
 }

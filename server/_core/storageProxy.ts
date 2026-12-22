@@ -12,7 +12,10 @@ export function isSafeStorageKey(key: string): boolean {
 
 export function registerStorageProxy(app: Express) {
   app.get("/manus-storage/*", async (req, res) => {
-    const key = (req.params as Record<string, string>)[0];
+    // Express 5 exposes a named wildcard ("/manus-storage/*") as a string[]
+    // of path segments under params[0]; older typings exposed a string.
+    const wildcard = (req.params as Record<string, string | string[] | undefined>)[0];
+    const key = Array.isArray(wildcard) ? wildcard.join("/") : wildcard;
     if (!key || !isSafeStorageKey(key)) {
       res.status(400).send("Invalid storage key");
       return;

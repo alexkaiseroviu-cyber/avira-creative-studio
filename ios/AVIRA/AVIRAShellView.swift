@@ -45,6 +45,8 @@ final class AVIRAShellModel: ObservableObject {
     @Published var selectedTab: AVIRAShellTab = .home
     @Published var openedProjectID: String?
     @Published var isVectraPresented = false
+    @Published var isPhotoEditorPresented = false
+    @Published var isWallpaperEditorPresented = false
 
     func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == Self.urlScheme else { return }
@@ -55,6 +57,12 @@ final class AVIRAShellModel: ObservableObject {
         case "create": selectedTab = .create
         case "assets": selectedTab = .assets
         case "profile": selectedTab = .profile
+        case "photo-edit":
+            selectedTab = .create
+            isPhotoEditorPresented = true
+        case "wallpaper":
+            selectedTab = .create
+            isWallpaperEditorPresented = true
         case "vectra":
             selectedTab = .profile
             isVectraPresented = true
@@ -98,6 +106,16 @@ public struct AVIRAShellView: View {
         .tint(AVIRADesignSystem.accent)
         .preferredColorScheme(.dark)
         .onOpenURL { shell.handleDeepLink($0) }
+        .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
+            NavigationStack {
+                AVIRAPhotoEditorView()
+            }
+        }
+        .fullScreenCover(isPresented: $shell.isWallpaperEditorPresented) {
+            NavigationStack {
+                AVIRAWallpaperEditorView()
+            }
+        }
     }
 }
 
@@ -179,18 +197,22 @@ struct AVIRAShellHomeView: View {
                 }
                 AVIRAShellToolCard(
                     title: "Photo editor",
-                    detail: "Runs in the React Native workspace today. The native SwiftUI replacement is planned for migration slice 6.",
+                    detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
                     symbol: "photo",
-                    actionTitle: nil,
-                    action: {}
-                )
+                    actionTitle: "Open Editor"
+                ) {
+                    AVIRADesignSystem.haptic(.medium)
+                    shell.isPhotoEditorPresented = true
+                }
                 AVIRAShellToolCard(
                     title: "Wallpaper studio",
-                    detail: "Runs in the React Native workspace today. The native SwiftUI replacement is planned for migration slice 6.",
+                    detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                     symbol: "iphone.gen3",
-                    actionTitle: nil,
-                    action: {}
-                )
+                    actionTitle: "Open Studio"
+                ) {
+                    AVIRADesignSystem.haptic(.medium)
+                    shell.isWallpaperEditorPresented = true
+                }
             }
         }
     }
@@ -463,18 +485,22 @@ struct AVIRAShellCreateView: View {
                             }
                             AVIRAShellToolCard(
                                 title: "Photo edit",
-                                detail: "The React Native editor is the shipped implementation. The native photo editor is planned for migration slice 6.",
+                                detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
                                 symbol: "photo",
-                                actionTitle: nil,
-                                action: {}
-                            )
+                                actionTitle: "Open Editor"
+                            ) {
+                                AVIRADesignSystem.haptic(.medium)
+                                shell.isPhotoEditorPresented = true
+                            }
                             AVIRAShellToolCard(
                                 title: "Wallpaper",
-                                detail: "The React Native studio is the shipped implementation. The native wallpaper studio is planned for migration slice 6.",
+                                detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                                 symbol: "iphone.gen3",
-                                actionTitle: nil,
-                                action: {}
-                            )
+                                actionTitle: "Open Studio"
+                            ) {
+                                AVIRADesignSystem.haptic(.medium)
+                                shell.isWallpaperEditorPresented = true
+                            }
                         }
                     }
                     .padding(.horizontal, 16)

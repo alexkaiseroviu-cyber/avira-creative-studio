@@ -133,8 +133,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       jose:
-        specifier: 6.1.0
-        version: 6.1.0
+        specifier: 6.3.1
+        version: 6.3.1
       mysql2:
         specifier: ^3.26.1
         version: 3.26.1(@types/node@22.19.3)
@@ -3920,8 +3920,8 @@ packages:
     resolution: {integrity: sha512-/imKNG4EbWNrVjoNC/1H5/9GFy+tqjGBHCaSsN+P2RnPqjsLmv6UD3Ej+Kj8nBWaRAwyk7kK5ZUc+OEatnTR3A==}
     hasBin: true
 
-  jose@6.1.0:
-    resolution: {integrity: sha512-TTQJyoEoKcC1lscpVDCSsVgYzUDg/0Bt3WE//WiTPK6uOCQC2KZS4MpugbMWt/zyjkopgZoXhZuCi00gLudfUA==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -9965,7 +9965,7 @@ snapshots:
 
   jiti@1.21.7: {}
 
-  jose@6.1.0: {}
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 

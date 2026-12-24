@@ -19,6 +19,23 @@ enum AVIRADesignSystem {
   static let success = Color(red: 0.220, green: 0.831, blue: 0.580)
   static let danger = Color(red: 0.937, green: 0.325, blue: 0.312)
 
+  // OLED-black neutral tokens for Edge & Notch Navigation chrome
+  static let canvas = Color.black
+  static let oledSurface = Color(red: 0.035, green: 0.035, blue: 0.043)       // #09090B
+  static let elevatedSurface = Color(red: 0.078, green: 0.078, blue: 0.094)   // #141418
+  static let divider = Color(red: 0.153, green: 0.153, blue: 0.165)           // #27272A
+  static let positive = Color(red: 0.204, green: 0.827, blue: 0.600)          // #34D399
+  static let warning = Color(red: 0.961, green: 0.620, blue: 0.043)           // #F59E0B
+  static let error = Color(red: 0.937, green: 0.267, blue: 0.267)             // #EF4444
+
+  static let minTouchTarget: CGFloat = 44
+
+  static func edgeAnimation(reduceMotion: Bool) -> Animation {
+    reduceMotion
+      ? .linear(duration: 0.15)
+      : .spring(response: 0.32, dampingFraction: 0.86, blendDuration: 0.1)
+  }
+
   // MARK: - Type
 
   static let titleFont = Font.custom("AVIRADisplayPrototype-Regular", size: 30)

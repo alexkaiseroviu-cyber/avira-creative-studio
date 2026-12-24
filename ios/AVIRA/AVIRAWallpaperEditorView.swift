@@ -193,7 +193,7 @@ struct AVIRAWallpaperEditorView: View {
     @State private var showingFileImporter = false
 
     init(
-        model: AVIRAWallpaperEditorModel = AVIRAWallpaperEditorModel(),
+        model: AVIRAWallpaperEditorModel,
         edgeNav: AVIRAEdgeNavigationController? = nil,
         onClose: (() -> Void)? = nil
     ) {

@@ -500,7 +500,7 @@ struct AVIRAPhotoEditorView: View {
     @State private var showingFileImporter = false
 
     init(
-        model: AVIRAPhotoEditorModel = AVIRAPhotoEditorModel(),
+        model: AVIRAPhotoEditorModel,
         edgeNav: AVIRAEdgeNavigationController? = nil,
         onClose: (() -> Void)? = nil
     ) {

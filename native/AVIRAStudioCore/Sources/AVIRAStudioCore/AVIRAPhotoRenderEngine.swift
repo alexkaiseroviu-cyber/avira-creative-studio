@@ -312,10 +312,10 @@ public enum AVIRAPhotoRenderEngine {
         var output = input
 
         // Exposure (EV stops)
-        if abs(params.exposureEV) > 0.001 {
+        if abs(params.exposureEv) > 0.001 {
             if let filter = CIFilter(name: "CIExposureAdjust") {
                 filter.setValue(output, forKey: kCIInputImageKey)
-                filter.setValue(params.exposureEV, forKey: kCIInputEVKey)
+                filter.setValue(params.exposureEv, forKey: kCIInputEVKey)
                 output = filter.outputImage ?? output
             }
         }
@@ -332,8 +332,8 @@ public enum AVIRAPhotoRenderEngine {
         }
 
         // Warmth (temperature shift around 6500K neutral)
-        if abs(params.warmthKelvinDelta) > 1.0 {
-            let clamped = max(-3000.0, min(3000.0, params.warmthKelvinDelta))
+        if abs(params.temperatureDelta) > 1.0 {
+            let clamped = max(-3000.0, min(3000.0, params.temperatureDelta))
             if let filter = CIFilter(name: "CITemperatureAndTint") {
                 filter.setValue(output, forKey: kCIInputImageKey)
                 filter.setValue(CIVector(x: 6500.0, y: 0.0), forKey: "inputNeutral")

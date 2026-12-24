@@ -357,12 +357,12 @@ public func aviraComputeCropForAspect(
 public struct AVIRAPhotoEditSnapshot: Codable, Equatable, Sendable {
     public var adjustments: AVIRAPhotoAdjustments
     public var crop: AVIRAPhotoCrop
-    public var activePreset: AVIRAPhotoPreset?
+    public var activePreset: AVIRAPhotoPreset
 
     public init(
         adjustments: AVIRAPhotoAdjustments,
         crop: AVIRAPhotoCrop,
-        activePreset: AVIRAPhotoPreset?
+        activePreset: AVIRAPhotoPreset
     ) {
         self.adjustments = adjustments
         self.crop = crop

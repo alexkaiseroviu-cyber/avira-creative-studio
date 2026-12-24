@@ -208,6 +208,13 @@ struct AVIRAWallpaperEditorView: View {
         .onChange(of: selectedPhotoItem) { newItem in
             loadPhotoItem(newItem)
         }
+        .fileImporter(
+            isPresented: $showingFileImporter,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            handleFileImport(result)
+        }
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
@@ -269,6 +276,10 @@ struct AVIRAWallpaperEditorView: View {
                 .accessibilityIdentifier("wallpaper-editor-import-files")
             }
             .padding(.horizontal, 24)
+            if let error = model.errorMessage {
+                AVIRAStatusBanner(kind: .error(error))
+                    .padding(.horizontal, 24)
+            }
             Spacer()
         }
     }
@@ -438,7 +449,7 @@ struct AVIRAWallpaperEditorView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                AVIRAGhostButton(title: "Choose Different Photo") {}
+                AVIRAGhostButtonLabel(title: "Choose Different Photo")
             }
         }
     }

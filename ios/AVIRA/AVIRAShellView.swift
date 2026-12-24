@@ -117,14 +117,10 @@ public struct AVIRAShellView: View {
             }
         }
         .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
-            NavigationStack {
-                AVIRAPhotoEditorView()
-            }
+            AVIRAPhotoEditorView()
         }
         .fullScreenCover(isPresented: $shell.isWallpaperEditorPresented) {
-            NavigationStack {
-                AVIRAWallpaperEditorView()
-            }
+            AVIRAWallpaperEditorView()
         }
     }
 
@@ -302,6 +298,7 @@ struct AVIRAShellHomeView: View {
                 AVIRAPrimaryButton(title: "Continue") {
                     withAnimation(.easeOut(duration: 0.25)) { launchIntroShown = true }
                 }
+                .accessibilityIdentifier("launch-intro-continue")
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }

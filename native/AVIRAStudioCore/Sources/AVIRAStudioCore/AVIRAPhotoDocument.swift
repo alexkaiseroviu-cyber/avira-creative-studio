@@ -349,3 +349,146 @@ public func aviraComputeCropForAspect(
     let y = (frame.height - height) / 2
     return AVIRAPhotoCropGeometry(x: x, y: y, width: width, height: height, outputWidth: width, outputHeight: height)
 }
+
+
+// MARK: - Undo / Redo edit history
+
+/// Captures the editable state of an `AVIRAPhotoDocument` for undo/redo.
+public struct AVIRAPhotoEditSnapshot: Codable, Equatable, Sendable {
+    public var adjustments: AVIRAPhotoAdjustments
+    public var crop: AVIRAPhotoCrop
+    public var activePreset: AVIRAPhotoPreset?
+
+    public init(
+        adjustments: AVIRAPhotoAdjustments,
+        crop: AVIRAPhotoCrop,
+        activePreset: AVIRAPhotoPreset?
+    ) {
+        self.adjustments = adjustments
+        self.crop = crop
+        self.activePreset = activePreset
+    }
+
+    public init(document: AVIRAPhotoDocument) {
+        self.adjustments = document.adjustments
+        self.crop = document.crop
+        self.activePreset = document.activePreset
+    }
+}
+
+public extension AVIRAPhotoDocument {
+    var editSnapshot: AVIRAPhotoEditSnapshot {
+        AVIRAPhotoEditSnapshot(document: self)
+    }
+
+    mutating func applySnapshot(_ snapshot: AVIRAPhotoEditSnapshot) {
+        adjustments = snapshot.adjustments
+        crop = snapshot.crop
+        activePreset = snapshot.activePreset
+    }
+}
+
+/// Bounded undo/redo stack for non-destructive photo edits.
+public struct AVIRAPhotoEditHistory: Sendable, Equatable {
+    public let maxDepth: Int
+    private var undoStack: [AVIRAPhotoEditSnapshot] = []
+    private var redoStack: [AVIRAPhotoEditSnapshot] = []
+
+    public init(maxDepth: Int = 50) {
+        self.maxDepth = max(1, maxDepth)
+    }
+
+    public var canUndo: Bool { !undoStack.isEmpty }
+    public var canRedo: Bool { !redoStack.isEmpty }
+    public var undoCount: Int { undoStack.count }
+    public var redoCount: Int { redoStack.count }
+
+    /// Records a prior snapshot before a new edit is applied.
+    /// No-op if the snapshot is identical to the most recent undo entry.
+    public mutating func record(_ priorSnapshot: AVIRAPhotoEditSnapshot) {
+        if undoStack.last == priorSnapshot {
+            return
+        }
+        undoStack.append(priorSnapshot)
+        if undoStack.count > maxDepth {
+            undoStack.removeFirst(undoStack.count - maxDepth)
+        }
+        redoStack.removeAll()
+    }
+
+    /// Pops the previous snapshot and pushes `current` onto the redo stack.
+    public mutating func undo(current: AVIRAPhotoEditSnapshot) -> AVIRAPhotoEditSnapshot? {
+        guard let previous = undoStack.popLast() else { return nil }
+        redoStack.append(current)
+        if redoStack.count > maxDepth {
+            redoStack.removeFirst(redoStack.count - maxDepth)
+        }
+        return previous
+    }
+
+    /// Pops the next redo snapshot and pushes `current` onto the undo stack.
+    public mutating func redo(current: AVIRAPhotoEditSnapshot) -> AVIRAPhotoEditSnapshot? {
+        guard let next = redoStack.popLast() else { return nil }
+        undoStack.append(current)
+        if undoStack.count > maxDepth {
+            undoStack.removeFirst(undoStack.count - maxDepth)
+        }
+        return next
+    }
+
+    public mutating func clear() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+    }
+}
+
+// MARK: - Durable photo editor session persistence
+
+/// Persists the active photo editing session (document metadata + source image bytes)
+/// so editing state survives editor dismissal and app backgrounding.
+public struct AVIRAPhotoSessionStore: Sendable {
+    public let directoryURL: URL
+
+    private var documentURL: URL { directoryURL.appendingPathComponent("session-document.json") }
+    private var sourceImageURL: URL { directoryURL.appendingPathComponent("session-source.img") }
+
+    public init(directoryURL: URL) {
+        self.directoryURL = directoryURL
+    }
+
+    public static func defaultStore() -> AVIRAPhotoSessionStore {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return AVIRAPhotoSessionStore(
+            directoryURL: base
+                .appendingPathComponent("AVIRA", isDirectory: true)
+                .appendingPathComponent("PhotoEditorSession", isDirectory: true)
+        )
+    }
+
+    public func saveDocument(_ document: AVIRAPhotoDocument) throws {
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(document)
+        try data.write(to: documentURL, options: .atomic)
+    }
+
+    public func saveSourceImageData(_ imageData: Data) throws {
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        try imageData.write(to: sourceImageURL, options: .atomic)
+    }
+
+    public func loadSession() -> (document: AVIRAPhotoDocument, sourceImageData: Data)? {
+        guard let docData = try? Data(contentsOf: documentURL),
+              let document = try? JSONDecoder().decode(AVIRAPhotoDocument.self, from: docData),
+              let imageData = try? Data(contentsOf: sourceImageURL),
+              !imageData.isEmpty else {
+            return nil
+        }
+        return (document, imageData)
+    }
+
+    public func clear() {
+        try? FileManager.default.removeItem(at: documentURL)
+        try? FileManager.default.removeItem(at: sourceImageURL)
+    }
+}

@@ -149,6 +149,27 @@ struct AVIRAPrimaryButton: View {
   }
 }
 
+/// Non-interactive visual label styled like `AVIRAGhostButton`.
+/// Use inside `PhotosPicker` so a nested `Button` does not swallow taps.
+struct AVIRAGhostButtonLabel: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+      .font(AVIRADesignSystem.bodyFont.weight(.medium))
+      .foregroundStyle(AVIRADesignSystem.primaryText)
+      .frame(maxWidth: .infinity, minHeight: 48)
+      .background(
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+          .fill(AVIRADesignSystem.raised)
+          .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+              .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+          )
+      )
+  }
+}
+
 struct AVIRAGhostButton: View {
   let title: String
   let action: () -> Void
@@ -158,18 +179,7 @@ struct AVIRAGhostButton: View {
       AVIRADesignSystem.haptic(.light)
       action()
     } label: {
-      Text(title)
-        .font(AVIRADesignSystem.bodyFont.weight(.medium))
-        .foregroundStyle(AVIRADesignSystem.primaryText)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(
-          RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(AVIRADesignSystem.raised)
-            .overlay(
-              RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
-            )
-        )
+      AVIRAGhostButtonLabel(title: title)
     }
     .buttonStyle(.plain)
   }

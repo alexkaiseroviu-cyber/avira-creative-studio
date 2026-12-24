@@ -196,7 +196,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch nav.activeMode {
         case .photo:
             let dims = photoModel.outputSummaryLabel ?? "No photo"
-            let preset = photoModel.document.activePreset?.label ?? "Custom"
+            let preset = photoModel.document.activePreset.label
             let summary = photoModel.hasSource ? "\(dims) · \(preset)" : "Ready to import"
             return AVIRAProjectPillSnapshot(
                 projectID: photoModel.document.id,

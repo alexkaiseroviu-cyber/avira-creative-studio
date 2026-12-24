@@ -179,6 +179,50 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         let remaining = try FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
         XCTAssertTrue(remaining.isEmpty, "The cache budget must evict proxies that exceed it: \(remaining)")
     }
+
+    func testExportStartGateCancelsAtMostOnceAndPreventsStartAfterCancel() async throws {
+        // Case 1: cancellation before start prevents export from starting.
+        let preCancelled = AVIRAProxyExportStart()
+        XCTAssertNil(preCancelled.cancelIfStarted())
+        var startedCount = 0
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let box = AVIRAProxySessionContinuation(continuation)
+                let decision = preCancelled.beginExport(continuationBox: box) {
+                    startedCount += 1
+                }
+                XCTAssertEqual(decision, .cancelledBeforeStart)
+                box.resume(throwing: AVIRAProxyError.cancelled)
+            }
+            XCTFail("Expected cancelled")
+        } catch let error as AVIRAProxyError {
+            XCTAssertEqual(error, .cancelled)
+        }
+        XCTAssertEqual(startedCount, 0)
+
+        // Case 2: once started, repeated cancel requests return a continuation box only once.
+        let active = AVIRAProxyExportStart()
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let box = AVIRAProxySessionContinuation(continuation)
+                let decision = active.beginExport(continuationBox: box) {
+                    startedCount += 1
+                }
+                XCTAssertEqual(decision, .start)
+                let first = active.cancelIfStarted()
+                let second = active.cancelIfStarted()
+                XCTAssertNotNil(first)
+                XCTAssertNil(second, "Repeated cancellation must be idempotent")
+                first?.resume(throwing: AVIRAProxyError.cancelled)
+                // Second resume on the one-shot box must be a safe no-op.
+                first?.resume()
+            }
+            XCTFail("Expected cancelled")
+        } catch let error as AVIRAProxyError {
+            XCTAssertEqual(error, .cancelled)
+        }
+        XCTAssertEqual(startedCount, 1)
+    }
 }
 
 /// Lock-protected collector for progress callbacks delivered from concurrently

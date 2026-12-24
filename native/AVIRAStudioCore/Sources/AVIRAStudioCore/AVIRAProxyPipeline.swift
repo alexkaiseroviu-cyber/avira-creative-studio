@@ -213,8 +213,11 @@ public actor AVIRAProxyEngine {
         // Only cancel an export that has actually started. If it has not, the
         // start gate records the cancellation and runSession reports it
         // without ever calling exportAsynchronously.
-        if let session = activeSession, exportStart?.requestCancellation() ?? true {
-            session.cancelExport()
+        if let session = activeSession, let start = exportStart {
+            if let continuationBox = start.cancelIfStarted() {
+                session.cancelExport()
+                Self.scheduleCancellationFallback(for: continuationBox)
+            }
         }
     }
 
@@ -282,6 +285,20 @@ public actor AVIRAProxyEngine {
 
     // MARK: Internals
 
+    /// Grace period after `cancelExport()` for AVFoundation to invoke its
+    /// completion handler. On iOS Simulator, cancelling an export right as it
+    /// starts can occasionally drop the completion callback; resuming after
+    /// this bound prevents indefinite hangs while still allowing normal
+    /// teardown to finish first.
+    private static let cancellationCompletionGraceNanoseconds: UInt64 = 5_000_000_000
+
+    private static func scheduleCancellationFallback(for continuationBox: AVIRAProxySessionContinuation) {
+        Task {
+            try? await Task.sleep(nanoseconds: cancellationCompletionGraceNanoseconds)
+            continuationBox.resume(throwing: AVIRAProxyError.cancelled)
+        }
+    }
+
     private func runSession(
         _ session: AVAssetExportSession,
         start: AVIRAProxyExportStart,
@@ -289,53 +306,64 @@ public actor AVIRAProxyEngine {
     ) async throws {
         let pollTask = Task {
             while !Task.isCancelled {
-                let progress = session.progress
-                onProgress(min(max(0, Double(progress)), 1))
+                if start.hasStarted {
+                    let progress = session.progress
+                    onProgress(min(max(0, Double(progress)), 1))
+                }
                 try? await Task.sleep(nanoseconds: 120_000_000)
             }
         }
-        defer { pollTask.cancel() }
+        defer {
+            pollTask.cancel()
+            start.clearContinuation()
+        }
 
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                // Atomically claim the start. A cancellation recorded before this
-                // point means the export must not be started at all.
-                switch start.beginExport() {
+                let continuationBox = AVIRAProxySessionContinuation(continuation)
+                // Atomically claim the start and invoke exportAsynchronously
+                // under the gate lock so cancelExport() can never race ahead
+                // of exportAsynchronously returning.
+                let decision = start.beginExport(continuationBox: continuationBox) {
+                    session.exportAsynchronously { [weak session] in
+                        defer { start.clearContinuation() }
+                        guard let session else {
+                            continuationBox.resume(throwing: AVIRAProxyError.generationFailed("The proxy encoder was released."))
+                            return
+                        }
+                        switch session.status {
+                        case .completed:
+                            continuationBox.resume()
+                        case .cancelled:
+                            continuationBox.resume(throwing: AVIRAProxyError.cancelled)
+                        case .failed:
+                            let message = session.error?.localizedDescription ?? "Proxy generation failed."
+                            continuationBox.resume(throwing: AVIRAProxyError.generationFailed(message))
+                        case .unknown, .waiting:
+                            continuationBox.resume(throwing: AVIRAProxyError.generationFailed("Proxy generation did not finish."))
+                        @unknown default:
+                            continuationBox.resume(throwing: AVIRAProxyError.generationFailed("Proxy generation did not finish."))
+                        }
+                    }
+                }
+                switch decision {
                 case .start:
                     break
                 case .cancelledBeforeStart:
-                    continuation.resume(throwing: AVIRAProxyError.cancelled)
-                    return
+                    continuationBox.resume(throwing: AVIRAProxyError.cancelled)
                 case .alreadyStarted:
                     // Never start the same export session twice; the first start's
                     // completion handler resumes this continuation.
-                    return
-                }
-                session.exportAsynchronously { [weak session] in
-                    guard let session else {
-                        continuation.resume(throwing: AVIRAProxyError.generationFailed("The proxy encoder was released."))
-                        return
-                    }
-                    switch session.status {
-                    case .completed:
-                        continuation.resume()
-                    case .cancelled:
-                        continuation.resume(throwing: AVIRAProxyError.cancelled)
-                    case .failed:
-                        let message = session.error?.localizedDescription ?? "Proxy generation failed."
-                        continuation.resume(throwing: AVIRAProxyError.generationFailed(message))
-                    case .unknown, .waiting:
-                        continuation.resume(throwing: AVIRAProxyError.generationFailed("Proxy generation did not finish."))
-                    @unknown default:
-                        continuation.resume(throwing: AVIRAProxyError.generationFailed("Proxy generation did not finish."))
-                    }
+                    break
                 }
             }
         } onCancel: {
             // Task cancellation follows the same start gate, so an unstarted
-            // session is never sent cancelExport().
-            if start.requestCancellation() {
+            // session is never sent cancelExport() and a started session is
+            // cancelled at most once.
+            if let continuationBox = start.cancelIfStarted() {
                 session.cancelExport()
+                Self.scheduleCancellationFallback(for: continuationBox)
             }
         }
     }
@@ -344,7 +372,7 @@ public actor AVIRAProxyEngine {
     /// AVAssetExportSession's writer queue finishes closing the file handle
     /// slightly after `exportAsynchronously` invokes its completion handler.
     private func removeTemporaryFile(_ url: URL) async {
-        for _ in 0..<8 {
+        for _ in 0..<12 {
             if !fileManager.fileExists(atPath: url.path) { return }
             try? fileManager.removeItem(at: url)
             if !fileManager.fileExists(atPath: url.path) { return }
@@ -414,6 +442,36 @@ public actor AVIRAProxyEngine {
 /// either the export begins, and a later cancellation calls `cancelExport()`
 /// on the running session, or the cancellation is recorded first, and the
 /// export is never started and reports `cancelled`.
+/// Thread-safe one-shot wrapper around a CheckedContinuation so both the
+/// AVAssetExportSession completion handler and the cancellation watchdog can
+/// race safely without double-resuming.
+final class AVIRAProxySessionContinuation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        let taken: CheckedContinuation<Void, Error>?
+        lock.lock()
+        taken = continuation
+        continuation = nil
+        lock.unlock()
+        taken?.resume()
+    }
+
+    func resume(throwing error: Error) {
+        let taken: CheckedContinuation<Void, Error>?
+        lock.lock()
+        taken = continuation
+        continuation = nil
+        lock.unlock()
+        taken?.resume(throwing: error)
+    }
+}
+
 final class AVIRAProxyExportStart: @unchecked Sendable {
     enum Decision {
         case start
@@ -424,27 +482,50 @@ final class AVIRAProxyExportStart: @unchecked Sendable {
     private let lock = NSLock()
     private var started = false
     private var cancelledBeforeStart = false
+    private var cancellationIssued = false
+    private var continuationBox: AVIRAProxySessionContinuation?
 
-    /// Claims the right to start the export exactly once. Returns
-    /// `cancelledBeforeStart` when cancellation was already requested, in which
-    /// case the caller must not start the export, and `alreadyStarted` if the
-    /// export was already started.
-    func beginExport() -> Decision {
+    var hasStarted: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return started
+    }
+
+    /// Claims the right to start the export exactly once and runs
+    /// `startExport` while holding the gate lock so `cancelExport()` cannot
+    /// be invoked before `exportAsynchronously` returns.
+    func beginExport(
+        continuationBox: AVIRAProxySessionContinuation,
+        startExport: () -> Void
+    ) -> Decision {
         lock.lock()
         defer { lock.unlock() }
         if started { return .alreadyStarted }
         if cancelledBeforeStart { return .cancelledBeforeStart }
         started = true
+        self.continuationBox = continuationBox
+        startExport()
         return .start
     }
 
-    /// Records a cancellation. Returns true when the export has already
-    /// started and the caller should cancel the running session.
-    func requestCancellation() -> Bool {
+    /// Records a cancellation. Returns the active continuation box on the
+    /// first cancellation after the export has started so the caller cancels
+    /// the running session at most once.
+    func cancelIfStarted() -> AVIRAProxySessionContinuation? {
         lock.lock()
         defer { lock.unlock() }
-        if started { return true }
+        if started {
+            guard !cancellationIssued else { return nil }
+            cancellationIssued = true
+            return continuationBox
+        }
         cancelledBeforeStart = true
-        return false
+        return nil
+    }
+
+    func clearContinuation() {
+        lock.lock()
+        continuationBox = nil
+        lock.unlock()
     }
 }

@@ -51,6 +51,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var noticeMessage: String?
     @Published private(set) var history = AVIRAPhotoEditHistory(maxDepth: 50)
+    var onRenderQueueEvent: ((AVIRAStudioExportEvent) -> Void)?
 
     /// Downscaled source image used for responsive live preview rendering.
     /// Full-resolution `sourceImage` is always used on Save / Export.
@@ -337,6 +338,8 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         let doc = document
         let format = exportFormat.engineFormat
         let destinationURL = Self.makeExportDestinationURL(fileExtension: format.fileExtension)
+        let queueOutput: AVIRARenderOutputType = exportFormat == .png ? .photoPNG : .photoJPEG
+        onRenderQueueEvent?(.started(title: "Photo Export", outputType: queueOutput))
 
         exportTask = Task { [weak self] in
             do {
@@ -354,15 +357,18 @@ final class AVIRAPhotoEditorModel: ObservableObject {
                 AVIRADesignSystem.haptic(.medium)
                 let kb = max(1, verification.byteCount / 1024)
                 self.noticeMessage = "Exported \(verification.pixelWidth)×\(verification.pixelHeight) \(verification.formatLabel) (\(kb) KB)."
+                self.onRenderQueueEvent?(.completed(verification.fileURL))
             } catch is CancellationError {
                 await MainActor.run {
                     self?.isExporting = false
                     self?.noticeMessage = "Export cancelled."
+                    self?.onRenderQueueEvent?(.cancelled)
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.isExporting = false
                 self.errorMessage = "Export failed: \(error.localizedDescription)"
+                self.onRenderQueueEvent?(.failed(error.localizedDescription))
             }
         }
     }
@@ -370,6 +376,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     func cancelExport() {
         exportTask?.cancel()
         isExporting = false
+        onRenderQueueEvent?(.cancelled)
     }
 
     private static func makeExportDestinationURL(fileExtension: String) -> URL {
@@ -484,11 +491,23 @@ final class AVIRAPhotoEditorModel: ObservableObject {
 // MARK: - Editor view
 
 struct AVIRAPhotoEditorView: View {
-    @StateObject private var model = AVIRAPhotoEditorModel()
+    @ObservedObject var model: AVIRAPhotoEditorModel
+    var edgeNav: AVIRAEdgeNavigationController?
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showingFileImporter = false
+
+    init(
+        model: AVIRAPhotoEditorModel = AVIRAPhotoEditorModel(),
+        edgeNav: AVIRAEdgeNavigationController? = nil,
+        onClose: (() -> Void)? = nil
+    ) {
+        self.model = model
+        self.edgeNav = edgeNav
+        self.onClose = onClose
+    }
 
     var body: some View {
         NavigationStack {
@@ -509,7 +528,7 @@ struct AVIRAPhotoEditorView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Close") {
                         model.persistDocumentOnly()
-                        dismiss()
+                        if let onClose { onClose() } else { dismiss() }
                     }
                     .accessibilityIdentifier("photo-editor-close")
                 }
@@ -647,7 +666,21 @@ struct AVIRAPhotoEditorView: View {
     private var editorContent: some View {
         ScrollView {
             VStack(spacing: 20) {
-                imagePreview
+                ZStack {
+                    imagePreview
+                    if let edgeNav {
+                        AVIRABrushOverlayView(
+                            mask: Binding(
+                                get: { edgeNav.brushMask },
+                                set: { edgeNav.brushMask = $0 }
+                            ),
+                            settings: edgeNav.brushSettings,
+                            zoomScale: model.document.crop.zoom,
+                            panOffset: .zero,
+                            isInteractive: edgeNav.nav.activeToolGroup == .photoBrush
+                        )
+                    }
+                }
                 if let error = model.errorMessage {
                     AVIRAStatusBanner(kind: .error(error))
                         .accessibilityIdentifier("photo-editor-error-banner")

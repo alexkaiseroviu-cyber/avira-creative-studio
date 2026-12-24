@@ -34,7 +34,7 @@ concurrency:
 jobs:
   ios:
     name: iOS simulator compile
-    runs-on: macos-15
+    runs-on: runcloud-macos-arm64
     timeout-minutes: 60
     steps:
       - name: Check out source

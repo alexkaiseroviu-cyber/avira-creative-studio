@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   refresh-and-verify:
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 35
     steps:
       - name: Check out migration branch

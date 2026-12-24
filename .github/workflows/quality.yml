@@ -22,7 +22,7 @@ concurrency:
 jobs:
   quality:
     name: TypeScript, lint, tests, dependency security, and CodeQL
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 40
     steps:
       - name: Check out source

@@ -31,6 +31,25 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
       - name: Verify Swift toolchain
         run: swift --version
+      - name: Record Xcode and Swift toolchain versions
+        id: toolchain
+        run: |
+          xcode="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//; s/ /-/g')"
+          swift="$(swift --version 2>&1 | head -n 1 | sed -E 's/.*Swift version ([^ ]+).*/\1/')"
+          echo "xcode=$xcode" >> "$GITHUB_OUTPUT"
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          echo "Toolchain: $xcode, Swift $swift"
+      - name: Cache Swift Package Manager artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            native/AVIRAStudioCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode }}-swift-${{ steps.toolchain.outputs.swift }}-${{ hashFiles('native/AVIRAStudioCore/Package.resolved', 'native/AVIRAStudioCore/Package.swift') }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode }}-swift-${{ steps.toolchain.outputs.swift }}-
+            spm-${{ runner.os }}-${{ runner.arch }}-
       - name: Build native core
         run: swift build --package-path native/AVIRAStudioCore
       - name: Run native core tests

@@ -666,21 +666,7 @@ struct AVIRAPhotoEditorView: View {
     private var editorContent: some View {
         ScrollView {
             VStack(spacing: 20) {
-                ZStack {
-                    imagePreview
-                    if let edgeNav {
-                        AVIRABrushOverlayView(
-                            mask: Binding(
-                                get: { edgeNav.brushMask },
-                                set: { edgeNav.brushMask = $0 }
-                            ),
-                            settings: edgeNav.brushSettings,
-                            zoomScale: model.document.crop.zoom,
-                            panOffset: .zero,
-                            isInteractive: edgeNav.nav.activeToolGroup == .photoBrush
-                        )
-                    }
-                }
+                imagePreview
                 if let error = model.errorMessage {
                     AVIRAStatusBanner(kind: .error(error))
                         .accessibilityIdentifier("photo-editor-error-banner")
@@ -721,6 +707,21 @@ struct AVIRAPhotoEditorView: View {
                     ProgressView()
                         .tint(AVIRADesignSystem.accent)
                         .scaleEffect(1.3)
+                }
+                // Brush canvas sits over the image only, beneath the clear-photo control,
+                // so an active Brush tool never swallows taps on "Clear photo".
+                if let edgeNav {
+                    AVIRABrushOverlayView(
+                        mask: Binding(
+                            get: { edgeNav.brushMask },
+                            set: { edgeNav.brushMask = $0 }
+                        ),
+                        settings: edgeNav.brushSettings,
+                        zoomScale: model.document.crop.zoom,
+                        panOffset: .zero,
+                        isInteractive: edgeNav.nav.activeToolGroup == .photoBrush
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 200)

@@ -485,8 +485,8 @@ final class AVIRAPhotoEditorModel: ObservableObject {
 
 struct AVIRAPhotoEditorView: View {
     @StateObject private var model = AVIRAPhotoEditorModel()
-    @Environment(.dismiss) private var dismiss
-    @Environment(.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showingFileImporter = false
 

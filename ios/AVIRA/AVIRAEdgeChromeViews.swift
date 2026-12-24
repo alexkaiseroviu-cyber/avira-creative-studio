@@ -798,3 +798,89 @@ struct AVIRARenderQueueSheetView: View {
 
     private func statusColor(_ status: AVIRARenderJobStatus) -> Color {
         switch status {
+        case .pending: return AVIRADesignSystem.secondaryText
+        case .processing: return AVIRADesignSystem.warning
+        case .completed: return AVIRADesignSystem.positive
+        case .failed: return AVIRADesignSystem.error
+        case .cancelled: return AVIRADesignSystem.secondaryText
+        }
+    }
+}
+
+// MARK: - Local Search Sheet
+
+struct AVIRAStudioSearchSheetView: View {
+    @ObservedObject var edgeNav: AVIRAEdgeNavigationController
+    @ObservedObject var shell: AVIRAShellModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var projects: [AVIRADecodedProject] = []
+    @State private var mediaFiles: [AVIRAMediaFile] = []
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AVIRADesignSystem.canvas.ignoresSafeArea()
+                List {
+                    if !filteredProjects.isEmpty {
+                        Section("Projects") {
+                            ForEach(filteredProjects, id: \.stored.document.id) { project in
+                                Button {
+                                    edgeNav.selectVideoProject(project)
+                                    dismiss()
+                                    edgeNav.openMode(.video)
+                                } label: {
+                                    Label(project.stored.document.title, systemImage: "film")
+                                }
+                            }
+                        }
+                    }
+                    if !filteredMedia.isEmpty {
+                        Section("Media Library") {
+                            ForEach(filteredMedia, id: \.id) { file in
+                                HStack {
+                                    Image(systemName: file.kind == .photo ? "photo" : "film")
+                                    Text(file.name)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    if filteredProjects.isEmpty && filteredMedia.isEmpty {
+                        Text(query.isEmpty ? "No local projects or media yet." : "No results for \"\(query)\".")
+                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Search Studio")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "Search local projects and assets")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Close") { dismiss() }
+                        .accessibilityIdentifier("studio-search-close")
+                }
+            }
+            .task {
+                if let pStore = try? AVIRAProjectFileStore() {
+                    projects = (try? await pStore.list()) ?? []
+                }
+                if let mStore = try? AVIRAMediaFileStore() {
+                    mediaFiles = (try? await mStore.list()) ?? []
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var filteredProjects: [AVIRADecodedProject] {
+        guard !query.isEmpty else { return projects }
+        return projects.filter { $0.stored.document.title.localizedCaseInsensitiveContains(query) }
+    }
+
+    private var filteredMedia: [AVIRAMediaFile] {
+        guard !query.isEmpty else { return mediaFiles }
+        return mediaFiles.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+}

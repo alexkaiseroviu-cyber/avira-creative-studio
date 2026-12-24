@@ -48,8 +48,10 @@ struct AVIRAStudioWorkspaceView: View {
 
             // Notch-aware Top Project Pill
             VStack {
+                // Sit below the hosted editor's inline navigation bar so the pill never
+                // covers Close / Undo / Redo / Reset.
                 AVIRANotchProjectPillView(edgeNav: edgeNav)
-                    .padding(.top, 4)
+                    .padding(.top, 52)
                     .padding(.horizontal, 16)
                 Spacer()
             }

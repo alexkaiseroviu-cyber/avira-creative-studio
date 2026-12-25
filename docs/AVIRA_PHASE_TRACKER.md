@@ -104,3 +104,21 @@ SPM caching integrated for Apple Native Core CI.
 
 Merge this integration branch after CI is green.  
 Then complete remaining export quality profiles, full React Native retirement, and adaptive layouts.
+
+---
+
+## Phase 2 — Unified Creative Engine (in progress)
+
+**Started:** 2026-12-25
+
+| Milestone | Status | Notes |
+|-----------|--------|-------|
+| M1 Architecture audit | **done** | Existing PhotoDocument, WallpaperDocument, TimelineProject, ProjectFileStore, Integrity, ExportPipeline, Render engines identified. Specialized documents preserved. |
+| M2 Shared project foundation | **in_progress** | Added AVIRAProjectMetadata, AVIRAProjectCategory, AVIRAProjectSaveState, AVIRAUndoRedoStack. |
+| M3 Editing operations & history | **in_progress** | UndoRedoStack available for adoption by documents. |
+| M4–M8 | **not_started** | Rendering, integration, reliability pending verification. |
+
+### Architecture decisions
+- Preserve existing specialized documents (Photo, Wallpaper, Timeline) rather than force a single generic model.
+- Introduce shared metadata envelope and undo/redo stack for consistent lifecycle and history.
+- ProjectFileStore remains timeline-oriented for now; photo/wallpaper persistence continues via their existing paths until unified storage is justified.

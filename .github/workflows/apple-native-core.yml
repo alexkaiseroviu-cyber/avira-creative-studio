@@ -54,7 +54,8 @@ jobs:
           restore-keys: |
             spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode }}-swift-${{ steps.toolchain.outputs.swift }}-
             spm-${{ runner.os }}-${{ runner.arch }}-
-      - name: Build native core        run: swift build --package-path native/AVIRAStudioCore
+      - name: Build native core
+        run: swift build --package-path native/AVIRAStudioCore
       - name: Run native core tests (macOS)
         run: swift test --package-path native/AVIRAStudioCore
       - name: Run native core tests on iOS Simulator

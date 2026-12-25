@@ -2,7 +2,6 @@ name: AVIRA Apple Native Core
 
 on:
   pull_request:
-    branches: [main]
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
@@ -11,27 +10,58 @@ on:
     paths:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: avira-apple-native-core-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   swift-package:
-    name: Swift package tests
-    runs-on: macos-15
-    timeout-minutes: 20
+    name: Swift package tests (macOS + iOS Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+        run: |
+          if [ -d "/Applications/Xcode_16.4.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          xcodebuild -version
       - name: Verify Swift toolchain
         run: swift --version
-      - name: Build native core
+      - name: Build native core (macOS)
         run: swift build --package-path native/AVIRAStudioCore
-      - name: Run native core tests
+      - name: Run native core tests (macOS)
         run: swift test --package-path native/AVIRAStudioCore
+      - name: Run native core tests on iOS Simulator
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Using iOS Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          cd native/AVIRAStudioCore
+          xcodebuild test \
+            -scheme AVIRAStudioCore \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 180 \
+            CODE_SIGNING_ALLOWED=NO

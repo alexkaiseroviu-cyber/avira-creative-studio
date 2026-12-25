@@ -212,6 +212,7 @@ private struct AVIRANativeProjectOverview: View {
     @Environment(\.dismiss) private var dismiss
     @State private var project: AVIRADecodedProject?
     @State private var errorMessage: String?
+    @State private var showingEditor = false
 
     var body: some View {
         NavigationStack {
@@ -234,6 +235,20 @@ private struct AVIRANativeProjectOverview: View {
                         Text(project.isReadOnly ? "Future-schema project · read only" : "Native project stored on this device")
                             .font(.system(size: 13))
                             .foregroundStyle(AVIRANativeWorkspaceStyle.secondary)
+                        if !project.isReadOnly {
+                            Button {
+                                showingEditor = true
+                            } label: {
+                                Label("Open in editor", systemImage: "slider.horizontal.3")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 12)
+                                    .background(AVIRANativeWorkspaceStyle.accent, in: Capsule())
+                                    .foregroundStyle(AVIRANativeWorkspaceStyle.background)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens the native timeline editor with playback, import, proxies, and export.")
+                        }
                         Spacer()
                     }
                     .padding(22)
@@ -254,6 +269,11 @@ private struct AVIRANativeProjectOverview: View {
                     project = try await store.load(projectID: projectID)
                     if project == nil { errorMessage = "This project is no longer available." }
                 } catch { errorMessage = error.localizedDescription }
+            }
+            .fullScreenCover(isPresented: $showingEditor) {
+                NavigationStack {
+                    AVIRANativeTimelineEditorView(projectID: projectID)
+                }
             }
         }
     }

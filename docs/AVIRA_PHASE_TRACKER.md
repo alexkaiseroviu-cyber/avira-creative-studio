@@ -1,96 +1,106 @@
 # A.V.I.R.A. Creative Studio — Phase Tracker
 
-**Last updated:** 2026-12-08  
-**Branch:** `migration/no-expo-phase-2-rn-bridge-adapter`  
-**PR #66:** draft, open — still **dirty** on GitHub until merge commit is pushed
+**Last updated:** 2026-12-25  
+**Branch:** integration/native-migration-completion  
+**Tracking issue:** #64  
 
 Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 ---
 
-## Phase 1 — Repository recovery & architecture audit
+## Current Integration State
+
+The native SwiftUI application shell is the default entry point.  
+Legacy React Native shell remains available only via explicit launch argument `-AVIRALegacyReactNative`.
+
+Core native creative workflows (Photo Editor, Wallpaper Studio, Timeline/Video Editor, Project persistence, OAuth) are implemented in Swift/SwiftUI + AVIRAStudioCore and covered by unit + UI/E2E tests that run on iOS Simulator in CI.
+
+Edge & Notch navigation system integrated.  
+SPM caching integrated for Apple Native Core CI.
+
+---
+
+## Phase 0 — Baseline & Inventory
 
 | Item | Status |
 |------|--------|
-| Full subsystem audit + docs | **done** |
-| Preserve existing work | **done** |
-| Branch reconcile with main | **in_progress** (resolved locally; push blocked) |
+| Full subsystem audit + architecture docs | **done** |
+| Android retirement | **done** (PR #81 merged) |
+| Native feature inventory | **done** |
 
 ---
 
-## Phase 2 — Branch reconciliation & baseline green
+## Phase 1 — Native App Foundation
 
-| Item | Status | Notes |
-|------|--------|-------|
-| Resolve conflicts with main | **done locally** | Merge commit `4a57028` in sandbox; conflicts resolved |
-| Publish merge commit to origin | **blocked** | No git credentials in agent environment for `git push` |
-| Port main product files via API | **done** | brand.ts, identity test, bridge contract test, wallpaper export test |
-| Vitest + tsc on reconciled tip | **not_started** | Needs published merge tip |
-| Bare Android / iOS CI green | **not_started** | Needs published merge tip |
-
-### Local merge resolution (verified)
-
-Conflicts and outcomes:
-
-| Path | Resolution |
-|------|------------|
-| `.github/workflows/eas-build.yml` | **Deleted** (migration keeps bare-native CI, not EAS) |
-| `app/(tabs)/create.tsx` | **Ours** — `@/lib/navigation/router` |
-| `app/editor/photo.tsx` | **Ours** — RN Image + native picker paths |
-| `app/editor/video.tsx` | **Ours** — zero-scroll panel editor UI |
-| `app/editor/wallpaper.tsx` | **Ours** — migration imports |
-| `constants/brand.ts` | Merged comment without “Expo Router” wording |
-
-Clean merges from main retained: branding SVG/components, wallpaper render export gate, completion inventory doc, native bridge + wallpaper export tests.
-
-### Required human action
-
-```bash
-# On a machine with GitHub auth and the local merge:
-cd /tmp/avira-finish   # or re-merge following the same rules
-git log -1 --oneline   # expect merge(main) commit
-git push origin migration/no-expo-phase-2-rn-bridge-adapter
-```
-
-After push: confirm PR #66 is no longer dirty, then run `pnpm test`, `pnpm check`, and bare-native CI.
+| Item | Status |
+|------|--------|
+| SwiftUI shell as default entry point | **done** |
+| Navigation, lifecycle, design system | **done** |
+| Project file store + integrity | **done** |
+| Keychain secure storage | **done** |
+| URL routing + deep links | **done** |
+| iOS Simulator UI + E2E CI | **done** |
 
 ---
 
-## Phase 3 — Expo removal (runtime)
+## Phase 2 — Native Platform Services
 
-**Do not start until Phase 2 is green.** Follow `docs/EXPO_REPLACEMENT_MATRIX.md`.
-
-| Track | Status |
-|-------|--------|
-| Navigation: expo-router → React Navigation | **not_started** |
-| Entry/Metro/Babel fully non-Expo | **in_progress** |
-| Image / picker / file-system | **in_progress** |
-| Linking / OAuth / secure-store / notifications | **not_started** |
-| Remove Expo packages / scripts / eas.json | **not_started** |
+| Item | Status |
+|------|--------|
+| OAuth (ASWebAuthenticationSession) + session restore | **done** |
+| Photos / File import | **done** |
+| Missing media recovery | **done** |
+| Export eligibility + pipeline | **in_progress** (core implemented, quality profiles ongoing) |
 
 ---
 
-## Phase 4–5
+## Phase 3 — Creative Engines
 
-Unchanged: native media verification and store release gates remain **not_started** / product work **in_progress**.
-
----
-
-## Blockers
-
-| ID | Blocker | Resolution |
-|----|---------|------------|
-| B1 | Merge commit not on origin | Authenticated `git push` of resolved branch |
-| B2 | No green bare-native CI | After B1 |
-| B3 | Expo still required for nav/APIs | After B2 |
+| Item | Status |
+|------|--------|
+| Core Image photo render engine + document | **done** |
+| AVFoundation timeline composer + playback engine | **done** |
+| Proxy pipeline | **done** |
+| Wallpaper document + composition | **done** |
+| Brush / canvas (edge navigation) | **done** |
 
 ---
 
-## SHAs
+## Phase 4 — Native Product Surfaces
 
-| Ref | SHA |
-|-----|-----|
-| Remote tip (API ports) | see latest commits on branch |
-| Local merge (sandbox) | `4a57028` |
-| Main at merge | `9a54286` |
-| PR base (at open) | `14099b26` |
+| Item | Status |
+|------|--------|
+| Home / Projects / Create / Assets / Profile shell | **done** |
+| Photo Editor full workflow (import, adjust, crop, undo/redo, export) | **done** |
+| Wallpaper Studio | **done** |
+| Timeline Editor (playback, scrub, import, missing media) | **done** |
+| Edge & Notch navigation | **done** |
+| Adaptive iPhone/iPad layouts | **in_progress** |
+
+---
+
+## Phase 5 — Retire Cross-Platform Infrastructure
+
+| Item | Status |
+|------|--------|
+| React Native still present as opt-in legacy | **in_progress** (to be retired after final verification) |
+| Expo / Metro remnants | **in_progress** |
+| Quality gate (TypeScript, tests, audit) | **in_progress** |
+
+---
+
+## Phase 6 — Verification & Release
+
+| Item | Status |
+|------|--------|
+| Unit + integration tests | **done** |
+| Simulator E2E / UI tests | **done** |
+| Physical device validation | **not_started** |
+| Store readiness | **not_started** |
+
+---
+
+## Next Milestone
+
+Merge this integration branch after CI is green.  
+Then complete remaining export quality profiles, full React Native retirement, and adaptive layouts.

@@ -15,11 +15,11 @@ enum AVIRAShellTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: return "Home"
-        case .projects: return "Projects"
-        case .create: return "Create"
-        case .assets: return "Assets"
-        case .profile: return "Profile"
+        case .home: return String(localized: "Home")
+        case .projects: return String(localized: "Projects")
+        case .create: return String(localized: "Create")
+        case .assets: return String(localized: "Assets")
+        case .profile: return String(localized: "Profile")
         }
     }
 
@@ -80,6 +80,8 @@ public struct AVIRAShellView: View {
     @StateObject private var shell = AVIRAShellModel()
     @StateObject private var edgeNav = AVIRAEdgeNavigationController()
     @ObservedObject private var auth = AVIRAOAuthService.shared
+    @ObservedObject private var prefs = AVIRAAppPreferences.shared
+    @State private var didAttemptAutoReopen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
@@ -103,16 +105,21 @@ public struct AVIRAShellView: View {
                 .tabItem { Label(AVIRAShellTab.assets.title, systemImage: AVIRAShellTab.assets.symbol) }
                 .tag(AVIRAShellTab.assets)
 
-            AVIRAShellProfileView(shell: shell)
+            AVIRAShellProfileView(shell: shell, edgeNav: edgeNav)
                 .tabItem { Label(AVIRAShellTab.profile.title, systemImage: AVIRAShellTab.profile.symbol) }
                 .tag(AVIRAShellTab.profile)
         }
         .tint(AVIRADesignSystem.accent)
-        .preferredColorScheme(.dark)
         .onOpenURL { AVIRANativeURLRouter.shared.handle($0) }
         .onAppear { AVIRANativeURLRouter.shared.attachShell(shell) }
         .task {
             await navigateHomeIfAuthenticated()
+            if !didAttemptAutoReopen {
+                didAttemptAutoReopen = true
+                if prefs.reopenLastProjectOnLaunch, let session = prefs.lastOpenedSession {
+                    edgeNav.restoreLastSession(session)
+                }
+            }
         }
         .onChange(of: auth.state) { _ in
             Task {
@@ -163,6 +170,7 @@ public struct AVIRAShellView: View {
                 }
             }
         }
+        .preferredColorScheme(prefs.preferredColorScheme)
         .fullScreenCover(
             isPresented: Binding(
                 get: { edgeNav.nav.isWorkspaceActive },
@@ -170,12 +178,15 @@ public struct AVIRAShellView: View {
             )
         ) {
             AVIRAStudioWorkspaceView(edgeNav: edgeNav, shell: shell)
+                .preferredColorScheme(prefs.preferredColorScheme)
         }
         .sheet(isPresented: $edgeNav.isRenderQueuePresented) {
             AVIRARenderQueueSheetView(renderQueue: edgeNav.renderQueue)
+                .preferredColorScheme(prefs.preferredColorScheme)
         }
         .sheet(isPresented: $edgeNav.isSearchPresented) {
             AVIRAStudioSearchSheetView(edgeNav: edgeNav, shell: shell)
+                .preferredColorScheme(prefs.preferredColorScheme)
         }
     }
 
@@ -254,7 +265,7 @@ struct AVIRAShellHomeView: View {
 
     private var toolSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AVIRASectionHeader(title: "Tools")
+            AVIRASectionHeader(title: String(localized: "Tools"))
             VStack(spacing: 12) {
                 AVIRAShellToolCard(
                     title: "Video projects",
@@ -290,7 +301,7 @@ struct AVIRAShellHomeView: View {
     @ViewBuilder
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AVIRASectionHeader(title: "Your projects")
+            AVIRASectionHeader(title: String(localized: "Your projects"))
             if let errorMessage = model.errorMessage {
                 AVIRAStatusBanner(kind: .error(errorMessage))
             } else if model.projects.isEmpty {
@@ -350,7 +361,7 @@ struct AVIRAShellHomeView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 280)
                 Spacer()
-                AVIRAPrimaryButton(title: "Continue") {
+                AVIRAPrimaryButton(title: String(localized: "Continue")) {
                     withAnimation(.easeOut(duration: 0.25)) { launchIntroShown = true }
                 }
                 .accessibilityIdentifier("launch-intro-continue")
@@ -382,11 +393,11 @@ struct AVIRAShellToolCard: View {
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .fill(AVIRADesignSystem.raised)
                         )
-                    Text(title)
+                    Text(title.aviraLocalized)
                         .font(AVIRADesignSystem.sectionFont)
                         .foregroundStyle(AVIRADesignSystem.primaryText)
                 }
-                Text(detail)
+                Text(detail.aviraLocalized)
                     .font(AVIRADesignSystem.captionFont)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                 if let actionTitle {
@@ -397,6 +408,7 @@ struct AVIRAShellToolCard: View {
     }
 }
 
+// MARK: - Projects
 // MARK: - Projects
 
 struct AVIRAShellProjectsView: View {
@@ -453,7 +465,7 @@ struct AVIRAShellProjectOverview: View {
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                             if !project.isReadOnly {
-                                AVIRAPrimaryButton(title: "Open in editor") {
+                                AVIRAPrimaryButton(title: String(localized: "Open in editor")) {
                                     showingEditor = true
                                 }
                                 .accessibilityHint("Opens the native timeline editor with playback, import, and export.")
@@ -511,7 +523,7 @@ struct AVIRAShellProjectOverview: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title)
+            Text(title.aviraLocalized)
                 .font(AVIRADesignSystem.captionFont)
                 .tracking(1.4)
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -540,7 +552,7 @@ struct AVIRAShellCreateView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 12) {
-                            AVIRASectionHeader(title: "Start something")
+                            AVIRASectionHeader(title: String(localized: "Start something"))
                             Text("Create a video project, edit a photo, or render a device wallpaper natively.")
                                 .font(AVIRADesignSystem.bodyFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -663,7 +675,7 @@ struct AVIRAShellAssetsView: View {
                             .foregroundStyle(AVIRADesignSystem.secondaryText)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 300)
-                        AVIRAPrimaryButton(title: "Import media") { showingImporter = true }
+                        AVIRAPrimaryButton(title: String(localized: "Import media")) { showingImporter = true }
                             .frame(maxWidth: 240)
                     }
                     .padding(28)
@@ -761,16 +773,21 @@ struct AVIRAShellAssetsView: View {
     }
 }
 
-// MARK: - Profile
+// MARK: - Profile & Settings
 
 struct AVIRAShellProfileView: View {
     @ObservedObject var shell: AVIRAShellModel
+    @ObservedObject var edgeNav: AVIRAEdgeNavigationController
     @ObservedObject private var auth = AVIRAOAuthService.shared
+    @ObservedObject private var prefs = AVIRAAppPreferences.shared
+    @Environment(\.openURL) private var openURL
+    @State private var showingResetConfirmation = false
+    @State private var settingsNotice: String?
 
     private var versionLabel: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "Version \(version) (\(build))"
+        return String(localized: "Version \(version) (\(build))")
     }
 
     var body: some View {
@@ -788,20 +805,211 @@ struct AVIRAShellProfileView: View {
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                         }
+
+                        if let settingsNotice {
+                            AVIRAStatusBanner(kind: .success(settingsNotice))
+                                .accessibilityIdentifier("settings-notice-banner")
+                        }
+
+                        // MARK: Language
                         VStack(alignment: .leading, spacing: 12) {
-                            AVIRASectionHeader(title: "Account")
+                            AVIRASectionHeader(title: String(localized: "Language"))
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(String(localized: "App Language"))
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            Text(AVIRASupportedLocalization.currentLanguageDisplayName())
+                                                .font(AVIRADesignSystem.captionFont)
+                                                .foregroundStyle(AVIRADesignSystem.accent)
+                                                .accessibilityIdentifier("settings-current-language-label")
+                                        }
+                                        Spacer()
+                                        Image(systemName: "globe")
+                                            .font(.title3)
+                                            .foregroundStyle(AVIRADesignSystem.accent)
+                                            .accessibilityHidden(true)
+                                    }
+                                    Text(String(localized: "A.V.I.R.A. follows your iOS system language by default. You can choose a per-app language in iOS Settings."))
+                                        .font(AVIRADesignSystem.captionFont)
+                                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    AVIRAGhostButton(title: String(localized: "Change Language in iOS Settings")) {
+                                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                                            openURL(url)
+                                        }
+                                    }
+                                    .accessibilityIdentifier("settings-open-ios-language")
+                                }
+                            }
+                        }
+
+                        // MARK: Appearance & Haptics
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: String(localized: "Appearance & Feedback"))
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(String(localized: "Appearance"))
+                                            .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                            .foregroundStyle(AVIRADesignSystem.primaryText)
+                                        Picker(String(localized: "Appearance"), selection: $prefs.appearance) {
+                                            ForEach(AVIRAAppearancePreference.allCases) { option in
+                                                Text(option.localizedTitle).tag(option)
+                                            }
+                                        }
+                                        .pickerStyle(.segmented)
+                                        .accessibilityIdentifier("settings-appearance-picker")
+                                    }
+
+                                    Divider().overlay(AVIRADesignSystem.divider)
+
+                                    Toggle(isOn: $prefs.hapticsEnabled) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(String(localized: "Haptic feedback"))
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            Text(String(localized: "Tactile feedback across tools, gestures, and exports."))
+                                                .font(AVIRADesignSystem.captionFont)
+                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        }
+                                    }
+                                    .tint(AVIRADesignSystem.accent)
+                                    .accessibilityIdentifier("settings-haptics-toggle")
+                                }
+                            }
+                        }
+
+                        // MARK: Export Defaults
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: String(localized: "Export Defaults"))
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(String(localized: "Default Format"))
+                                            .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                            .foregroundStyle(AVIRADesignSystem.primaryText)
+                                        Picker(String(localized: "Default Format"), selection: $prefs.exportFormat) {
+                                            ForEach(AVIRAExportFormatPreference.supportedFormats) { fmt in
+                                                Text(fmt.displayName).tag(fmt)
+                                            }
+                                        }
+                                        .pickerStyle(.segmented)
+                                        .accessibilityIdentifier("settings-export-format-picker")
+                                    }
+
+                                    if prefs.exportFormat != .png {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            HStack {
+                                                Text(String(localized: "Quality"))
+                                                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                    .foregroundStyle(AVIRADesignSystem.primaryText)
+                                                Spacer()
+                                                Text(AVIRAFormatters.percentage(prefs.exportQuality))
+                                                    .font(AVIRADesignSystem.captionFont)
+                                                    .foregroundStyle(AVIRADesignSystem.accent)
+                                                    .monospacedDigit()
+                                            }
+                                            Slider(value: $prefs.exportQuality, in: 0.5...1.0, step: 0.05)
+                                                .tint(AVIRADesignSystem.accent)
+                                                .accessibilityIdentifier("settings-export-quality-slider")
+                                        }
+                                    }
+
+                                    Divider().overlay(AVIRADesignSystem.divider)
+
+                                    Toggle(isOn: $prefs.autoSaveToPhotos) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(String(localized: "Save to Photos automatically"))
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            Text(String(localized: "Also save exported images to your iOS Photo Library."))
+                                                .font(AVIRADesignSystem.captionFont)
+                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        }
+                                    }
+                                    .tint(AVIRADesignSystem.accent)
+                                    .accessibilityIdentifier("settings-autosave-photos-toggle")
+                                }
+                            }
+                        }
+
+                        // MARK: Workspace & Recent Projects
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: String(localized: "Workspace"))
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    Toggle(isOn: $prefs.reopenLastProjectOnLaunch) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(String(localized: "Reopen last project on launch"))
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            Text(String(localized: "Automatically restore your last active mode and project."))
+                                                .font(AVIRADesignSystem.captionFont)
+                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        }
+                                    }
+                                    .tint(AVIRADesignSystem.accent)
+                                    .accessibilityIdentifier("settings-reopen-last-project-toggle")
+
+                                    if !prefs.recentProjects.isEmpty {
+                                        Divider().overlay(AVIRADesignSystem.divider)
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            Text(String(localized: "Recent Projects"))
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            ForEach(prefs.recentProjects) { recent in
+                                                Button {
+                                                    AVIRADesignSystem.haptic(.light)
+                                                    edgeNav.openRecentProject(recent)
+                                                } label: {
+                                                    HStack(spacing: 10) {
+                                                        Image(systemName: recent.mode.symbolName)
+                                                            .foregroundStyle(AVIRADesignSystem.accent)
+                                                            .frame(width: 24)
+                                                        VStack(alignment: .leading, spacing: 2) {
+                                                            Text(recent.title)
+                                                                .font(AVIRADesignSystem.bodyFont.weight(.medium))
+                                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                                                .lineLimit(1)
+                                                            Text("\(recent.mode.localizedDisplayName) · \(AVIRAFormatters.shortDate(recent.lastOpenedAt))")
+                                                                .font(AVIRADesignSystem.captionFont)
+                                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                                                .lineLimit(1)
+                                                        }
+                                                        Spacer()
+                                                        Image(systemName: "chevron.forward")
+                                                            .font(.caption.weight(.semibold))
+                                                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                                    }
+                                                    .padding(.vertical, 6)
+                                                }
+                                                .buttonStyle(.plain)
+                                                .accessibilityIdentifier("settings-recent-project-\(recent.id)")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // MARK: Account
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: String(localized: "Account"))
                             AVIRACard {
                                 VStack(alignment: .leading, spacing: 12) {
                                     if auth.isSigningIn {
                                         HStack(spacing: 10) {
                                             ProgressView().tint(AVIRADesignSystem.accent)
-                                            Text("Completing sign in...")
+                                            Text(String(localized: "Completing sign in..."))
                                                 .font(AVIRADesignSystem.bodyFont)
                                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                                         }
                                     } else if auth.isSignedIn {
                                         VStack(alignment: .leading, spacing: 4) {
-                                            Text(auth.currentUser?.name ?? auth.currentUser?.openId ?? "Signed in")
+                                            Text(auth.currentUser?.name ?? auth.currentUser?.openId ?? String(localized: "Signed in"))
                                                 .font(AVIRADesignSystem.bodyFont.weight(.semibold))
                                                 .foregroundStyle(AVIRADesignSystem.primaryText)
                                             if let email = auth.currentUser?.email {
@@ -810,14 +1018,14 @@ struct AVIRAShellProfileView: View {
                                                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                                             }
                                         }
-                                        AVIRAGhostButton(title: "Sign out") {
+                                        AVIRAGhostButton(title: String(localized: "Sign out")) {
                                             auth.signOut()
                                         }
                                     } else {
-                                        Text("Sign in with your Manus account to use your studio session on this device.")
+                                        Text(String(localized: "Sign in with your Manus account to use your studio session on this device."))
                                             .font(AVIRADesignSystem.captionFont)
                                             .foregroundStyle(AVIRADesignSystem.secondaryText)
-                                        AVIRAPrimaryButton(title: "Sign in") {
+                                        AVIRAPrimaryButton(title: String(localized: "Sign in")) {
                                             auth.startSignIn()
                                         }
                                     }
@@ -827,30 +1035,11 @@ struct AVIRAShellProfileView: View {
                                 }
                             }
                         }
+
+                        // MARK: Studio & Reset
                         VStack(alignment: .leading, spacing: 12) {
-                            AVIRASectionHeader(title: "Studio")
+                            AVIRASectionHeader(title: String(localized: "Studio"))
                             VStack(spacing: 12) {
-                                NavigationLink {
-                                    AVIRAShellFeedbackSettingsView()
-                                } label: {
-                                    AVIRACard {
-                                        HStack {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("Feedback and interaction")
-                                                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
-                                                    .foregroundStyle(AVIRADesignSystem.primaryText)
-                                                Text("Haptics for every native surface.")
-                                                    .font(AVIRADesignSystem.captionFont)
-                                                    .foregroundStyle(AVIRADesignSystem.secondaryText)
-                                            }
-                                            Spacer()
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.plain)
                                 Button {
                                     AVIRADesignSystem.haptic(.light)
                                     shell.isVectraPresented = true
@@ -861,18 +1050,41 @@ struct AVIRAShellProfileView: View {
                                                 Text("Vectra")
                                                     .font(AVIRADesignSystem.bodyFont.weight(.semibold))
                                                     .foregroundStyle(AVIRADesignSystem.primaryText)
-                                                Text("The intelligence layer of the studio.")
+                                                Text(String(localized: "The intelligence layer of the studio."))
                                                     .font(AVIRADesignSystem.captionFont)
                                                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right")
+                                            Image(systemName: "chevron.forward")
                                                 .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                                         }
                                     }
                                 }
                                 .buttonStyle(.plain)
+
+                                AVIRACard {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        Text(String(localized: "Reset"))
+                                            .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                            .foregroundStyle(AVIRADesignSystem.primaryText)
+                                        Text(String(localized: "Restore default tips or settings without affecting your saved projects."))
+                                            .font(AVIRADesignSystem.captionFont)
+                                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        HStack(spacing: 10) {
+                                            AVIRAGhostButton(title: String(localized: "Reset Tips")) {
+                                                prefs.resetTips()
+                                                settingsNotice = String(localized: "Tips reset to defaults.")
+                                            }
+                                            .accessibilityIdentifier("settings-reset-tips-button")
+
+                                            AVIRAGhostButton(title: String(localized: "Reset Settings")) {
+                                                showingResetConfirmation = true
+                                            }
+                                            .accessibilityIdentifier("settings-reset-settings-button")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -881,45 +1093,22 @@ struct AVIRAShellProfileView: View {
                     .padding(.bottom, 32)
                 }
             }
-            .navigationTitle("Profile")
+            .navigationTitle(String(localized: "Profile"))
             .navigationBarTitleDisplayMode(.large)
+            .alert(String(localized: "Reset Settings?"), isPresented: $showingResetConfirmation) {
+                Button(String(localized: "Cancel"), role: .cancel) {}
+                Button(String(localized: "Reset Settings"), role: .destructive) {
+                    prefs.resetSettings()
+                    settingsNotice = String(localized: "Settings restored to defaults. Your projects were not modified.")
+                }
+            } message: {
+                Text(String(localized: "This restores Appearance, Haptics, Export defaults, and Tips to their defaults without touching your projects."))
+            }
         }
         .sheet(isPresented: $shell.isVectraPresented) {
             AVIRAShellVectraView()
+                .preferredColorScheme(prefs.preferredColorScheme)
         }
-    }
-}
-
-struct AVIRAShellFeedbackSettingsView: View {
-    @AppStorage("AVIRAHapticsEnabled") private var hapticsEnabled = true
-
-    var body: some View {
-        ZStack {
-            AVIRADesignSystem.background.ignoresSafeArea()
-            List {
-                Section {
-                    Toggle(isOn: $hapticsEnabled) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Haptic feedback")
-                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
-                                .foregroundStyle(AVIRADesignSystem.primaryText)
-                            Text("Light impact feedback when you create, import, and delete.")
-                                .font(AVIRADesignSystem.captionFont)
-                                .foregroundStyle(AVIRADesignSystem.secondaryText)
-                        }
-                    }
-                    .tint(AVIRADesignSystem.accent)
-                    .listRowBackground(AVIRADesignSystem.surface)
-                } footer: {
-                    Text("Applies to every surface of the native shell.")
-                        .font(AVIRADesignSystem.captionFont)
-                        .foregroundStyle(AVIRADesignSystem.secondaryText)
-                }
-            }
-            .scrollContentBackground(.hidden)
-        }
-        .navigationTitle("Feedback")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -935,18 +1124,17 @@ struct AVIRAShellVectraView: View {
                 Text("VECTRA")
                     .font(AVIRADesignSystem.titleFont)
                     .foregroundStyle(AVIRADesignSystem.primaryText)
-                Text("Vectra is the intelligence layer of A.V.I.R.A. It will bring assisted creation to the native studio in a later migration slice.")
+                Text(String(localized: "Vectra is the intelligence layer of A.V.I.R.A. It will bring assisted creation to the native studio in a later migration slice."))
                     .font(AVIRADesignSystem.bodyFont)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
                 Spacer()
-                AVIRAGhostButton(title: "Close") { dismiss() }
+                AVIRAGhostButton(title: String(localized: "Close")) { dismiss() }
                     .padding(.horizontal, 24)
                     .padding(.bottom, 32)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 

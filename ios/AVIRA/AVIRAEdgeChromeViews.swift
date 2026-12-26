@@ -25,7 +25,7 @@ struct AVIRANotchProjectPillView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AVIRADesignSystem.primaryText)
                             .lineLimit(1)
-                        Text(pill.metadataSummary)
+                        Text(pill.metadataSummary.aviraLocalized)
                             .font(.system(size: 11, weight: .regular))
                             .foregroundStyle(AVIRADesignSystem.secondaryText)
                             .lineLimit(1)
@@ -55,7 +55,7 @@ struct AVIRANotchProjectPillView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("edge-project-pill")
             .accessibilityLabel(pill.accessibilitySummary)
-            .accessibilityHint(edgeNav.nav.isProjectPillExpanded ? "Collapses project actions" : "Expands project actions")
+            .accessibilityHint(edgeNav.nav.isProjectPillExpanded ? String(localized: "Collapses project actions") : String(localized: "Expands project actions"))
             .accessibilityAddTraits(edgeNav.nav.isProjectPillExpanded ? [.isButton, .isSelected] : [.isButton])
 
             if edgeNav.nav.isProjectPillExpanded {
@@ -73,7 +73,7 @@ struct AVIRANotchProjectPillView: View {
                     .tracking(1.5)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                 Spacer()
-                Text(pill.saveState.label)
+                Text(pill.saveState.label.aviraLocalized)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(saveStateColor(pill.saveState))
             }
@@ -81,23 +81,23 @@ struct AVIRANotchProjectPillView: View {
             Divider().overlay(AVIRADesignSystem.divider)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                pillAction("Rename", symbol: "pencil", id: "edge-pill-rename") {
+                pillAction(String(localized: "Rename"), symbol: "pencil", id: "edge-pill-rename") {
                     edgeNav.beginRename()
                 }
                 pillAction("Details", symbol: "info.circle", id: "edge-pill-details") {
                     edgeNav.dismissActiveSurface()
                     edgeNav.isProjectDetailsPresented = true
                 }
-                pillAction("Duplicate", symbol: "plus.square.on.square", id: "edge-pill-duplicate") {
+                pillAction(String(localized: "Duplicate"), symbol: "plus.square.on.square", id: "edge-pill-duplicate") {
                     edgeNav.duplicateCurrentProject()
                 }
-                pillAction("Save", symbol: "tray.and.arrow.down", id: "edge-pill-save") {
+                pillAction(String(localized: "Save"), symbol: "tray.and.arrow.down", id: "edge-pill-save") {
                     edgeNav.saveCurrentProject()
                 }
-                pillAction("Export", symbol: "square.and.arrow.up", id: "edge-pill-export") {
+                pillAction(String(localized: "Export"), symbol: "square.and.arrow.up", id: "edge-pill-export") {
                     edgeNav.exportCurrentProject()
                 }
-                pillAction("Close", symbol: "xmark.circle", id: "edge-pill-close", isDestructive: true) {
+                pillAction(String(localized: "Close"), symbol: "xmark.circle", id: "edge-pill-close", isDestructive: true) {
                     edgeNav.closeWorkspace()
                 }
             }
@@ -169,14 +169,14 @@ struct AVIRAEdgeModeDockView: View {
                     edgeNav.toggleDrawer()
                 }
             } label: {
-                Image(systemName: edgeNav.nav.isDrawerExpanded ? "chevron.right" : "chevron.left")
+                Image(systemName: edgeNav.nav.isDrawerExpanded ? "chevron.forward" : "chevron.backward")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                     .frame(width: AVIRADesignSystem.minTouchTarget, height: 34)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("edge-drawer-toggle")
-            .accessibilityLabel(edgeNav.nav.isDrawerExpanded ? "Collapse Studio Drawer" : "Expand Studio Drawer")
+            .accessibilityLabel(edgeNav.nav.isDrawerExpanded ? String(localized: "Collapse Studio Drawer") : String(localized: "Expand Studio Drawer"))
 
             Divider()
                 .frame(width: 24)
@@ -212,7 +212,7 @@ struct AVIRAEdgeModeDockView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("edge-mode-\(mode.rawValue)")
-                .accessibilityLabel("\(mode.title) mode")
+                .accessibilityLabel(String(localized: "\(mode.localizedDisplayName) mode"))
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
             }
 
@@ -240,7 +240,7 @@ struct AVIRAEdgeModeDockView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("edge-menu-toggle")
-            .accessibilityLabel("Studio Menu")
+            .accessibilityLabel(String(localized: "Studio Menu"))
             .accessibilityAddTraits(edgeNav.nav.isMenuPresented ? [.isButton, .isSelected] : [.isButton])
         }
         .padding(.vertical, 6)
@@ -273,12 +273,13 @@ struct AVIRAEdgeModeDockView: View {
 
 struct AVIRAStudioDrawerView: View {
     @ObservedObject var edgeNav: AVIRAEdgeNavigationController
+    @ObservedObject private var prefs = AVIRAAppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("STUDIO")
+                Text(String(localized: "STUDIO"))
                     .font(.system(size: 11, weight: .bold))
                     .tracking(2)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -288,14 +289,14 @@ struct AVIRAStudioDrawerView: View {
                         edgeNav.collapseDrawer()
                     }
                 } label: {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AVIRADesignSystem.primaryText)
                         .frame(width: AVIRADesignSystem.minTouchTarget, height: AVIRADesignSystem.minTouchTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("edge-drawer-collapse")
-                .accessibilityLabel("Collapse Studio Drawer")
+                .accessibilityLabel(String(localized: "Collapse Studio Drawer"))
             }
 
             Divider().overlay(AVIRADesignSystem.divider)
@@ -312,7 +313,7 @@ struct AVIRAStudioDrawerView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(mode.title)
+                            Text(mode.localizedDisplayName)
                                 .font(.system(size: 14, weight: .semibold))
                             Text(modeSubtitle(mode))
                                 .font(.system(size: 11))
@@ -339,7 +340,7 @@ struct AVIRAStudioDrawerView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("edge-drawer-mode-\(mode.rawValue)")
-                .accessibilityLabel("\(mode.title) mode")
+                .accessibilityLabel(String(localized: "\(mode.localizedDisplayName) mode"))
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
             }
 
@@ -352,7 +353,7 @@ struct AVIRAStudioDrawerView: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "line.3.horizontal")
-                    Text("Studio Menu")
+                    Text(String(localized: "Studio Menu"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if edgeNav.renderQueue.activeCount > 0 {
@@ -374,6 +375,47 @@ struct AVIRAStudioDrawerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("edge-drawer-open-menu")
+
+            if !prefs.recentProjects.isEmpty {
+                Divider().overlay(AVIRADesignSystem.divider)
+                Text(String(localized: "RECENT"))
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(prefs.recentProjects.prefix(10)) { recent in
+                            Button {
+                                withAnimation(AVIRADesignSystem.edgeAnimation(reduceMotion: reduceMotion)) {
+                                    edgeNav.openRecentProject(recent)
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: recent.mode.symbolName)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AVIRADesignSystem.accent)
+                                        .frame(width: 18)
+                                    Text(recent.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(AVIRADesignSystem.primaryText)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: 36)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(AVIRADesignSystem.elevatedSurface.opacity(0.75))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("drawer-recent-project-\(recent.id)")
+                            .accessibilityLabel(String(localized: "Open recent project \(recent.title)"))
+                        }
+                    }
+                }
+                .frame(maxHeight: 150)
+            }
         }
         .padding(14)
         .frame(width: 230)
@@ -436,7 +478,7 @@ struct AVIRAStudioMenuOverlayView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("edge-menu-close")
-                .accessibilityLabel("Close Studio Menu")
+                .accessibilityLabel(String(localized: "Close Studio Menu"))
             }
 
             Divider().overlay(AVIRADesignSystem.divider)
@@ -492,15 +534,15 @@ struct AVIRAStudioMenuOverlayView: View {
                     .foregroundStyle(AVIRADesignSystem.primaryText)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(destination.title)
+                    Text(destination.title.aviraLocalized)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(AVIRADesignSystem.primaryText)
-                    Text(detail)
+                    Text(detail.aviraLocalized)
                         .font(.system(size: 11))
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
             }
@@ -544,7 +586,7 @@ struct AVIRAContextualToolbarView: View {
                         HStack(spacing: 5) {
                             Image(systemName: group.symbolName)
                                 .font(.system(size: 13, weight: .semibold))
-                            Text(group.title)
+                            Text(group.localizedTitle)
                                 .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                                 .lineLimit(1)
                         }
@@ -562,7 +604,7 @@ struct AVIRAContextualToolbarView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("edge-tool-\(group.rawValue)")
-                    .accessibilityLabel("\(group.title) tool")
+                    .accessibilityLabel(String(localized: "\(group.localizedTitle) tool"))
                     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
                 }
             }
@@ -607,7 +649,7 @@ struct AVIRAContextualToolbarView: View {
                 Button {
                     edgeNav.brushSettings.isEraser.toggle()
                 } label: {
-                    Label(edgeNav.brushSettings.isEraser ? "Eraser On" : "Eraser", systemImage: "eraser")
+                    Label((edgeNav.brushSettings.isEraser ? "Eraser On" : "Eraser").aviraLocalized, systemImage: "eraser")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(edgeNav.brushSettings.isEraser ? .black : AVIRADesignSystem.primaryText)
                         .padding(.horizontal, 8)
@@ -625,7 +667,7 @@ struct AVIRAContextualToolbarView: View {
                         .frame(width: 32, height: 32)
                 }
                 .disabled(!edgeNav.brushMask.canUndo)
-                .accessibilityLabel("Undo brush stroke")
+                .accessibilityLabel(String(localized: "Undo brush stroke"))
                 .accessibilityIdentifier("brush-undo")
 
                 Button {
@@ -637,7 +679,7 @@ struct AVIRAContextualToolbarView: View {
                         .frame(width: 32, height: 32)
                 }
                 .disabled(edgeNav.brushMask.isEmpty)
-                .accessibilityLabel("Clear brush mask")
+                .accessibilityLabel(String(localized: "Clear brush mask"))
                 .accessibilityIdentifier("brush-clear")
             }
 
@@ -661,7 +703,7 @@ struct AVIRAContextualToolbarView: View {
 
     private func compactSlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label)
+            Text(label.aviraLocalized)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
             Slider(value: value, in: range)
@@ -736,7 +778,7 @@ struct AVIRARenderQueueSheetView: View {
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
                 Spacer()
-                Text(job.status.label)
+                Text(job.status.label.aviraLocalized)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(statusColor(job.status))
                     .padding(.horizontal, 8)
@@ -847,7 +889,7 @@ struct AVIRAStudioSearchSheetView: View {
                         }
                     }
                     if filteredProjects.isEmpty && filteredMedia.isEmpty {
-                        Text(query.isEmpty ? "No local projects or media yet." : "No results for \"\(query)\".")
+                        Text(query.isEmpty ? String(localized: "No local projects or media yet.") : String(localized: "No results for \"\(query)\"."))
                             .foregroundStyle(AVIRADesignSystem.secondaryText)
                     }
                 }

@@ -25,7 +25,7 @@ struct AVIRANotchProjectPillView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AVIRADesignSystem.primaryText)
                             .lineLimit(1)
-                        Text(pill.metadataSummary)
+                        Text(pill.metadataSummary.aviraLocalized)
                             .font(.system(size: 11, weight: .regular))
                             .foregroundStyle(AVIRADesignSystem.secondaryText)
                             .lineLimit(1)
@@ -55,7 +55,7 @@ struct AVIRANotchProjectPillView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("edge-project-pill")
             .accessibilityLabel(pill.accessibilitySummary)
-            .accessibilityHint(edgeNav.nav.isProjectPillExpanded ? "Collapses project actions" : "Expands project actions")
+            .accessibilityHint(edgeNav.nav.isProjectPillExpanded ? String(localized: "Collapses project actions") : String(localized: "Expands project actions"))
             .accessibilityAddTraits(edgeNav.nav.isProjectPillExpanded ? [.isButton, .isSelected] : [.isButton])
 
             if edgeNav.nav.isProjectPillExpanded {
@@ -73,7 +73,7 @@ struct AVIRANotchProjectPillView: View {
                     .tracking(1.5)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                 Spacer()
-                Text(pill.saveState.label)
+                Text(pill.saveState.label.aviraLocalized)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(saveStateColor(pill.saveState))
             }
@@ -534,10 +534,10 @@ struct AVIRAStudioMenuOverlayView: View {
                     .foregroundStyle(AVIRADesignSystem.primaryText)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(destination.title)
+                    Text(destination.title.aviraLocalized)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(AVIRADesignSystem.primaryText)
-                    Text(detail)
+                    Text(detail.aviraLocalized)
                         .font(.system(size: 11))
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
@@ -649,7 +649,7 @@ struct AVIRAContextualToolbarView: View {
                 Button {
                     edgeNav.brushSettings.isEraser.toggle()
                 } label: {
-                    Label(edgeNav.brushSettings.isEraser ? "Eraser On" : "Eraser", systemImage: "eraser")
+                    Label((edgeNav.brushSettings.isEraser ? "Eraser On" : "Eraser").aviraLocalized, systemImage: "eraser")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(edgeNav.brushSettings.isEraser ? .black : AVIRADesignSystem.primaryText)
                         .padding(.horizontal, 8)
@@ -703,7 +703,7 @@ struct AVIRAContextualToolbarView: View {
 
     private func compactSlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label)
+            Text(label.aviraLocalized)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
             Slider(value: value, in: range)
@@ -778,7 +778,7 @@ struct AVIRARenderQueueSheetView: View {
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
                 Spacer()
-                Text(job.status.label)
+                Text(job.status.label.aviraLocalized)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(statusColor(job.status))
                     .padding(.horizontal, 8)
@@ -889,7 +889,7 @@ struct AVIRAStudioSearchSheetView: View {
                         }
                     }
                     if filteredProjects.isEmpty && filteredMedia.isEmpty {
-                        Text(query.isEmpty ? "No local projects or media yet." : "No results for \"\(query)\".")
+                        Text(query.isEmpty ? String(localized: "No local projects or media yet.") : String(localized: "No results for \"\(query)\"."))
                             .foregroundStyle(AVIRADesignSystem.secondaryText)
                     }
                 }

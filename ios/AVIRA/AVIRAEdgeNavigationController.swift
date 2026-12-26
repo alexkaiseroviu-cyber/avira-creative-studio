@@ -127,6 +127,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
 
     init() {
         self.projectStore = try? AVIRAProjectFileStore()
+        self.createWorkflow.exportFormat = AVIRAAppPreferences.shared.exportFormat.displayName
         photoModel.onRenderQueueEvent = { [weak self] event in
             self?.handlePhotoExportEvent(event)
         }
@@ -137,7 +138,22 @@ final class AVIRAEdgeNavigationController: ObservableObject {
 
     // MARK: - Mode & Surface Transitions
 
+    /// Snapshots the project currently in the workspace before the mode changes,
+    /// so Recent Projects reopens it with its latest edits.
+    private func snapshotOutgoingProject() {
+        guard nav.isWorkspaceActive else { return }
+        switch nav.activeMode {
+        case .photo, .create:
+            photoModel.snapshotProjectCopy()
+        case .wallpaper:
+            wallpaperModel.snapshotProjectCopy()
+        case .video:
+            break
+        }
+    }
+
     func openMode(_ mode: AVIRAStudioMode) {
+        snapshotOutgoingProject()
         AVIRADesignSystem.haptic(.light)
         nav.switchMode(to: mode, enterWorkspace: true)
         if mode == .video {
@@ -147,6 +163,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
     }
 
     func switchMode(_ mode: AVIRAStudioMode) {
+        snapshotOutgoingProject()
         AVIRADesignSystem.haptic(.light)
         nav.switchMode(to: mode, enterWorkspace: true)
         if mode == .video {
@@ -156,6 +173,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
     }
 
     func closeWorkspace() {
+        snapshotOutgoingProject()
         photoModel.persistDocumentOnly()
         wallpaperModel.persistSession()
         AVIRAAppPreferences.shared.clearLastSession()
@@ -163,6 +181,15 @@ final class AVIRAEdgeNavigationController: ObservableObject {
     }
 
     func recordCurrentSession() {
+        // Snapshot photo/wallpaper projects by id so Recent Projects can reopen them.
+        switch nav.activeMode {
+        case .photo, .create:
+            photoModel.snapshotProjectCopy()
+        case .wallpaper:
+            wallpaperModel.snapshotProjectCopy()
+        case .video:
+            break
+        }
         let pill = currentProjectPill
         let projectID = pill.projectID ?? "\(nav.activeMode.rawValue)-session"
         AVIRAAppPreferences.shared.recordRecentProject(
@@ -181,14 +208,14 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch session.mode {
         case .photo:
             photoProjectName = session.projectTitle
-            if let id = session.projectID {
+            if let id = session.projectID, id != photoModel.document.id {
                 _ = photoModel.loadProjectCopy(id: id)
             }
             nav.setProject(id: photoModel.document.id, title: photoProjectName, for: .photo)
             openMode(.photo)
         case .wallpaper:
             wallpaperProjectName = session.projectTitle
-            if let id = session.projectID {
+            if let id = session.projectID, id != wallpaperModel.document.id {
                 _ = wallpaperModel.loadProjectCopy(id: id)
             }
             nav.setProject(id: wallpaperModel.document.id, title: wallpaperProjectName, for: .wallpaper)
@@ -208,12 +235,16 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch recent.mode {
         case .photo:
             photoProjectName = recent.title
-            _ = photoModel.loadProjectCopy(id: recent.id)
+            if recent.id != photoModel.document.id {
+                _ = photoModel.loadProjectCopy(id: recent.id)
+            }
             nav.setProject(id: recent.id, title: recent.title, for: .photo)
             openMode(.photo)
         case .wallpaper:
             wallpaperProjectName = recent.title
-            _ = wallpaperModel.loadProjectCopy(id: recent.id)
+            if recent.id != wallpaperModel.document.id {
+                _ = wallpaperModel.loadProjectCopy(id: recent.id)
+            }
             nav.setProject(id: recent.id, title: recent.title, for: .wallpaper)
             openMode(.wallpaper)
         case .video:
@@ -452,6 +483,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
             exportActiveVideoProject()
         case .create:
             if photoModel.hasSource {
+                photoModel.exportFormat = AVIRAPhotoExportFormatChoice(rawValue: createWorkflow.exportFormat.lowercased()) ?? photoModel.exportFormat
                 photoModel.applyPreset(createWorkflow.selectedPreset)
                 photoModel.setCropPreset(createWorkflow.aspectRatio)
                 photoModel.exportToFile(brushMask: brushMask)

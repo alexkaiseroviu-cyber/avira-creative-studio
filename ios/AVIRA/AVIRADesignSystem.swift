@@ -106,7 +106,7 @@ struct AVIRASectionHeader: View {
   let title: String
 
   var body: some View {
-    Text(title.uppercased())
+    Text(title.aviraLocalized.uppercased())
       .font(AVIRADesignSystem.captionFont)
       .tracking(2.0)
       .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -175,7 +175,7 @@ struct AVIRAPrimaryButtonLabel: View {
         ProgressView()
           .tint(.black.opacity(0.8))
       }
-      Text(title)
+      Text(title.aviraLocalized)
         .font(AVIRADesignSystem.bodyFont.weight(.semibold))
         .foregroundStyle(.black.opacity(0.88))
         .multilineTextAlignment(.center)
@@ -219,7 +219,7 @@ struct AVIRAGhostButtonLabel: View {
   let title: String
 
   var body: some View {
-    Text(title)
+    Text(title.aviraLocalized)
       .font(AVIRADesignSystem.bodyFont.weight(.medium))
       .foregroundStyle(AVIRADesignSystem.primaryText)
       .multilineTextAlignment(.center)
@@ -265,10 +265,10 @@ struct AVIRAPresetChip: View {
       action()
     } label: {
       VStack(alignment: .leading, spacing: 4) {
-        Text(title)
+        Text(title.aviraLocalized)
           .font(AVIRADesignSystem.bodyFont.weight(.semibold))
           .foregroundStyle(isSelected ? .black.opacity(0.85) : AVIRADesignSystem.primaryText)
-        Text(subtitle)
+        Text(subtitle.aviraLocalized)
           .font(AVIRADesignSystem.captionFont)
           .foregroundStyle(isSelected ? .black.opacity(0.65) : AVIRADesignSystem.secondaryText)
       }
@@ -293,11 +293,11 @@ struct AVIRATextField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title.uppercased())
+      Text(title.aviraLocalized.uppercased())
         .font(AVIRADesignSystem.captionFont)
         .tracking(1.5)
         .foregroundStyle(AVIRADesignSystem.secondaryText)
-      TextField(title, text: $text)
+      TextField(title.aviraLocalized, text: $text)
         .font(AVIRADesignSystem.bodyFont)
         .foregroundStyle(AVIRADesignSystem.primaryText)
         .padding(12)
@@ -341,7 +341,7 @@ struct AVIRAStatusBanner: View {
         .foregroundStyle(isError ? AVIRADesignSystem.danger : AVIRADesignSystem.success)
         .font(.system(size: 16, weight: .semibold))
         .padding(.top, 1)
-      Text(message)
+      Text(message.aviraLocalized)
         .font(AVIRADesignSystem.captionFont)
         .foregroundStyle(AVIRADesignSystem.primaryText)
         .fixedSize(horizontal: false, vertical: true)
@@ -369,11 +369,11 @@ struct AVIRAEmptyStateView: View {
       Image(systemName: symbol)
         .font(.system(size: 36, weight: .regular))
         .foregroundStyle(AVIRADesignSystem.accent)
-      Text(title)
+      Text(title.aviraLocalized)
         .font(AVIRADesignSystem.sectionFont)
         .foregroundStyle(AVIRADesignSystem.primaryText)
         .multilineTextAlignment(.center)
-      Text(message)
+      Text(message.aviraLocalized)
         .font(AVIRADesignSystem.bodyFont)
         .foregroundStyle(AVIRADesignSystem.secondaryText)
         .multilineTextAlignment(.center)
@@ -381,5 +381,16 @@ struct AVIRAEmptyStateView: View {
     }
     .padding(24)
     .frame(maxWidth: .infinity)
+  }
+}
+
+// MARK: - Dynamic localization
+
+extension String {
+  /// Looks up a runtime string (enum labels, component titles) in Localizable.xcstrings.
+  /// Returns the string itself when it is not a catalog key, so already-localized
+  /// values and user content pass through unchanged.
+  var aviraLocalized: String {
+    Bundle.main.localizedString(forKey: self, value: self, table: nil)
   }
 }

@@ -53,11 +53,22 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
             if let data {
                 try? store.saveSourceImageData(data)
             }
+            try? store.saveProjectCopy(doc, sourceImageData: data)
         }
+    }
+
+    /// Writes the current wallpaper project (document + source) under its own id so
+    /// Recent Projects and reopen-on-launch can restore this exact project later.
+    func snapshotProjectCopy() {
+        guard hasSource else { return }
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
+        try? sessionStore.saveProjectCopy(document, sourceImageData: data)
     }
 
     @discardableResult
     func duplicateCurrentSession(newTitle: String) -> AVIRAWallpaperDocument {
+        // Keep the original project retrievable from Recent Projects.
+        snapshotProjectCopy()
         var copy = document
         copy.id = UUID().uuidString.lowercased()
         document = copy
@@ -485,7 +496,7 @@ struct AVIRAWallpaperEditorView: View {
                                         ? .black.opacity(0.85)
                                         : AVIRADesignSystem.primaryText
                                 )
-                            Text(device.label)
+                            Text(device.label.aviraLocalized)
                                 .font(AVIRADesignSystem.captionFont.weight(.semibold))
                                 .foregroundStyle(
                                     model.document.device == device
@@ -575,10 +586,10 @@ private struct ToggleRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(title.aviraLocalized)
                         .font(AVIRADesignSystem.bodyFont.weight(.semibold))
                         .foregroundStyle(AVIRADesignSystem.primaryText)
-                    Text(detail)
+                    Text(detail.aviraLocalized)
                         .font(AVIRADesignSystem.captionFont)
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }

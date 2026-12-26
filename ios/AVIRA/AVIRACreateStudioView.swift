@@ -49,7 +49,7 @@ struct AVIRACreateStudioView: View {
                                 Text("\(stage.rawValue)")
                                     .font(.system(size: 11, weight: .bold))
                             }
-                            Text(stage.title)
+                            Text(stage.title.aviraLocalized)
                                 .font(.system(size: 12, weight: isCurrent ? .semibold : .medium))
                         }
                         .foregroundStyle(isCurrent ? .black : AVIRADesignSystem.primaryText)
@@ -130,7 +130,7 @@ struct AVIRACreateStudioView: View {
                 .font(.system(size: 11, weight: .bold))
                 .tracking(2)
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
-            TextField("Describe your look, grade, or composition note…", text: $edgeNav.createWorkflow.promptText, axis: .vertical)
+            TextField(String(localized: "Describe your look, grade, or composition note…"), text: $edgeNav.createWorkflow.promptText, axis: .vertical)
                 .lineLimit(3...5)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12).fill(AVIRADesignSystem.elevatedSurface))
@@ -140,7 +140,7 @@ struct AVIRACreateStudioView: View {
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                 HStack {
                     Image(systemName: "photo.badge.plus")
-                    Text(edgeNav.photoModel.hasSource ? "Source Photo Loaded · Tap to Replace" : "Select Source Photo from Library")
+                    Text((edgeNav.photoModel.hasSource ? "Source Photo Loaded · Tap to Replace" : "Select Source Photo from Library").aviraLocalized)
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(AVIRADesignSystem.primaryText)
@@ -166,7 +166,7 @@ struct AVIRACreateStudioView: View {
                 HStack(spacing: 8) {
                     ForEach(AVIRAPhotoPreset.allCases, id: \.self) { preset in
                         let selected = edgeNav.createWorkflow.selectedPreset == preset
-                        Button(preset.label) {
+                        Button(preset.label.aviraLocalized) {
                             edgeNav.createWorkflow.selectedPreset = preset
                             if edgeNav.photoModel.hasSource {
                                 edgeNav.photoModel.applyPreset(preset)
@@ -258,12 +258,15 @@ struct AVIRACreateStudioView: View {
             Picker("Format", selection: $edgeNav.createWorkflow.exportFormat) {
                 Text("JPEG").tag("JPEG")
                 Text("PNG").tag("PNG")
+                if AVIRAExportFormatPreference.isHEICSupported {
+                    Text("HEIC").tag("HEIC")
+                }
             }
             .pickerStyle(.segmented)
 
             Button {
                 if edgeNav.photoModel.hasSource {
-                    edgeNav.photoModel.exportFormat = edgeNav.createWorkflow.exportFormat == "PNG" ? .png : .jpeg
+                    edgeNav.photoModel.exportFormat = AVIRAPhotoExportFormatChoice(rawValue: edgeNav.createWorkflow.exportFormat.lowercased()) ?? .jpeg
                     edgeNav.photoModel.applyPreset(edgeNav.createWorkflow.selectedPreset)
                     edgeNav.photoModel.setCropPreset(edgeNav.createWorkflow.aspectRatio)
                     edgeNav.photoModel.exportToFile(brushMask: edgeNav.brushMask)
@@ -272,7 +275,7 @@ struct AVIRACreateStudioView: View {
                     edgeNav.openMode(.photo)
                 }
             } label: {
-                Text(edgeNav.photoModel.hasSource ? "Export via Core Image Pipeline" : "Open Photo Studio to Import Source")
+                Text((edgeNav.photoModel.hasSource ? "Export via Core Image Pipeline" : "Open Photo Studio to Import Source").aviraLocalized)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, minHeight: AVIRADesignSystem.minTouchTarget)
@@ -310,7 +313,7 @@ struct AVIRACreateStudioView: View {
             VStack(spacing: 8) {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
-                Text(title)
+                Text(title.aviraLocalized)
                     .font(.system(size: 12, weight: .semibold))
                     .multilineTextAlignment(.center)
             }

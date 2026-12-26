@@ -471,16 +471,27 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         guard hasSource else { return }
         let doc = document
         let store = sessionStore
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
         Task.detached(priority: .utility) {
             try? store.saveDocument(doc)
+            try? store.saveProjectCopy(doc, sourceImageData: data)
         }
+    }
+
+    /// Writes the current photo project (document + source) under its own id so
+    /// Recent Projects and reopen-on-launch can restore this exact project later.
+    func snapshotProjectCopy() {
+        guard hasSource else { return }
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
+        try? sessionStore.saveProjectCopy(document, sourceImageData: data)
     }
 
     @discardableResult
     func duplicateCurrentSession(newTitle: String) -> AVIRAPhotoDocument {
+        // Keep the original project retrievable from Recent Projects.
+        snapshotProjectCopy()
         var copy = document
         copy.id = UUID().uuidString.lowercased()
-        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
         document = copy
         let store = sessionStore
         let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
@@ -518,6 +529,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         Task.detached(priority: .utility) {
             try? store.saveSourceImageData(sourceData)
             try? store.saveDocument(doc)
+            try? store.saveProjectCopy(doc, sourceImageData: sourceData)
         }
     }
 
@@ -610,7 +622,7 @@ struct AVIRAPhotoEditorView: View {
                             Image(systemName: "arrow.uturn.backward")
                         }
                         .disabled(!model.canUndo)
-                        .accessibilityLabel("Undo")
+                        .accessibilityLabel(String(localized: "Undo"))
                         .accessibilityIdentifier("photo-editor-undo")
 
                         Button {
@@ -619,7 +631,7 @@ struct AVIRAPhotoEditorView: View {
                             Image(systemName: "arrow.uturn.forward")
                         }
                         .disabled(!model.canRedo)
-                        .accessibilityLabel("Redo")
+                        .accessibilityLabel(String(localized: "Redo"))
                         .accessibilityIdentifier("photo-editor-redo")
 
                         Button("Reset") {
@@ -805,7 +817,7 @@ struct AVIRAPhotoEditorView: View {
                         .font(.title3)
                 }
                 .padding(12)
-                .accessibilityLabel("Clear photo")
+                .accessibilityLabel(String(localized: "Clear photo"))
                 .accessibilityIdentifier("photo-editor-clear-source")
             }
 
@@ -867,10 +879,10 @@ struct AVIRAPhotoEditorView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
+                    Text(label.aviraLocalized)
                         .font(AVIRADesignSystem.bodyFont.weight(.semibold))
                         .foregroundStyle(AVIRADesignSystem.primaryText)
-                    Text(detail)
+                    Text(detail.aviraLocalized)
                         .font(AVIRADesignSystem.captionFont)
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
@@ -912,7 +924,7 @@ struct AVIRAPhotoEditorView: View {
                         model.setCropPreset(preset)
                     } label: {
                         VStack(spacing: 2) {
-                            Text(preset.label)
+                            Text(preset.label.aviraLocalized)
                                 .font(AVIRADesignSystem.captionFont.weight(.semibold))
                                 .foregroundStyle(
                                     model.document.crop.preset == preset
@@ -1017,7 +1029,7 @@ struct AVIRAPhotoEditorView: View {
                 .accessibilityIdentifier("photo-editor-share-export")
             }
 
-            AVIRAGhostButton(title: model.isSavingToPhotos ? "Saving to Photos…" : "Save to Photos") {
+            AVIRAGhostButton(title: model.isSavingToPhotos ? String(localized: "Saving to Photos…") : String(localized: "Save to Photos")) {
                 Task { await model.saveToPhotoLibrary(brushMask: edgeNav?.brushMask) }
             }
             .disabled(!model.canExport)

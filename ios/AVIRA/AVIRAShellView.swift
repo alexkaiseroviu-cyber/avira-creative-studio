@@ -393,11 +393,11 @@ struct AVIRAShellToolCard: View {
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .fill(AVIRADesignSystem.raised)
                         )
-                    Text(title)
+                    Text(title.aviraLocalized)
                         .font(AVIRADesignSystem.sectionFont)
                         .foregroundStyle(AVIRADesignSystem.primaryText)
                 }
-                Text(detail)
+                Text(detail.aviraLocalized)
                     .font(AVIRADesignSystem.captionFont)
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                 if let actionTitle {
@@ -523,7 +523,7 @@ struct AVIRAShellProjectOverview: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title)
+            Text(title.aviraLocalized)
                 .font(AVIRADesignSystem.captionFont)
                 .tracking(1.4)
                 .foregroundStyle(AVIRADesignSystem.secondaryText)

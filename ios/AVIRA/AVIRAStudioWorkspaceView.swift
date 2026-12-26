@@ -107,8 +107,8 @@ struct AVIRAStudioWorkspaceView: View {
         .sheet(isPresented: $edgeNav.isProjectDetailsPresented) {
             projectDetailsSheet
         }
-        .alert("Rename Project", isPresented: $edgeNav.isRenameSheetPresented) {
-            TextField("Project Name", text: $edgeNav.renameDraft)
+        .alert(String(localized: "Rename Project"), isPresented: $edgeNav.isRenameSheetPresented) {
+            TextField(String(localized: "Project Name"), text: $edgeNav.renameDraft)
             Button("Save") { edgeNav.commitRename() }
             Button("Cancel", role: .cancel) {}
         }
@@ -192,9 +192,9 @@ struct AVIRAStudioWorkspaceView: View {
                 AVIRADesignSystem.canvas.ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 14) {
                     detailRow("Title", pill.title)
-                    detailRow("Mode", pill.mode.title)
-                    detailRow("Metadata", pill.metadataSummary)
-                    detailRow("Status", pill.saveState.label)
+                    detailRow("Mode", pill.mode.title.aviraLocalized)
+                    detailRow("Metadata", pill.metadataSummary.aviraLocalized)
+                    detailRow("Status", pill.saveState.label.aviraLocalized)
                     if let id = pill.projectID {
                         detailRow("Identifier", id)
                     }
@@ -215,7 +215,7 @@ struct AVIRAStudioWorkspaceView: View {
 
     private func detailRow(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label.uppercased())
+            Text(label.aviraLocalized.uppercased())
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
                 .foregroundStyle(AVIRADesignSystem.secondaryText)

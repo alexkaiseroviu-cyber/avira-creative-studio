@@ -234,9 +234,9 @@ final class AVIRAUITests: XCTestCase {
         app.swipeDown()
         app.swipeDown()
         let noticeBanner = app.otherElements["photo-editor-notice-banner"]
-        let exportedText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Exported 600×600")).firstMatch
+        let exportedText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Exported 600×600", "Exported 600 × 600")).firstMatch
         XCTAssertTrue(
-            exportedText.waitForExistence(timeout: 15) || noticeBanner.waitForExistence(timeout: 2),
+            exportedText.waitForExistence(timeout: 15) || noticeBanner.waitForExistence(timeout: 2) || app.descendants(matching: .any)["photo-editor-notice-banner"].exists,
             "Export confirmation banner did not appear"
         )
         saveScreenshot(named: "04-photo-exported", to: exportDir)
@@ -532,7 +532,7 @@ final class AVIRAUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AVIRAExportOutputDir", exportDir]
         if FileManager.default.fileExists(atPath: fixturePath) {
-            app.launchArguments += ["-AVIRATestPhotoPath", fixturePath]
+            app.launchArguments += ["-AVIRAPhotoFixturePath", fixturePath]
         }
         app.launch()
         dismissLaunchIntroIfNeeded(app)

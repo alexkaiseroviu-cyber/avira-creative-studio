@@ -60,7 +60,6 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
     func duplicateCurrentSession(newTitle: String) -> AVIRAWallpaperDocument {
         var copy = document
         copy.id = UUID().uuidString.lowercased()
-        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
         document = copy
         let store = sessionStore
         let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
@@ -81,7 +80,7 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         if let data = restored.sourceImageData, let img = UIImage(data: data) {
             sourceImageData = data
             sourceImage = img
-            scheduleRender()
+            schedulePreview()
         }
         return true
     }
@@ -92,7 +91,7 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         if let data = restored.sourceImageData, let img = UIImage(data: data) {
             sourceImageData = data
             sourceImage = img
-            scheduleRender()
+            schedulePreview()
         }
     }
     var canExport: Bool { hasSource && !isRendering && !isExporting }

@@ -481,7 +481,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
             }
             let mediaRoot: URL
             if let mediaStore = try? AVIRAMediaFileStore() {
-                mediaRoot = mediaStore.rootURL
+                mediaRoot = mediaStore.storageRootURL
             } else {
                 mediaRoot = FileManager.default.temporaryDirectory
             }

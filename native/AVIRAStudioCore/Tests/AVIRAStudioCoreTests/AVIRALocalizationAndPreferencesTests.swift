@@ -182,7 +182,7 @@ final class AVIRALocalizationAndPreferencesTests: XCTestCase {
 
     func testWallpaperAndPhotoSessionCopyPersistence() throws {
         let wallStore = AVIRAWallpaperSessionStore(directoryURL: tempRoot.appendingPathComponent("wall"))
-        let wallDoc = AVIRAWallpaperDocument(id: "wall-copy-1", device: .iPhone15Pro)
+        let wallDoc = AVIRAWallpaperDocument(id: "wall-copy-1")
         let dummyBytes = Data([0xFF, 0xD8, 0xFF, 0xE0])
         try wallStore.saveProjectCopy(wallDoc, sourceImageData: dummyBytes)
         let loadedWall = try XCTUnwrap(wallStore.loadProjectCopy(id: "wall-copy-1"))

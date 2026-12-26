@@ -539,7 +539,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
                 onRetry: { [weak self] in self?.exportActiveVideoProject() },
                 onCancel: { [weak self] in
                     guard let self else { return }
-                    Task { await self.videoExportEngine.cancel() }
+                    Task { await self.videoExportEngine.cancelActiveExport() }
                 }
             )
             renderQueue.markProcessing(id: job.id, progress: 0.05)

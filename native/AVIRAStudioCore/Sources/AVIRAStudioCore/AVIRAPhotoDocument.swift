@@ -487,6 +487,34 @@ public struct AVIRAPhotoSessionStore: Sendable {
         return (document, imageData)
     }
 
+    private var copiesDirectoryURL: URL { directoryURL.appendingPathComponent("projects", isDirectory: true) }
+
+    @discardableResult
+    public func saveProjectCopy(_ document: AVIRAPhotoDocument, sourceImageData: Data?) throws -> URL {
+        let projectDir = copiesDirectoryURL.appendingPathComponent(document.id, isDirectory: true)
+        try FileManager.default.createDirectory(at: projectDir, withIntermediateDirectories: true)
+        let docFile = projectDir.appendingPathComponent("document.json")
+        let data = try JSONEncoder().encode(document)
+        try data.write(to: docFile, options: .atomic)
+        if let sourceImageData, !sourceImageData.isEmpty {
+            let imgFile = projectDir.appendingPathComponent("source.img")
+            try sourceImageData.write(to: imgFile, options: .atomic)
+        }
+        return docFile
+    }
+
+    public func loadProjectCopy(id: String) -> (document: AVIRAPhotoDocument, sourceImageData: Data?)? {
+        let projectDir = copiesDirectoryURL.appendingPathComponent(id, isDirectory: true)
+        let docFile = projectDir.appendingPathComponent("document.json")
+        guard let docData = try? Data(contentsOf: docFile),
+              let document = try? JSONDecoder().decode(AVIRAPhotoDocument.self, from: docData) else {
+            return nil
+        }
+        let imgFile = projectDir.appendingPathComponent("source.img")
+        let imageData = try? Data(contentsOf: imgFile)
+        return (document, imageData)
+    }
+
     public func clear() {
         try? FileManager.default.removeItem(at: documentURL)
         try? FileManager.default.removeItem(at: sourceImageURL)

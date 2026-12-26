@@ -41,6 +41,8 @@
 		E5F3A0000000000000000005 /* AVIRAEdgeChromeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F3A0000000000000000006 /* AVIRAEdgeChromeViews.swift */; };
 		E5F3A0000000000000000007 /* AVIRACreateStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F3A0000000000000000008 /* AVIRACreateStudioView.swift */; };
 		E5F3A0000000000000000009 /* AVIRAStudioWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F3A000000000000000000A /* AVIRAStudioWorkspaceView.swift */; };
+		E5F4A0000000000000000001 /* AVIRAPreferencesObservable.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F4A0000000000000000002 /* AVIRAPreferencesObservable.swift */; };
+		E5F4A0000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E5F4A0000000000000000004 /* Localizable.xcstrings */; };
 		E5F2A0000000000000000001 /* AVIRAKeychainSecureStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */; };
 		E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000004 /* AVIRAOAuthService.swift */; };
 		E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */; };
@@ -74,6 +76,8 @@
 		E5F3A0000000000000000006 /* AVIRAEdgeChromeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAEdgeChromeViews.swift; path = AVIRA/AVIRAEdgeChromeViews.swift; sourceTree = "<group>"; };
 		E5F3A0000000000000000008 /* AVIRACreateStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRACreateStudioView.swift; path = AVIRA/AVIRACreateStudioView.swift; sourceTree = "<group>"; };
 		E5F3A000000000000000000A /* AVIRAStudioWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAStudioWorkspaceView.swift; path = AVIRA/AVIRAStudioWorkspaceView.swift; sourceTree = "<group>"; };
+		E5F4A0000000000000000002 /* AVIRAPreferencesObservable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAPreferencesObservable.swift; path = AVIRA/AVIRAPreferencesObservable.swift; sourceTree = "<group>"; };
+		E5F4A0000000000000000004 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = Localizable.xcstrings; path = AVIRA/Localizable.xcstrings; sourceTree = "<group>"; };
 		E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAKeychainSecureStorage.swift; path = AVIRA/AVIRAKeychainSecureStorage.swift; sourceTree = "<group>"; };
 		E5F2A0000000000000000004 /* AVIRAOAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRAOAuthService.swift; path = AVIRA/AVIRAOAuthService.swift; sourceTree = "<group>"; };
 		E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AVIRANativeURLRouter.swift; path = AVIRA/AVIRANativeURLRouter.swift; sourceTree = "<group>"; };
@@ -122,6 +126,8 @@
 				E5F3A0000000000000000006 /* AVIRAEdgeChromeViews.swift */,
 				E5F3A0000000000000000008 /* AVIRACreateStudioView.swift */,
 				E5F3A000000000000000000A /* AVIRAStudioWorkspaceView.swift */,
+				E5F4A0000000000000000002 /* AVIRAPreferencesObservable.swift */,
+				E5F4A0000000000000000004 /* Localizable.xcstrings */,
 				E5F2A0000000000000000002 /* AVIRAKeychainSecureStorage.swift */,
 				E5F2A0000000000000000004 /* AVIRAOAuthService.swift */,
 				E5F2A0000000000000000006 /* AVIRANativeURLRouter.swift */,
@@ -258,6 +264,11 @@
 			knownRegions = (
 				en,
 				Base,
+				es,
+				fr,
+				de,
+				ja,
+				"zh-Hans",
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -282,6 +293,7 @@
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				A1B2C3D40000000000000001 /* Fonts in Resources */,
 				A1B2C3D40000000000000003 /* avira-tap.wav in Resources */,
+				E5F4A0000000000000000003 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,6 +392,7 @@
 				E5F3A0000000000000000005 /* AVIRAEdgeChromeViews.swift in Sources */,
 				E5F3A0000000000000000007 /* AVIRACreateStudioView.swift in Sources */,
 				E5F3A0000000000000000009 /* AVIRAStudioWorkspaceView.swift in Sources */,
+				E5F4A0000000000000000001 /* AVIRAPreferencesObservable.swift in Sources */,
 				E5F2A0000000000000000001 /* AVIRAKeychainSecureStorage.swift in Sources */,
 				E5F2A0000000000000000003 /* AVIRAOAuthService.swift in Sources */,
 				E5F2A0000000000000000005 /* AVIRANativeURLRouter.swift in Sources */,
@@ -447,6 +460,57 @@
 				INFOPLIST_FILE = AVIRA/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "space.manus.avira.t109812631863021";
+				PRODUCT_NAME = AVIRA;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		83CBBA201A601CBA00E9B192 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);

@@ -33,8 +33,68 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
     var onRenderQueueEvent: ((AVIRAStudioExportEvent) -> Void)?
 
     private var renderTask: Task<Void, Never>?
+    private var sourceImageData: Data?
+    private let sessionStore: AVIRAWallpaperSessionStore
+    @Published var lastExportURL: URL?
+
+    init(sessionStore: AVIRAWallpaperSessionStore = .defaultStore()) {
+        self.sessionStore = sessionStore
+        restoreSessionIfAvailable()
+    }
 
     var hasSource: Bool { sourceImage != nil }
+
+    func persistSession() {
+        let doc = document
+        let store = sessionStore
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
+        Task.detached(priority: .utility) {
+            try? store.saveDocument(doc)
+            if let data {
+                try? store.saveSourceImageData(data)
+            }
+        }
+    }
+
+    @discardableResult
+    func duplicateCurrentSession(newTitle: String) -> AVIRAWallpaperDocument {
+        var copy = document
+        copy.id = UUID().uuidString.lowercased()
+        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
+        document = copy
+        let store = sessionStore
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
+        Task.detached(priority: .utility) {
+            try? store.saveProjectCopy(copy, sourceImageData: data)
+            try? store.saveDocument(copy)
+            if let data {
+                try? store.saveSourceImageData(data)
+            }
+        }
+        return copy
+    }
+
+    @discardableResult
+    func loadProjectCopy(id: String) -> Bool {
+        guard let restored = sessionStore.loadProjectCopy(id: id) else { return false }
+        document = restored.document
+        if let data = restored.sourceImageData, let img = UIImage(data: data) {
+            sourceImageData = data
+            sourceImage = img
+            scheduleRender()
+        }
+        return true
+    }
+
+    private func restoreSessionIfAvailable() {
+        guard let restored = sessionStore.loadSession() else { return }
+        document = restored.document
+        if let data = restored.sourceImageData, let img = UIImage(data: data) {
+            sourceImageData = data
+            sourceImage = img
+            scheduleRender()
+        }
+    }
     var canExport: Bool { hasSource && !isRendering && !isExporting }
 
     var exportSize: AVIRAWallpaperExportSize {
@@ -45,6 +105,8 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
 
     func selectImage(_ image: UIImage) {
         sourceImage = image
+        sourceImageData = image.jpegData(compressionQuality: 0.95)
+        persistSession()
         document.selectSource("photopicker://\(document.id)")
         errorMessage = nil
         noticeMessage = nil
@@ -127,27 +189,59 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         errorMessage = nil
         noticeMessage = nil
         let doc = document
-        onRenderQueueEvent?(.started(title: "Wallpaper (\(doc.device.label))", outputType: .wallpaperPNG))
+        let prefs = AVIRAAppPreferences.shared
+        let format = prefs.resolvedPhotoExportFormat
+        let autoSave = prefs.autoSaveToPhotos
+        let destinationURL = Self.makeExportDestinationURL(fileExtension: format.fileExtension)
+        onRenderQueueEvent?(.started(title: String(localized: "Wallpaper (\(doc.device.label))"), outputType: .wallpaperPNG))
         do {
             let result = try await Task.detached(priority: .userInitiated) {
-                try Self.renderExport(document: doc, source: source)
+                try Self.renderExport(document: doc, source: source, format: format)
             }.value
-            try await Self.writeToPhotoLibrary(result.data)
+            try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try result.data.write(to: destinationURL, options: .atomic)
+            lastExportURL = destinationURL
+            if autoSave {
+                let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                if status == .authorized || status == .limited {
+                    try? await Self.writeToPhotoLibrary(result.data)
+                }
+            }
             AVIRADesignSystem.haptic(.medium)
-            onRenderQueueEvent?(.completed(nil))
+            onRenderQueueEvent?(.completed(destinationURL))
+            let dimsText = AVIRAFormatters.dimensions(width: result.plan.outputWidth, height: result.plan.outputHeight)
+            let sizeText = AVIRAFormatters.fileSize(bytes: result.data.count)
             if result.plan.belowPanelResolution {
-                noticeMessage = "Rendered at \(result.plan.outputWidth)×\(result.plan.outputHeight) — your source is below the \(result.plan.targetWidth)×\(result.plan.targetHeight) panel size, and AVIRA does not upscale. Saved to your photo library."
+                let targetText = AVIRAFormatters.dimensions(width: result.plan.targetWidth, height: result.plan.targetHeight)
+                noticeMessage = String(localized: "Exported \(dimsText) \(format.label) (\(sizeText)) — source is below \(targetText), no upscaling applied.")
             } else {
-                noticeMessage = "Rendered at \(result.plan.outputWidth)×\(result.plan.outputHeight), the \(doc.device.label) panel size. Saved to your photo library — set it as wallpaper from Photos."
+                noticeMessage = String(localized: "Exported \(dimsText) \(format.label) (\(sizeText)) for \(doc.device.label).")
             }
         } catch {
-            errorMessage = "Export failed: \(error.localizedDescription)"
+            errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
             onRenderQueueEvent?(.failed(error.localizedDescription))
         }
         isExporting = false
     }
 
-    private nonisolated static func renderExport(document: AVIRAWallpaperDocument, source: UIImage) throws -> (data: Data, plan: AVIRAWallpaperRenderPlan) {
+    private static func makeExportDestinationURL(fileExtension: String) -> URL {
+        let dir: URL
+        if let customDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"], !customDir.isEmpty {
+            dir = URL(fileURLWithPath: customDir, isDirectory: true)
+        } else {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            dir = docs.appendingPathComponent("AVIRAExports", isDirectory: true)
+        }
+        let stamp = Int(Date().timeIntervalSince1970)
+        return dir.appendingPathComponent("AVIRA-Wallpaper-\(stamp).\(fileExtension)")
+    }
+
+    private nonisolated static func renderExport(
+        document: AVIRAWallpaperDocument,
+        source: UIImage,
+        format: AVIRAPhotoExportFormat
+    ) throws -> (data: Data, plan: AVIRAWallpaperRenderPlan) {
         guard let plan = aviraPlanWallpaperRender(
             document: document,
             sourceWidth: Int(source.size.width * source.scale),
@@ -159,16 +253,13 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         guard var cropped = cgImage.cropping(to: cropRect) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not crop source image")
         }
-        // Scale down to the exact output size if needed (never upscale).
         if cropped.width != plan.outputWidth || cropped.height != plan.outputHeight {
             guard let scaled = cropped.scaled(to: CGSize(width: plan.outputWidth, height: plan.outputHeight)) else {
                 throw AVIRAPhotoRenderError.renderFailed("Could not scale cropped image")
             }
             cropped = scaled
         }
-        guard let data = UIImage(cgImage: cropped).jpegData(compressionQuality: 0.92) else {
-            throw AVIRAPhotoRenderError.renderFailed("Could not encode JPEG data")
-        }
+        let data = try AVIRAPhotoRenderEngine.encodeCGImage(cropped, format: format)
         return (data, plan)
     }
 
@@ -285,10 +376,10 @@ struct AVIRAWallpaperEditorView: View {
                 .padding(.horizontal, 32)
             VStack(spacing: 12) {
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                    AVIRAPrimaryButtonLabel(title: "Choose Photo")
+                    AVIRAPrimaryButtonLabel(title: String(localized: "Choose Photo"))
                 }
                 .accessibilityIdentifier("wallpaper-editor-choose-photo")
-                AVIRAGhostButton(title: "Import from Files") {
+                AVIRAGhostButton(title: String(localized: "Import from Files")) {
                     showingFileImporter = true
                 }
                 .accessibilityIdentifier("wallpaper-editor-import-files")
@@ -320,7 +411,7 @@ struct AVIRAWallpaperEditorView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.bottom, edgeNav != nil ? 176 : 32)
         }
     }
 
@@ -381,7 +472,7 @@ struct AVIRAWallpaperEditorView: View {
 
     private var deviceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AVIRASectionHeader(title: "Device")
+            AVIRASectionHeader(title: String(localized: "Device"))
             HStack(spacing: 12) {
                 ForEach(AVIRAWallpaperDevice.allCases, id: \.self) { device in
                     Button {
@@ -429,7 +520,7 @@ struct AVIRAWallpaperEditorView: View {
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AVIRASectionHeader(title: "Options")
+            AVIRASectionHeader(title: String(localized: "Options"))
             AVIRACard {
                 VStack(spacing: 0) {
                     ToggleRow(
@@ -457,7 +548,7 @@ struct AVIRAWallpaperEditorView: View {
 
     private var exportSection: some View {
         VStack(spacing: 10) {
-            AVIRAPrimaryButton(title: "Export Wallpaper", isLoading: model.isExporting) {
+            AVIRAPrimaryButton(title: String(localized: "Export Wallpaper"), isLoading: model.isExporting) {
                 Task { await model.exportWallpaper() }
             }
             .disabled(!model.canExport)
@@ -467,7 +558,7 @@ struct AVIRAWallpaperEditorView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                AVIRAGhostButtonLabel(title: "Choose Different Photo")
+                AVIRAGhostButtonLabel(title: String(localized: "Choose Different Photo"))
             }
         }
     }

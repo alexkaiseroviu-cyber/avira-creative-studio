@@ -18,20 +18,39 @@ import AVIRAStudioCore
 enum AVIRAPhotoExportFormatChoice: String, CaseIterable, Identifiable {
     case jpeg
     case png
+    case heic
 
     var id: String { rawValue }
     var label: String {
         switch self {
         case .jpeg: return "JPEG"
         case .png: return "PNG"
+        case .heic: return "HEIC"
         }
     }
 
-    var engineFormat: AVIRAPhotoExportFormat {
-        switch self {
-        case .jpeg: return .jpeg(quality: 0.92)
-        case .png: return .png
+    static var supportedCases: [AVIRAPhotoExportFormatChoice] {
+        allCases.filter { $0 != .heic || AVIRAExportFormatPreference.isHEICSupported }
+    }
+
+    init(preference: AVIRAExportFormatPreference) {
+        switch preference {
+        case .jpeg: self = .jpeg
+        case .png: self = .png
+        case .heic: self = AVIRAExportFormatPreference.isHEICSupported ? .heic : .jpeg
         }
+    }
+
+    var preference: AVIRAExportFormatPreference {
+        switch self {
+        case .jpeg: return .jpeg
+        case .png: return .png
+        case .heic: return .heic
+        }
+    }
+
+    func engineFormat(quality: Double) -> AVIRAPhotoExportFormat {
+        preference.engineFormat(quality: quality)
     }
 }
 
@@ -57,6 +76,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     /// Full-resolution `sourceImage` is always used on Save / Export.
     private var previewSourceImage: UIImage?
     private var sourcePixelSize: (width: Int, height: Int)?
+    private var sourceImageData: Data?
 
     private var importTask: Task<Void, Never>?
     private var renderTask: Task<Void, Never>?
@@ -68,6 +88,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
 
     init(sessionStore: AVIRAPhotoSessionStore = .defaultStore()) {
         self.sessionStore = sessionStore
+        self.exportFormat = AVIRAPhotoExportFormatChoice(preference: AVIRAAppPreferences.shared.exportFormat)
         restoreSessionIfAvailable()
     }
 
@@ -328,7 +349,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
 
     // MARK: - Full-Resolution Export & Independent Verification
 
-    func exportToFile() {
+    func exportToFile(brushMask: AVIRABrushMaskState? = nil) {
         guard let source = sourceImage, !isExporting else { return }
         exportTask?.cancel()
         isExporting = true
@@ -336,10 +357,12 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         noticeMessage = nil
 
         let doc = document
-        let format = exportFormat.engineFormat
+        let prefs = AVIRAAppPreferences.shared
+        let format = exportFormat.engineFormat(quality: prefs.exportQuality)
+        let autoSave = prefs.autoSaveToPhotos
         let destinationURL = Self.makeExportDestinationURL(fileExtension: format.fileExtension)
         let queueOutput: AVIRARenderOutputType = exportFormat == .png ? .photoPNG : .photoJPEG
-        onRenderQueueEvent?(.started(title: "Photo Export", outputType: queueOutput))
+        onRenderQueueEvent?(.started(title: String(localized: "Photo Export"), outputType: queueOutput))
 
         exportTask = Task { [weak self] in
             do {
@@ -348,26 +371,35 @@ final class AVIRAPhotoEditorModel: ObservableObject {
                         document: doc,
                         source: source,
                         format: format,
+                        brushMask: brushMask,
                         to: destinationURL
                     )
                 }.value
                 guard !Task.isCancelled, let self else { return }
                 self.lastExport = verification
+                if autoSave {
+                    let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                    if status == .authorized || status == .limited,
+                       let data = try? Data(contentsOf: verification.fileURL) {
+                        try? await Self.writeToPhotoLibrary(data)
+                    }
+                }
                 self.isExporting = false
                 AVIRADesignSystem.haptic(.medium)
-                let kb = max(1, verification.byteCount / 1024)
-                self.noticeMessage = "Exported \(verification.pixelWidth)×\(verification.pixelHeight) \(verification.formatLabel) (\(kb) KB)."
+                let dimsText = AVIRAFormatters.dimensions(width: verification.pixelWidth, height: verification.pixelHeight)
+                let sizeText = AVIRAFormatters.fileSize(bytes: verification.byteCount)
+                self.noticeMessage = String(localized: "Exported \(dimsText) \(verification.formatLabel) (\(sizeText)).")
                 self.onRenderQueueEvent?(.completed(verification.fileURL))
             } catch is CancellationError {
                 await MainActor.run {
                     self?.isExporting = false
-                    self?.noticeMessage = "Export cancelled."
+                    self?.noticeMessage = String(localized: "Export cancelled.")
                     self?.onRenderQueueEvent?(.cancelled)
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.isExporting = false
-                self.errorMessage = "Export failed: \(error.localizedDescription)"
+                self.errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
                 self.onRenderQueueEvent?(.failed(error.localizedDescription))
             }
         }
@@ -396,7 +428,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
 
     // MARK: - Save to Photo Library
 
-    func saveToPhotoLibrary() async {
+    func saveToPhotoLibrary(brushMask: AVIRABrushMaskState? = nil) async {
         guard let source = sourceImage, !isSavingToPhotos else { return }
         isSavingToPhotos = true
         errorMessage = nil
@@ -405,20 +437,21 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             isSavingToPhotos = false
-            errorMessage = "Photo Library access is denied. Enable Photos access in Settings or use Export Image."
+            errorMessage = String(localized: "Photo Library access is denied. Enable Photos access in Settings or use Export Image.")
             return
         }
 
         let doc = document
+        let quality = AVIRAAppPreferences.shared.exportQuality
         do {
             let data = try await Task.detached(priority: .userInitiated) {
-                try AVIRAPhotoRenderEngine.renderJPEG(document: doc, source: source)
+                try AVIRAPhotoRenderEngine.renderJPEG(document: doc, source: source, quality: quality, brushMask: brushMask)
             }.value
             try await Self.writeToPhotoLibrary(data)
             AVIRADesignSystem.haptic(.medium)
-            noticeMessage = "Saved full-resolution photo to your library."
+            noticeMessage = String(localized: "Saved full-resolution photo to your library.")
         } catch {
-            errorMessage = "Save failed: \(error.localizedDescription)"
+            errorMessage = String(localized: "Save failed: \(error.localizedDescription)")
         }
         isSavingToPhotos = false
     }
@@ -443,7 +476,43 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func duplicateCurrentSession(newTitle: String) -> AVIRAPhotoDocument {
+        var copy = document
+        copy.id = UUID().uuidString.lowercased()
+        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
+        document = copy
+        let store = sessionStore
+        let data = sourceImageData ?? sourceImage?.jpegData(compressionQuality: 0.95)
+        Task.detached(priority: .utility) {
+            try? store.saveProjectCopy(copy, sourceImageData: data)
+            try? store.saveDocument(copy)
+            if let data {
+                try? store.saveSourceImageData(data)
+            }
+        }
+        return copy
+    }
+
+    @discardableResult
+    func loadProjectCopy(id: String) -> Bool {
+        guard let restored = sessionStore.loadProjectCopy(id: id) else { return false }
+        document = restored.document
+        if let data = restored.sourceImageData,
+           let full = UIImage(data: data),
+           let dims = AVIRAPhotoRenderEngine.pixelDimensions(of: full) {
+            sourceImageData = data
+            sourceImage = full
+            sourcePixelSize = dims
+            previewSourceImage = AVIRAPhotoRenderEngine.makePreviewImage(from: full, maxDimension: 1280)
+            history = AVIRAPhotoEditHistory(maxDepth: 50)
+            scheduleRender(immediate: true)
+        }
+        return true
+    }
+
     private func persistSession(sourceData: Data) {
+        sourceImageData = sourceData
         let doc = document
         let store = sessionStore
         Task.detached(priority: .utility) {
@@ -458,6 +527,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
               let dims = AVIRAPhotoRenderEngine.pixelDimensions(of: full) else {
             return
         }
+        sourceImageData = restored.sourceImageData
         document = restored.document
         sourceImage = full
         sourcePixelSize = dims
@@ -636,17 +706,17 @@ struct AVIRAPhotoEditorView: View {
                 .padding(.horizontal, 32)
             VStack(spacing: 12) {
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                    AVIRAPrimaryButtonLabel(title: "Choose Photo")
+                    AVIRAPrimaryButtonLabel(title: String(localized: "Choose Photo"))
                 }
                 .accessibilityIdentifier("photo-editor-choose-photo")
 
-                AVIRAGhostButton(title: "Import from Files") {
+                AVIRAGhostButton(title: String(localized: "Import from Files")) {
                     showingFileImporter = true
                 }
                 .accessibilityIdentifier("photo-editor-import-files")
 
                 if let fixtureURL = AVIRAPhotoEditorModel.launchFixtureURL {
-                    AVIRAGhostButton(title: "Import Sample Asset") {
+                    AVIRAGhostButton(title: String(localized: "Import Sample Asset")) {
                         model.importImage(from: fixtureURL, requiresSecurityScope: false)
                     }
                     .accessibilityIdentifier("photo-editor-import-fixture")
@@ -682,7 +752,7 @@ struct AVIRAPhotoEditorView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.bottom, edgeNav != nil ? 176 : 32)
         }
     }
 
@@ -763,7 +833,7 @@ struct AVIRAPhotoEditorView: View {
 
     private var presetsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AVIRASectionHeader(title: "Presets")
+            AVIRASectionHeader(title: String(localized: "Presets"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 10) {
                 ForEach(AVIRAPhotoPreset.allCases, id: \.self) { preset in
                     AVIRAPresetChip(
@@ -783,7 +853,7 @@ struct AVIRAPhotoEditorView: View {
 
     private var adjustmentsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AVIRASectionHeader(title: "Adjust")
+            AVIRASectionHeader(title: String(localized: "Adjust"))
             adjustmentSlider(.exposure, label: "Exposure", detail: "Overall light")
             adjustmentSlider(.brightness, label: "Brightness", detail: "Midtone lift")
             adjustmentSlider(.contrast, label: "Contrast", detail: "Depth & separation")
@@ -835,7 +905,7 @@ struct AVIRAPhotoEditorView: View {
 
     private var cropSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AVIRASectionHeader(title: "Crop & Rotate")
+            AVIRASectionHeader(title: String(localized: "Crop & Rotate"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                 ForEach(AVIRAPhotoCropPreset.allCases, id: \.self) { preset in
                     Button {
@@ -871,12 +941,12 @@ struct AVIRAPhotoEditorView: View {
                 }
             }
             HStack(spacing: 12) {
-                AVIRAGhostButton(title: "Rotate Left") {
+                AVIRAGhostButton(title: String(localized: "Rotate Left")) {
                     model.rotate(direction: .counterClockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-left")
 
-                AVIRAGhostButton(title: "Rotate Right") {
+                AVIRAGhostButton(title: String(localized: "Rotate Right")) {
                     model.rotate(direction: .clockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-right")
@@ -918,23 +988,23 @@ struct AVIRAPhotoEditorView: View {
 
     private var saveSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AVIRASectionHeader(title: "Export")
-            Picker("Format", selection: $model.exportFormat) {
-                ForEach(AVIRAPhotoExportFormatChoice.allCases) { choice in
+            AVIRASectionHeader(title: String(localized: "Export"))
+            Picker(String(localized: "Format"), selection: $model.exportFormat) {
+                ForEach(AVIRAPhotoExportFormatChoice.supportedCases) { choice in
                     Text(choice.label).tag(choice)
                 }
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("photo-export-format")
 
-            AVIRAPrimaryButton(title: "Export Image", isLoading: model.isExporting) {
-                model.exportToFile()
+            AVIRAPrimaryButton(title: String(localized: "Export Image"), isLoading: model.isExporting) {
+                model.exportToFile(brushMask: edgeNav?.brushMask)
             }
             .disabled(!model.canExport)
             .accessibilityIdentifier("photo-editor-export-file")
 
             if model.isExporting {
-                AVIRAGhostButton(title: "Cancel Export") {
+                AVIRAGhostButton(title: String(localized: "Cancel Export")) {
                     model.cancelExport()
                 }
                 .accessibilityIdentifier("photo-editor-cancel-export")
@@ -942,19 +1012,19 @@ struct AVIRAPhotoEditorView: View {
 
             if let exported = model.lastExport {
                 ShareLink(item: exported.fileURL) {
-                    AVIRAGhostButtonLabel(title: "Share Exported \(exported.formatLabel)")
+                    AVIRAGhostButtonLabel(title: String(localized: "Share Exported \(exported.formatLabel)"))
                 }
                 .accessibilityIdentifier("photo-editor-share-export")
             }
 
             AVIRAGhostButton(title: model.isSavingToPhotos ? "Saving to Photos…" : "Save to Photos") {
-                Task { await model.saveToPhotoLibrary() }
+                Task { await model.saveToPhotoLibrary(brushMask: edgeNav?.brushMask) }
             }
             .disabled(!model.canExport)
             .accessibilityIdentifier("photo-editor-save-photos")
 
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                AVIRAGhostButtonLabel(title: "Choose Different Photo")
+                AVIRAGhostButtonLabel(title: String(localized: "Choose Different Photo"))
             }
             .accessibilityIdentifier("photo-editor-choose-different")
         }

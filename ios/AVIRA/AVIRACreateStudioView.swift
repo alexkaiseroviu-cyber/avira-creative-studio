@@ -18,7 +18,7 @@ struct AVIRACreateStudioView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 72)
-            .padding(.bottom, 120)
+            .padding(.bottom, 176)
         }
         .background(AVIRADesignSystem.canvas.ignoresSafeArea())
         .accessibilityIdentifier("create-studio-view")
@@ -266,8 +266,8 @@ struct AVIRACreateStudioView: View {
                     edgeNav.photoModel.exportFormat = edgeNav.createWorkflow.exportFormat == "PNG" ? .png : .jpeg
                     edgeNav.photoModel.applyPreset(edgeNav.createWorkflow.selectedPreset)
                     edgeNav.photoModel.setCropPreset(edgeNav.createWorkflow.aspectRatio)
-                    edgeNav.photoModel.exportToFile()
-                    edgeNav.showToast("Export started · Track in Render Queue")
+                    edgeNav.photoModel.exportToFile(brushMask: edgeNav.brushMask)
+                    edgeNav.showToast(String(localized: "Export started · Track in Render Queue"))
                 } else {
                     edgeNav.openMode(.photo)
                 }

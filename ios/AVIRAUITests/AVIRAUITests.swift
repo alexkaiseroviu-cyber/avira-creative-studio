@@ -386,4 +386,258 @@ final class AVIRAUITests: XCTestCase {
         closeBtn.tap()
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 8), "Did not return to App Tab Bar after closing workspace")
     }
+
+    // MARK: - Localization, User Perks & Carry-over Verification
+
+    @MainActor
+    func testSpanishLocalizationShellAndEdgeChrome() throws {
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"]
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        // Verify Spanish localized tab bar labels
+        XCTAssertTrue(app.tabBars.buttons["Inicio"].waitForExistence(timeout: 15), "Spanish 'Inicio' tab missing")
+        XCTAssertTrue(app.tabBars.buttons["Proyectos"].exists, "Spanish 'Proyectos' tab missing")
+        XCTAssertTrue(app.tabBars.buttons["Crear"].exists, "Spanish 'Crear' tab missing")
+        XCTAssertTrue(app.tabBars.buttons["Perfil"].exists, "Spanish 'Perfil' tab missing")
+        saveScreenshot(named: "11-es-home", to: exportDir)
+
+        // Expand Edge Studio Drawer and assert Spanish localized chrome
+        let drawerToggle = app.buttons["edge-drawer-toggle"]
+        XCTAssertTrue(drawerToggle.waitForExistence(timeout: 8), "Edge drawer toggle missing in Spanish")
+        drawerToggle.tap()
+        XCTAssertTrue(app.otherElements["edge-studio-drawer"].waitForExistence(timeout: 6), "Studio Drawer did not expand in Spanish")
+        XCTAssertTrue(app.staticTexts["ESTUDIO"].exists || app.staticTexts["Foto"].exists, "Spanish localized drawer strings missing")
+        saveScreenshot(named: "12-es-edge-chrome", to: exportDir)
+    }
+
+    @MainActor
+    func testGermanLocalizationAndSettings() throws {
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"]
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(app.tabBars.buttons["Start"].waitForExistence(timeout: 15), "German 'Start' tab missing")
+        XCTAssertTrue(app.tabBars.buttons["Profil"].exists, "German 'Profil' tab missing")
+        saveScreenshot(named: "13-de-home", to: exportDir)
+
+        app.tabBars.buttons["Profil"].tap()
+        let openLangBtn = app.buttons["settings-open-ios-language"]
+        scrollUntilHittable(openLangBtn, in: app, maxSwipes: 3)
+        XCTAssertTrue(openLangBtn.waitForExistence(timeout: 8), "German language settings button missing")
+        saveScreenshot(named: "14-de-settings", to: exportDir)
+    }
+
+    @MainActor
+    func testAppearanceHapticsAndSettingsPersistence() throws {
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"]
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        let profileTab = app.tabBars.buttons["Profile"]
+        XCTAssertTrue(profileTab.waitForExistence(timeout: 15))
+        profileTab.tap()
+
+        // Verify Language row & Open iOS Settings button
+        let openLangBtn = app.buttons["settings-open-ios-language"]
+        XCTAssertTrue(openLangBtn.waitForExistence(timeout: 8), "Language settings button missing")
+        XCTAssertTrue(app.staticTexts["settings-current-language-label"].exists, "Current language label missing")
+        saveScreenshot(named: "15-settings-en", to: exportDir)
+
+        // Switch Appearance to Dark and capture screenshot
+        let appearancePicker = app.segmentedControls["settings-appearance-picker"]
+        scrollUntilHittable(appearancePicker, in: app, maxSwipes: 3)
+        XCTAssertTrue(appearancePicker.waitForExistence(timeout: 6), "Appearance picker missing")
+        appearancePicker.buttons["Dark"].tap()
+        saveScreenshot(named: "16-dark-mode", to: exportDir)
+
+        // Toggle Haptics OFF
+        let hapticsToggle = app.switches["settings-haptics-toggle"]
+        scrollUntilHittable(hapticsToggle, in: app, maxSwipes: 3)
+        XCTAssertTrue(hapticsToggle.waitForExistence(timeout: 6), "Haptics toggle missing")
+        if (hapticsToggle.value as? String) == "1" {
+            hapticsToggle.tap()
+        }
+        XCTAssertEqual(hapticsToggle.value as? String, "0", "Haptics toggle should be off")
+
+        // Relaunch and verify Dark appearance & Haptics OFF persisted
+        app.terminate()
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Profile"].tap()
+
+        let persistedHaptics = app.switches["settings-haptics-toggle"]
+        scrollUntilHittable(persistedHaptics, in: app, maxSwipes: 3)
+        XCTAssertTrue(persistedHaptics.waitForExistence(timeout: 6))
+        XCTAssertEqual(persistedHaptics.value as? String, "0", "Haptics preference did not persist across relaunch")
+
+        let persistedAppearance = app.segmentedControls["settings-appearance-picker"]
+        XCTAssertTrue(persistedAppearance.buttons["Dark"].isSelected, "Dark appearance did not persist across relaunch")
+
+        // Switch to Light mode, capture screenshot, then restore System & Haptics ON
+        persistedAppearance.buttons["Light"].tap()
+        saveScreenshot(named: "17-light-mode", to: exportDir)
+
+        persistedAppearance.buttons["System"].tap()
+        persistedHaptics.tap()
+    }
+
+    @MainActor
+    func testReopenLastProjectAcrossRelaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+
+        // Open Wallpaper mode via Edge Mode Dock (do NOT close it before terminating)
+        let wallpaperMode = app.buttons["edge-mode-wallpaper"]
+        XCTAssertTrue(wallpaperMode.waitForExistence(timeout: 8))
+        wallpaperMode.tap()
+        XCTAssertTrue(app.buttons["edge-tool-wallpaperPreview"].waitForExistence(timeout: 8), "Wallpaper workspace did not open")
+
+        // Terminate & relaunch — app should automatically reopen Wallpaper workspace!
+        app.terminate()
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(
+            app.buttons["edge-tool-wallpaperPreview"].waitForExistence(timeout: 12),
+            "App did not reopen last active mode (Wallpaper) across relaunch"
+        )
+
+        // Close cleanly so subsequent tests start at Home tab
+        let pill = app.buttons["edge-project-pill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 6))
+        pill.tap()
+        let closeBtn = app.buttons["edge-pill-close"]
+        XCTAssertTrue(closeBtn.waitForExistence(timeout: 6))
+        closeBtn.tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    func testBrushStrokeBakedIntoExportAndToolbarNoOverlap() throws {
+        let fixturePath = ProcessInfo.processInfo.environment["AVIRA_PHOTO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.png"
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"] ?? "/tmp/avira-e2e-artifacts"
+
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AVIRAExportOutputDir", exportDir]
+        if FileManager.default.fileExists(atPath: fixturePath) {
+            app.launchArguments += ["-AVIRATestPhotoPath", fixturePath]
+        }
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        // Open Photo mode via Edge Dock
+        let photoMode = app.buttons["edge-mode-photo"]
+        XCTAssertTrue(photoMode.waitForExistence(timeout: 15))
+        photoMode.tap()
+
+        if FileManager.default.fileExists(atPath: fixturePath) {
+            let preview = app.images["photo-editor-preview-image"]
+            if !preview.waitForExistence(timeout: 4) {
+                let sampleBtn = app.buttons["photo-editor-import-fixture"]
+                if sampleBtn.waitForExistence(timeout: 6) {
+                    sampleBtn.tap()
+                }
+            }
+            XCTAssertTrue(preview.waitForExistence(timeout: 10), "Photo preview image did not load")
+
+            // 1. Activate Brush tool and draw a stroke across the preview image
+            let brushTool = app.buttons["edge-tool-photoBrush"]
+            XCTAssertTrue(brushTool.waitForExistence(timeout: 6))
+            brushTool.tap()
+            XCTAssertTrue(app.buttons["brush-eraser-toggle"].waitForExistence(timeout: 6))
+
+            let startCoord = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+            let endCoord = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+            startCoord.press(forDuration: 0.05, thenDragTo: endCoord)
+
+            // 2. Switch back to Adjust tool and verify bottom contextual toolbar does NOT overlap lowest slider (warmth)
+            let adjustTool = app.buttons["edge-tool-photoAdjust"]
+            if adjustTool.waitForExistence(timeout: 4) {
+                adjustTool.tap()
+            }
+            let warmthSlider = app.sliders["photo-adjustment-slider-warmth"]
+            scrollUntilHittable(warmthSlider, in: app, maxSwipes: 6)
+            XCTAssertTrue(warmthSlider.waitForExistence(timeout: 6), "Warmth slider missing")
+
+            let toolbar = app.otherElements["edge-contextual-toolbar"]
+            XCTAssertTrue(toolbar.waitForExistence(timeout: 6), "Contextual toolbar missing")
+            XCTAssertLessThanOrEqual(
+                warmthSlider.frame.maxY,
+                toolbar.frame.minY + 4,
+                "Bottom contextual toolbar overlaps warmth slider (slider maxY=\(warmthSlider.frame.maxY), toolbar minY=\(toolbar.frame.minY))"
+            )
+            saveScreenshot(named: "20-brush-export-no-overlap", to: exportDir)
+
+            // 3. Export via Project Pill and verify exported file is written on disk
+            let beforeFiles = Set((try? FileManager.default.contentsOfDirectory(atPath: exportDir)) ?? [])
+            let pill = app.buttons["edge-project-pill"]
+            pill.tap()
+            let pillExport = app.buttons["edge-pill-export"]
+            XCTAssertTrue(pillExport.waitForExistence(timeout: 5))
+            pillExport.tap()
+
+            let notice = app.otherElements["photo-editor-notice-banner"]
+            _ = notice.waitForExistence(timeout: 12)
+            let afterFiles = Set((try? FileManager.default.contentsOfDirectory(atPath: exportDir)) ?? [])
+            let newExports = afterFiles.subtracting(beforeFiles).filter { $0.hasPrefix("AVIRA-Photo-") }
+            XCTAssertFalse(newExports.isEmpty, "Brush-baked photo export file was not created in \(exportDir)")
+            if let exportedName = newExports.first {
+                let url = URL(fileURLWithPath: exportDir).appendingPathComponent(exportedName)
+                let data = try Data(contentsOf: url)
+                XCTAssertNotNil(UIImage(data: data), "Exported brush-baked image could not be decoded")
+            }
+
+            // Close cleanly
+            pill.tap()
+            let closeBtn = app.buttons["edge-pill-close"]
+            if closeBtn.waitForExistence(timeout: 5) {
+                closeBtn.tap()
+            }
+        }
+    }
+
+    @MainActor
+    func testAccessibilityDynamicTypeAndRTL() throws {
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"]
+
+        // 1. Accessibility Dynamic Type size
+        let a11yApp = XCUIApplication()
+        a11yApp.launchArguments += [
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraLarge"
+        ]
+        a11yApp.launch()
+        dismissLaunchIntroIfNeeded(a11yApp)
+        XCTAssertTrue(a11yApp.tabBars.buttons["Profile"].waitForExistence(timeout: 15))
+        a11yApp.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(a11yApp.buttons["settings-open-ios-language"].waitForExistence(timeout: 8))
+        saveScreenshot(named: "18-a11y-large-text", to: exportDir)
+        a11yApp.terminate()
+
+        // 2. Right-to-Left pseudo-language
+        let rtlApp = XCUIApplication()
+        rtlApp.launchArguments += [
+            "-AppleLanguages", "(en)",
+            "-AppleTextDirection", "YES",
+            "-NSForceRightToLeftWritingDirection", "YES"
+        ]
+        rtlApp.launch()
+        dismissLaunchIntroIfNeeded(rtlApp)
+        XCTAssertTrue(rtlApp.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+        saveScreenshot(named: "19-rtl-pseudo", to: exportDir)
+        rtlApp.terminate()
+    }
 }

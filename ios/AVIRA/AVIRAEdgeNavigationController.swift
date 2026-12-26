@@ -123,6 +123,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
     let renderQueue = AVIRARenderQueueManager()
 
     private let projectStore: AVIRAProjectFileStore?
+    private let videoExportEngine = AVIRAExportEngine()
 
     init() {
         self.projectStore = try? AVIRAProjectFileStore()
@@ -142,6 +143,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         if mode == .video {
             refreshVideoProjects()
         }
+        recordCurrentSession()
     }
 
     func switchMode(_ mode: AVIRAStudioMode) {
@@ -150,11 +152,78 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         if mode == .video {
             refreshVideoProjects()
         }
+        recordCurrentSession()
     }
 
     func closeWorkspace() {
         photoModel.persistDocumentOnly()
+        wallpaperModel.persistSession()
+        AVIRAAppPreferences.shared.clearLastSession()
         nav.closeWorkspace()
+    }
+
+    func recordCurrentSession() {
+        let pill = currentProjectPill
+        let projectID = pill.projectID ?? "\(nav.activeMode.rawValue)-session"
+        AVIRAAppPreferences.shared.recordRecentProject(
+            id: projectID,
+            title: pill.title,
+            mode: nav.activeMode
+        )
+        AVIRAAppPreferences.shared.recordLastSession(
+            projectID: pill.projectID,
+            title: pill.title,
+            mode: nav.activeMode
+        )
+    }
+
+    func restoreLastSession(_ session: AVIRALastOpenedSession) {
+        switch session.mode {
+        case .photo:
+            photoProjectName = session.projectTitle
+            if let id = session.projectID {
+                _ = photoModel.loadProjectCopy(id: id)
+            }
+            nav.setProject(id: photoModel.document.id, title: photoProjectName, for: .photo)
+            openMode(.photo)
+        case .wallpaper:
+            wallpaperProjectName = session.projectTitle
+            if let id = session.projectID {
+                _ = wallpaperModel.loadProjectCopy(id: id)
+            }
+            nav.setProject(id: wallpaperModel.document.id, title: wallpaperProjectName, for: .wallpaper)
+            openMode(.wallpaper)
+        case .video:
+            activeVideoProjectID = session.projectID
+            activeVideoProjectTitle = session.projectTitle
+            nav.setProject(id: session.projectID, title: session.projectTitle, for: .video)
+            openMode(.video)
+        case .create:
+            openMode(.create)
+        }
+    }
+
+    func openRecentProject(_ recent: AVIRARecentProject) {
+        nav.dismissActiveSurface()
+        switch recent.mode {
+        case .photo:
+            photoProjectName = recent.title
+            _ = photoModel.loadProjectCopy(id: recent.id)
+            nav.setProject(id: recent.id, title: recent.title, for: .photo)
+            openMode(.photo)
+        case .wallpaper:
+            wallpaperProjectName = recent.title
+            _ = wallpaperModel.loadProjectCopy(id: recent.id)
+            nav.setProject(id: recent.id, title: recent.title, for: .wallpaper)
+            openMode(.wallpaper)
+        case .video:
+            activeVideoProjectID = recent.id
+            activeVideoProjectTitle = recent.title
+            nav.setProject(id: recent.id, title: recent.title, for: .video)
+            openMode(.video)
+        case .create:
+            openMode(.create)
+        }
     }
 
     func expandDrawer() {
@@ -207,7 +276,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
             )
 
         case .video:
-            let summary = activeVideoProjectID != nil ? activeVideoDurationLabel : "\(videoProjects.count) projects"
+            let summary = activeVideoProjectID != nil ? activeVideoDurationLabel : String(localized: "\(videoProjects.count) projects")
             return AVIRAProjectPillSnapshot(
                 projectID: activeVideoProjectID,
                 title: activeVideoProjectTitle,
@@ -218,7 +287,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
 
         case .wallpaper:
             let device = wallpaperModel.document.device
-            let res = "\(device.pixelSize.width)×\(device.pixelSize.height)"
+            let res = AVIRAFormatters.dimensions(width: device.pixelSize.width, height: device.pixelSize.height)
             let summary = "\(device.label) · \(res)"
             return AVIRAProjectPillSnapshot(
                 projectID: wallpaperModel.document.id,
@@ -275,7 +344,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
             break
         }
         isRenameSheetPresented = false
-        showToast("Renamed to \(trimmed)")
+        showToast(String(localized: "Renamed to \(trimmed)"))
     }
 
     func duplicateCurrentProject() {
@@ -283,37 +352,45 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch nav.activeMode {
         case .video:
             guard let id = activeVideoProjectID, let store = projectStore else {
-                showToast("Select a video project first")
+                showToast(String(localized: "Select a video project first"))
                 return
             }
             Task {
                 guard let decoded = try? await store.load(projectID: id) else {
-                    showToast("Select a video project first")
+                    showToast(String(localized: "Select a video project first"))
                     return
                 }
                 var copy = decoded.stored.document
                 copy.id = UUID().uuidString.lowercased()
-                copy.title = "\(copy.title) Copy"
+                copy.title = String(localized: "\(copy.title) Copy")
                 do {
                     try await store.save(copy)
                     activeVideoProjectID = copy.id
                     activeVideoProjectTitle = copy.title
                     nav.setProject(id: copy.id, title: copy.title, for: .video)
                     refreshVideoProjects()
-                    showToast("Duplicated \(copy.title)")
+                    recordCurrentSession()
+                    showToast(String(localized: "Duplicated \(copy.title)"))
                 } catch {
-                    showToast("Duplicate failed: \(error.localizedDescription)")
+                    showToast(String(localized: "Duplicate failed: \(error.localizedDescription)"))
                 }
             }
         case .photo:
-            photoProjectName = "\(photoProjectName) Copy"
-            photoModel.persistDocumentOnly()
-            showToast("Saved photo session copy")
+            let copyTitle = String(localized: "\(photoProjectName) Copy")
+            let copyDoc = photoModel.duplicateCurrentSession(newTitle: copyTitle)
+            photoProjectName = copyTitle
+            nav.setProject(id: copyDoc.id, title: copyTitle, for: .photo)
+            recordCurrentSession()
+            showToast(String(localized: "Duplicated \(copyTitle)"))
         case .wallpaper:
-            wallpaperProjectName = "\(wallpaperProjectName) Copy"
-            showToast("Duplicated wallpaper setup")
+            let copyTitle = String(localized: "\(wallpaperProjectName) Copy")
+            let copyDoc = wallpaperModel.duplicateCurrentSession(newTitle: copyTitle)
+            wallpaperProjectName = copyTitle
+            nav.setProject(id: copyDoc.id, title: copyTitle, for: .wallpaper)
+            recordCurrentSession()
+            showToast(String(localized: "Duplicated \(copyTitle)"))
         case .create:
-            showToast("Create session preserved")
+            showToast(String(localized: "Create session preserved"))
         }
     }
 
@@ -322,13 +399,37 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch nav.activeMode {
         case .photo:
             photoModel.persistDocumentOnly()
-            showToast("Photo session saved")
+            recordCurrentSession()
+            showToast(String(localized: "Photo session saved"))
         case .wallpaper:
-            showToast("Wallpaper settings saved")
+            wallpaperModel.persistSession()
+            recordCurrentSession()
+            showToast(String(localized: "Wallpaper project saved"))
         case .video:
-            showToast("Video project auto-saved")
+            guard let store = projectStore else {
+                showToast(String(localized: "Project storage unavailable"))
+                return
+            }
+            Task {
+                if let id = activeVideoProjectID, let decoded = try? await store.load(projectID: id) {
+                    var doc = decoded.stored.document
+                    doc.title = activeVideoProjectTitle
+                    do {
+                        try await store.save(doc)
+                        refreshVideoProjects()
+                        recordCurrentSession()
+                        showToast(String(localized: "Video project saved"))
+                    } catch {
+                        showToast(String(localized: "Save failed: \(error.localizedDescription)"))
+                    }
+                } else {
+                    createQuickVideoProject(title: activeVideoProjectTitle)
+                    showToast(String(localized: "Video project saved"))
+                }
+            }
         case .create:
-            showToast("Create workflow preserved")
+            photoModel.persistDocumentOnly()
+            showToast(String(localized: "Create workflow saved"))
         }
     }
 
@@ -337,25 +438,92 @@ final class AVIRAEdgeNavigationController: ObservableObject {
         switch nav.activeMode {
         case .photo:
             guard photoModel.hasSource else {
-                showToast("Import a photo before exporting")
+                showToast(String(localized: "Import a photo before exporting"))
                 return
             }
-            photoModel.exportToFile()
+            photoModel.exportToFile(brushMask: brushMask)
         case .wallpaper:
             guard wallpaperModel.hasSource else {
-                showToast("Import a wallpaper image before exporting")
+                showToast(String(localized: "Import a wallpaper image before exporting"))
                 return
             }
             Task { await wallpaperModel.exportWallpaper() }
         case .video:
-            isRenderQueuePresented = true
+            exportActiveVideoProject()
         case .create:
             if photoModel.hasSource {
                 photoModel.applyPreset(createWorkflow.selectedPreset)
                 photoModel.setCropPreset(createWorkflow.aspectRatio)
-                photoModel.exportToFile()
+                photoModel.exportToFile(brushMask: brushMask)
             } else {
-                showToast("Select a source asset in Stage 1 to export")
+                showToast(String(localized: "Select a source asset in Stage 1 to export"))
+            }
+        }
+    }
+
+    private func exportActiveVideoProject() {
+        guard let id = activeVideoProjectID, let store = projectStore else {
+            showToast(String(localized: "Select a video project first"))
+            isRenderQueuePresented = true
+            return
+        }
+        isRenderQueuePresented = true
+        Task {
+            guard let decoded = try? await store.load(projectID: id) else {
+                showToast(String(localized: "Could not load video project"))
+                return
+            }
+            let doc = decoded.stored.document
+            let hasClips = doc.tracks.contains { !$0.clips.isEmpty }
+            guard hasClips else {
+                showToast(String(localized: "Add at least one clip before exporting"))
+                return
+            }
+            let mediaRoot: URL
+            if let mediaStore = try? AVIRAMediaFileStore() {
+                mediaRoot = mediaStore.rootURL
+            } else {
+                mediaRoot = FileManager.default.temporaryDirectory
+            }
+            let resolver = AVIRAEditorMediaResolver(mediaRootURL: mediaRoot, prefersProxies: false)
+            let exportDir: URL
+            if let customDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"], !customDir.isEmpty {
+                exportDir = URL(fileURLWithPath: customDir, isDirectory: true)
+            } else {
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+                    ?? FileManager.default.temporaryDirectory
+                exportDir = docs.appendingPathComponent("AVIRAExports", isDirectory: true)
+            }
+            let request = AVIRAExportRequest(
+                fileName: doc.title.isEmpty ? "AVIRA-Video" : doc.title,
+                codec: .h264,
+                quality: .high,
+                destinationDirectory: exportDir
+            )
+            let job = renderQueue.enqueue(
+                title: doc.title,
+                mode: .video,
+                outputType: .videoMP4,
+                onRetry: { [weak self] in self?.exportActiveVideoProject() },
+                onCancel: { [weak self] in
+                    guard let self else { return }
+                    Task { await self.videoExportEngine.cancel() }
+                }
+            )
+            renderQueue.markProcessing(id: job.id, progress: 0.05)
+            do {
+                let plan = try await videoExportEngine.makePlan(document: doc, resolver: resolver, request: request)
+                let outputURL = try await videoExportEngine.export(plan: plan) { [weak self] progress in
+                    Task { @MainActor in
+                        self?.renderQueue.markProcessing(id: job.id, progress: progress)
+                    }
+                }
+                renderQueue.markCompleted(id: job.id, outputURL: outputURL)
+                AVIRADesignSystem.haptic(.medium)
+                showToast(String(localized: "Video exported"))
+            } catch {
+                renderQueue.markFailed(id: job.id, message: error.localizedDescription)
+                showToast(String(localized: "Video export failed"))
             }
         }
     }
@@ -436,7 +604,7 @@ final class AVIRAEdgeNavigationController: ObservableObject {
                 title: title,
                 mode: .photo,
                 outputType: outputType,
-                onRetry: { [weak self] in self?.photoModel.exportToFile() },
+                onRetry: { [weak self] in self?.photoModel.exportToFile(brushMask: self?.brushMask) },
                 onCancel: { [weak self] in self?.photoModel.cancelExport() }
             )
             activePhotoJobID = job.id

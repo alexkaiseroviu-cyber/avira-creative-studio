@@ -154,9 +154,11 @@ public actor AVIRAMediaFileStore {
         try fileManager.moveItem(at: temporary, to: destination)
 
         let finalAttributes = try fileManager.attributesOfItem(atPath: destination.path)
+        let displayName = Self.sanitizedDisplayName(preferredName ?? sourceURL.lastPathComponent)
+        persistDisplayName(displayName, for: identifier)
         return AVIRAMediaFile(
             id: identifier,
-            name: Self.sanitizedDisplayName(preferredName ?? sourceURL.lastPathComponent),
+            name: displayName,
             kind: kind,
             fileExtension: fileExtension,
             sizeBytes: (finalAttributes[.size] as? NSNumber)?.int64Value ?? size,
@@ -215,9 +217,10 @@ public actor AVIRAMediaFileStore {
                 guard values.isRegularFile == true, let size = values.fileSize, size > 0 else { continue }
                 let ext = url.pathExtension.lowercased()
                 let kind = fallback == .photo ? .photo : Self.inferredKind(for: ext, fallback: fallback)
+                let identifier = url.deletingPathExtension().lastPathComponent
                 files.append(AVIRAMediaFile(
-                    id: url.deletingPathExtension().lastPathComponent,
-                    name: url.lastPathComponent,
+                    id: identifier,
+                    name: readDisplayName(for: identifier) ?? url.lastPathComponent,
                     kind: kind,
                     fileExtension: ext,
                     sizeBytes: Int64(size),
@@ -254,7 +257,7 @@ public actor AVIRAMediaFileStore {
         guard size > 0 else { throw AVIRAMediaFileStoreError.emptyFile }
         return AVIRAMediaFile(
             id: identifier,
-            name: url.lastPathComponent,
+            name: readDisplayName(for: identifier) ?? url.lastPathComponent,
             kind: kind,
             fileExtension: ext,
             sizeBytes: size,
@@ -273,12 +276,40 @@ public actor AVIRAMediaFileStore {
             .appendingPathComponent(kind.directoryName, isDirectory: true)
             .appendingPathComponent(identifier, isDirectory: false)
             .appendingPathExtension(ext)
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        try fileManager.removeItem(at: url)
+        if fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
+        removeDisplayName(for: identifier)
+    }
+
+    private func persistDisplayName(_ name: String, for identifier: String) {
+        let url = metadataURL(for: identifier)
+        try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(name.utf8).write(to: url, options: [.atomic])
+    }
+
+    private func readDisplayName(for identifier: String) -> String? {
+        let url = metadataURL(for: identifier)
+        guard let data = try? Data(contentsOf: url),
+              let name = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return nil }
+        return name
+    }
+
+    private func removeDisplayName(for identifier: String) {
+        try? fileManager.removeItem(at: metadataURL(for: identifier))
+    }
+
+    private func metadataURL(for identifier: String) -> URL {
+        rootURL
+            .appendingPathComponent("metadata", isDirectory: true)
+            .appendingPathComponent(identifier, isDirectory: false)
+            .appendingPathExtension("name")
     }
 
     private static func createDirectories(at root: URL, fileManager: FileManager) throws {
-        for directory in ["imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers"] {
+        for directory in ["imports", "waveforms", "exports", "batch", "proxies", "photos", "wallpapers", "metadata"] {
             try fileManager.createDirectory(
                 at: root.appendingPathComponent(directory, isDirectory: true),
                 withIntermediateDirectories: true

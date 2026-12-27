@@ -16,7 +16,7 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 | 1 | SwiftUI app shell (opt-in) | **in_progress** (PR #83 integrated here; shipped entry remains React Native) |
 | 2 | Swift data layer (models, reducer, compiler, integrity) | **in_progress** (this branch, PR #105) |
 | 3 | Create + video editor read path | **in_progress** (PR #83 integrated here) |
-| 4 | Assets / PhotoKit / proxy | **in_progress** (proxy pipeline integrated; PhotoKit import pending) |
+| 4 | Assets / PhotoKit / proxy | **in_progress** (proxy pipeline, file-store import, and native job persistence core integrated; PhotoKit import + shell wiring pending) |
 | 5 | Native export path | **in_progress** (AVFoundation export integrated; device validation pending) |
 | 6 | Photo and wallpaper editors | **not_started** on main (draft PR #95) |
 | 7 | OAuth + feedback settings | **not_started** on main (draft PR #96) |

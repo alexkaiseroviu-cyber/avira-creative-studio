@@ -1,96 +1,45 @@
 # A.V.I.R.A. Creative Studio — Phase Tracker
 
-**Last updated:** 2026-12-08  
-**Branch:** `migration/no-expo-phase-2-rn-bridge-adapter`  
-**PR #66:** draft, open — still **dirty** on GitHub until merge commit is pushed
+**Last updated:** 2026-12-27
+**Tracking issue:** [#64](https://github.com/alexkaiseroviu-cyber/avira-creative-studio/issues/64)
+**Branch:** `daex/continue-development`
 
 Status values: `done` | `in_progress` | `blocked` | `not_started`
 
 ---
 
-## Phase 1 — Repository recovery & architecture audit
+## Native Apple migration (issue #64)
+
+| Slice | Item | Status |
+|------|------|--------|
+| — | Android retirement | **done** (PR #81 merged) |
+| 1 | SwiftUI app shell (opt-in) | **in_progress** (PR #83 open; shipped entry remains React Native) |
+| 2 | Swift data layer (models, reducer, compiler, integrity) | **in_progress** (this branch) |
+| 3 | Create + video editor read path | **not_started** on main |
+| 4 | Assets / PhotoKit / proxy | **not_started** on main |
+| 5 | Native export path | **not_started** on main |
+| 6 | Photo and wallpaper editors | **not_started** on main (draft PR #95) |
+| 7 | OAuth + feedback settings | **not_started** on main (draft PR #96) |
+| 8 | Remove Expo / React Native / Metro | **not_started** (blocked on slices 1–7) |
+
+## Product foundation (already on main)
 
 | Item | Status |
 |------|--------|
-| Full subsystem audit + docs | **done** |
-| Preserve existing work | **done** |
-| Branch reconcile with main | **in_progress** (resolved locally; push blocked) |
-
----
-
-## Phase 2 — Branch reconciliation & baseline green
-
-| Item | Status | Notes |
-|------|--------|-------|
-| Resolve conflicts with main | **done locally** | Merge commit `4a57028` in sandbox; conflicts resolved |
-| Publish merge commit to origin | **blocked** | No git credentials in agent environment for `git push` |
-| Port main product files via API | **done** | brand.ts, identity test, bridge contract test, wallpaper export test |
-| Vitest + tsc on reconciled tip | **not_started** | Needs published merge tip |
-| Bare Android / iOS CI green | **not_started** | Needs published merge tip |
-
-### Local merge resolution (verified)
-
-Conflicts and outcomes:
-
-| Path | Resolution |
-|------|------------|
-| `.github/workflows/eas-build.yml` | **Deleted** (migration keeps bare-native CI, not EAS) |
-| `app/(tabs)/create.tsx` | **Ours** — `@/lib/navigation/router` |
-| `app/editor/photo.tsx` | **Ours** — RN Image + native picker paths |
-| `app/editor/video.tsx` | **Ours** — zero-scroll panel editor UI |
-| `app/editor/wallpaper.tsx` | **Ours** — migration imports |
-| `constants/brand.ts` | Merged comment without “Expo Router” wording |
-
-Clean merges from main retained: branding SVG/components, wallpaper render export gate, completion inventory doc, native bridge + wallpaper export tests.
-
-### Required human action
-
-```bash
-# On a machine with GitHub auth and the local merge:
-cd /tmp/avira-finish   # or re-merge following the same rules
-git log -1 --oneline   # expect merge(main) commit
-git push origin migration/no-expo-phase-2-rn-bridge-adapter
-```
-
-After push: confirm PR #66 is no longer dirty, then run `pnpm test`, `pnpm check`, and bare-native CI.
-
----
-
-## Phase 3 — Expo removal (runtime)
-
-**Do not start until Phase 2 is green.** Follow `docs/EXPO_REPLACEMENT_MATRIX.md`.
-
-| Track | Status |
-|-------|--------|
-| Navigation: expo-router → React Navigation | **not_started** |
-| Entry/Metro/Babel fully non-Expo | **in_progress** |
-| Image / picker / file-system | **in_progress** |
-| Linking / OAuth / secure-store / notifications | **not_started** |
-| Remove Expo packages / scripts / eas.json | **not_started** |
-
----
-
-## Phase 4–5
-
-Unchanged: native media verification and store release gates remain **not_started** / product work **in_progress**.
-
----
+| Phase 1 timeline engine, schema v4, local repository | **done** (TypeScript, unit-tested) |
+| Photo editor vertical slice | **done** (TypeScript + native `renderPhoto`) |
+| Wallpaper studio foundation | **done** (model + single-image export gate) |
+| iOS composition player / export matrix | **done** in source; **not device-verified** |
+| React Native host in `ios/` | **done**; still the default launch path |
 
 ## Blockers
 
 | ID | Blocker | Resolution |
 |----|---------|------------|
-| B1 | Merge commit not on origin | Authenticated `git push` of resolved branch |
-| B2 | No green bare-native CI | After B1 |
-| B3 | Expo still required for nav/APIs | After B2 |
+| B1 | SwiftUI shell is opt-in, not the shipped entry | Slice 1 review + later default-entry change |
+| B2 | No iOS simulator/device runtime evidence on this Linux lane | Apple Native Core CI for Swift tests; device checks later |
+| B3 | Expo/RN still required to launch | After slices 1–7 have native replacements |
 
----
+## Verification rule
 
-## SHAs
-
-| Ref | SHA |
-|-----|-----|
-| Remote tip (API ports) | see latest commits on branch |
-| Local merge (sandbox) | `4a57028` |
-| Main at merge | `9a54286` |
-| PR base (at open) | `14099b26` |
+A successful compile is necessary but insufficient. Media correctness, persistence, permissions, lifecycle behavior, and user workflows require dedicated tests and runtime evidence.

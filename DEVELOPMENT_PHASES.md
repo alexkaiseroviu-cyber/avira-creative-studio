@@ -12,6 +12,8 @@ A.V.I.R.A. has its official product identity, cinematic launch experience, VECTR
 
 **Outcome:** imported media plays through the timeline transport and projects can be handed to a native production pipeline without bypassing the TypeScript-owned timeline document.
 
+The Swift data layer in `native/AVIRAStudioCore` now twins the TypeScript timeline math, reducer, render-graph compiler, and missing-media integrity so later SwiftUI slices consume the same document contract. AVFoundation playback and export remain later slices.
+
 Milestones:
 
 1. Synchronize imported video and audio playback with editor play/pause state.

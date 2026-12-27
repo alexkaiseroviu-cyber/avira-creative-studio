@@ -68,7 +68,8 @@
 - [x] Wallpaper Studio saves its versioned project settings locally, restores them on re-entry, serializes autosaves, and validates corrupted or unsupported stored documents and fails closed on transient storage read errors.
 - [ ] Wallpaper Studio image layers, source-image composition, and device-resolution export are implemented and verified.
 - [x] Swift data layer twins the TypeScript timeline math, reducer, render-graph compiler, and missing-media integrity in `native/AVIRAStudioCore` (issue #64 slice 2).
-- [ ] Native media import, camera, playback, proxy generation, and production export.
+- [x] Native playback, proxy generation, and production export in `AVIRAStudioCore` / SwiftUI editor (PR #83 integrated with the Swift data layer; physical-device validation still pending).
+- [ ] Native PhotoKit import and camera capture.
 - [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.
 - [ ] AI generation, object removal, generative fill, auto captions, and smart layouts.
 - [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces.

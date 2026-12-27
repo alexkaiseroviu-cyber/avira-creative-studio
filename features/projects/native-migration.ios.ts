@@ -73,8 +73,8 @@ export async function migrateLocalProjectsToNativeStore(): Promise<NativeProject
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PROJECT_STORAGE_PREFIX));
   const records: Record<string, string> = {};
   if (keys.length > 0) {
-    const entries = await AsyncStorage.multiGet(keys);
-    for (const [key, value] of entries) {
+    const values = await AsyncStorage.getMany(keys);
+    for (const [key, value] of Object.entries(values)) {
       if (value !== null) records[key] = value;
     }
   }

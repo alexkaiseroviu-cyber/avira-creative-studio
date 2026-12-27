@@ -793,8 +793,8 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   }
 
   /// Phase 1 waveform peaks (iOS): decode PCM via AVAssetReader and reduce
-  /// to min/max buckets. Android returns a typed unsupported result instead
-  /// of fabricated peaks.
+  /// to min/max buckets. Unsupported inputs return a typed error instead of
+  /// fabricated peaks.
   func extractWaveformPeaks(_ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
     #if canImport(AVFoundation) && canImport(CoreAudio)
     guard let uri = request["uri"] as? String else {

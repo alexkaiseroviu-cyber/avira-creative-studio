@@ -121,8 +121,10 @@ function parseStored(value: string | null): StoredProject | null {
 }
 
 export async function loadStoredProject(projectId: string): Promise<StoredProject | null> {
-  const [primary, recovery, pending] = await AsyncStorage.multiGet([projectKey(projectId), recoveryKey(projectId), tempKey(projectId)]);
-  const candidates = [parseStored(primary[1]), parseStored(pending[1]), parseStored(recovery[1])].filter(Boolean) as StoredProject[];
+  // AsyncStorage v3 replaced the legacy multiGet tuple API with getMany,
+  // which resolves to a key -> value record.
+  const values = await AsyncStorage.getMany([projectKey(projectId), recoveryKey(projectId), tempKey(projectId)]);
+  const candidates = [parseStored(values[projectKey(projectId)] ?? null), parseStored(values[tempKey(projectId)] ?? null), parseStored(values[recoveryKey(projectId)] ?? null)].filter(Boolean) as StoredProject[];
   candidates.sort((a, b) => b.document.revision - a.document.revision || b.savedAt.localeCompare(a.savedAt));
   return candidates[0] ?? null;
 }
@@ -134,8 +136,8 @@ export async function loadLocalProject(projectId: string): Promise<TimelineDocum
 export async function listLocalProjects(): Promise<StoredProject[]> {
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(`${PREFIX}.`) && !key.endsWith(".recovery") && !key.endsWith(".pending") && key !== outboxKey);
   if (!keys.length) return [];
-  const stored = await AsyncStorage.multiGet(keys);
-  return stored.map(([, value]) => parseStored(value)).filter(Boolean).sort((a, b) => b!.savedAt.localeCompare(a!.savedAt)) as StoredProject[];
+  const stored = await AsyncStorage.getMany(keys);
+  return keys.map((key) => parseStored(stored[key] ?? null)).filter(Boolean).sort((a, b) => b!.savedAt.localeCompare(a!.savedAt)) as StoredProject[];
 }
 
 /**

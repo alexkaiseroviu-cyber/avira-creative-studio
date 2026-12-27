@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-27
 **Tracking issue:** [#64](https://github.com/alexkaiseroviu-cyber/avira-creative-studio/issues/64)
-**Branch:** `daex/continue-development`
+**Branch:** `migration/issue-64-swift-data-layer` (integrates PR #83 and PR #105)
 
 Status values: `done` | `in_progress` | `blocked` | `not_started`
 
@@ -13,11 +13,11 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 | Slice | Item | Status |
 |------|------|--------|
 | — | Android retirement | **done** (PR #81 merged) |
-| 1 | SwiftUI app shell (opt-in) | **in_progress** (PR #83 open; shipped entry remains React Native) |
-| 2 | Swift data layer (models, reducer, compiler, integrity) | **in_progress** (this branch) |
-| 3 | Create + video editor read path | **not_started** on main |
-| 4 | Assets / PhotoKit / proxy | **not_started** on main |
-| 5 | Native export path | **not_started** on main |
+| 1 | SwiftUI app shell (opt-in) | **in_progress** (PR #83 integrated here; shipped entry remains React Native) |
+| 2 | Swift data layer (models, reducer, compiler, integrity) | **in_progress** (this branch, PR #105) |
+| 3 | Create + video editor read path | **in_progress** (PR #83 integrated here) |
+| 4 | Assets / PhotoKit / proxy | **in_progress** (proxy pipeline integrated; PhotoKit import pending) |
+| 5 | Native export path | **in_progress** (AVFoundation export integrated; device validation pending) |
 | 6 | Photo and wallpaper editors | **not_started** on main (draft PR #95) |
 | 7 | OAuth + feedback settings | **not_started** on main (draft PR #96) |
 | 8 | Remove Expo / React Native / Metro | **not_started** (blocked on slices 1–7) |

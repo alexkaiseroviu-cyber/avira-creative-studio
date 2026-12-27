@@ -69,11 +69,11 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 
 ## Replacement plan (vertical slices)
 
-1. App shell: SwiftUI `App` entry, tab root (5 tabs), stack navigation, deep links, theme, haptics. **Open in PR #83 (opt-in launch argument); not merged.**
-2. Data layer in Swift: project local repository, timeline/project models, migrations, reducer, render-graph compiler, reusing `AVIRAStudioCore` and C++ core. **This slice.**
-3. Create + video editor read path: project form, timeline rendering against the compiled spec, composition playback via AVIRACompositionPlayerView (or SwiftUI re-hosting).
-4. Assets: PhotoKit import, proxy pipeline, media library persistence.
-5. Export path: export support matrix port, AVFoundation export, progress and cancellation.
+1. App shell: SwiftUI `App` entry, tab root (5 tabs), stack navigation, deep links, theme, haptics. **Implemented in PR #83 (opt-in launch argument); integrated on this branch, not yet merged to main.**
+2. Data layer in Swift: project local repository, timeline/project models, migrations, reducer, render-graph compiler, reusing `AVIRAStudioCore` and C++ core. **PR #105; integrated on this branch.**
+3. Create + video editor read path: project form, timeline rendering against the compiled spec, composition playback via AVIRACompositionPlayerView (or SwiftUI re-hosting). **Implemented in PR #83 (native SwiftUI editor + AVFoundation playback); integrated here.**
+4. Assets: PhotoKit import, proxy pipeline, media library persistence. **Proxy pipeline and file-store import implemented in PR #83; PhotoKit import remains.**
+5. Export path: export support matrix port, AVFoundation export, progress and cancellation. **Implemented in PR #83; device validation remains.**
 6. Photo and wallpaper editors: Core Image render pipeline, PhotoKit save. Draft work exists in PR #95.
 7. OAuth callback via ASWebAuthenticationSession; feedback settings. Draft work exists in PR #96.
 8. Only then (rule 8): remove Expo/EAS/React Native/Metro dependencies and the RN shell, keeping Quality Gate green.

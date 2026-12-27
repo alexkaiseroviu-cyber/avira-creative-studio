@@ -220,20 +220,14 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
     public var transitionOut: AVIRAClipTransition?
     public var keyframes: [AVIRAKeyframe]
 
-    enum CodingKeys: String, CodingKey {
-        case id, kind, name, assetId, sourceUri, sourceKind, sourceStartUs, startUs, durationUs
-        case color, text, positionX, positionY, opacity, scale, rotation, volume, colorGrade
-        case transitionIn, transitionOut, keyframes
-    }
-
     public init(
         id: String,
         kind: AVIRAClipKind,
-        name: String,
+        name: String = "Untitled clip",
         assetId: String? = nil,
         sourceUri: String? = nil,
         sourceKind: AVIRASourceKind? = nil,
-        sourceStartUs: Int64? = nil,
+        sourceStartUs: Int64? = 0,
         startUs: Int64,
         durationUs: Int64,
         color: String = "#808080",
@@ -270,6 +264,12 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
         self.transitionIn = transitionIn
         self.transitionOut = transitionOut
         self.keyframes = keyframes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, assetId, sourceUri, sourceKind, sourceStartUs, startUs, durationUs
+        case color, text, positionX, positionY, opacity, scale, rotation, volume, colorGrade
+        case transitionIn, transitionOut, keyframes
     }
 
     public init(from decoder: Decoder) throws {

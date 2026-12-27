@@ -10,4 +10,7 @@ export default defineConfig({
       "@shared": fileURLToPath(new URL("./shared", import.meta.url)),
     },
   },
+  test: {
+    setupFiles: [fileURLToPath(new URL("./tests/setup/async-storage.ts", import.meta.url))],
+  },
 });

@@ -3,13 +3,11 @@ import { getAviraFontStyle, AVIRA_PLATFORM_MONO } from "@/constants/font-catalog
 
 export const AVIRA_FONT_FAMILY = Platform.select({
   ios: "AVIRAStudioSansPrototype",
-  android: "AVIRAStudioSansPrototype",
   default: "AVIRAStudioSansPrototype",
 }) ?? "AVIRAStudioSansPrototype";
 
 export const AVIRA_MONO_FAMILY = Platform.select({
   ios: "Menlo",
-  android: "monospace",
   default: "ui-monospace",
 }) ?? AVIRA_PLATFORM_MONO;
 

@@ -192,7 +192,7 @@ final class AVIRARenderGraphTests: XCTestCase {
     }
 }
 
-final class AVIRAProjectIntegrityTests: XCTestCase {
+final class AVIRADataLayerIntegrityTests: XCTestCase {
     func testAuditReportsMissingSourcesAndDanglingAssetsThenReconcilesStatus() {
         let clip = AVIRATimelineClip(
             id: "clip-intro",

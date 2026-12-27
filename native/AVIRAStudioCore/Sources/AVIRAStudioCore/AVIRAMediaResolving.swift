@@ -1,12 +1,9 @@
 import Foundation
 
-/// Resolves a timeline clip to a local playable media URL. Playback, proxy,
-/// export, and project integrity share these rules.
-public protocol AVIRAMediaSourceResolving: Sendable {
-    /// Returns a playable local file URL for the clip, or nil when the source
-    /// is missing. Implementations must not perform I/O on the main actor.
-    func resolvePlayableURL(for clip: AVIRATimelineClip, in document: AVIRATimelineDocument) -> URL?
-}
+/// Concrete `AVIRAMediaSourceResolving` implementations for tests, tooling,
+/// and on-disk project reconciliation. The protocol itself is declared in
+/// `AVIRATimelineComposer.swift` so playback, proxy, export, and integrity all
+/// share one resolution contract.
 
 /// Test and tooling resolver that maps clip identifiers to URLs.
 public struct AVIRAStaticMediaResolver: AVIRAMediaSourceResolving {

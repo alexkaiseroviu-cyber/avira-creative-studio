@@ -45,6 +45,8 @@ final class AVIRAShellModel: ObservableObject {
     @Published var selectedTab: AVIRAShellTab = .home
     @Published var openedProjectID: String?
     @Published var isVectraPresented = false
+    @Published var isPhotoEditorPresented = false
+    @Published var isWallpaperEditorPresented = false
 
     func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == Self.urlScheme else { return }
@@ -55,6 +57,12 @@ final class AVIRAShellModel: ObservableObject {
         case "create": selectedTab = .create
         case "assets": selectedTab = .assets
         case "profile": selectedTab = .profile
+        case "photo-edit":
+            selectedTab = .create
+            isPhotoEditorPresented = true
+        case "wallpaper":
+            selectedTab = .create
+            isWallpaperEditorPresented = true
         case "vectra":
             selectedTab = .profile
             isVectraPresented = true
@@ -70,6 +78,7 @@ final class AVIRAShellModel: ObservableObject {
 
 public struct AVIRAShellView: View {
     @StateObject private var shell = AVIRAShellModel()
+    @ObservedObject private var auth = AVIRAOAuthService.shared
 
     public init() {}
 
@@ -97,7 +106,35 @@ public struct AVIRAShellView: View {
         }
         .tint(AVIRADesignSystem.accent)
         .preferredColorScheme(.dark)
-        .onOpenURL { shell.handleDeepLink($0) }
+        .onOpenURL { AVIRANativeURLRouter.shared.handle($0) }
+        .onAppear { AVIRANativeURLRouter.shared.attachShell(shell) }
+        .task {
+            await navigateHomeIfAuthenticated()
+        }
+        .onChange(of: auth.state) { _ in
+            Task {
+                await navigateHomeIfAuthenticated()
+            }
+        }
+        .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
+            NavigationStack {
+                AVIRAPhotoEditorView()
+            }
+        }
+        .fullScreenCover(isPresented: $shell.isWallpaperEditorPresented) {
+            NavigationStack {
+                AVIRAWallpaperEditorView()
+            }
+        }
+    }
+
+    /// After a successful authentication the shell returns home. The request
+    /// is consumed once, so a cold-start callback that finished before the
+    /// interface appeared still navigates (issue #64 slice 7).
+    private func navigateHomeIfAuthenticated() async {
+        if await auth.consumeNavigationRequest() {
+            shell.selectedTab = .home
+        }
     }
 }
 
@@ -179,18 +216,22 @@ struct AVIRAShellHomeView: View {
                 }
                 AVIRAShellToolCard(
                     title: "Photo editor",
-                    detail: "Runs in the React Native workspace today. The native SwiftUI replacement is planned for migration slice 6.",
+                    detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
                     symbol: "photo",
-                    actionTitle: nil,
-                    action: {}
-                )
+                    actionTitle: "Open Editor"
+                ) {
+                    AVIRADesignSystem.haptic(.medium)
+                    shell.isPhotoEditorPresented = true
+                }
                 AVIRAShellToolCard(
                     title: "Wallpaper studio",
-                    detail: "Runs in the React Native workspace today. The native SwiftUI replacement is planned for migration slice 6.",
+                    detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                     symbol: "iphone.gen3",
-                    actionTitle: nil,
-                    action: {}
-                )
+                    actionTitle: "Open Studio"
+                ) {
+                    AVIRADesignSystem.haptic(.medium)
+                    shell.isWallpaperEditorPresented = true
+                }
             }
         }
     }
@@ -463,18 +504,22 @@ struct AVIRAShellCreateView: View {
                             }
                             AVIRAShellToolCard(
                                 title: "Photo edit",
-                                detail: "The React Native editor is the shipped implementation. The native photo editor is planned for migration slice 6.",
+                                detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
                                 symbol: "photo",
-                                actionTitle: nil,
-                                action: {}
-                            )
+                                actionTitle: "Open Editor"
+                            ) {
+                                AVIRADesignSystem.haptic(.medium)
+                                shell.isPhotoEditorPresented = true
+                            }
                             AVIRAShellToolCard(
                                 title: "Wallpaper",
-                                detail: "The React Native studio is the shipped implementation. The native wallpaper studio is planned for migration slice 6.",
+                                detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
                                 symbol: "iphone.gen3",
-                                actionTitle: nil,
-                                action: {}
-                            )
+                                actionTitle: "Open Studio"
+                            ) {
+                                AVIRADesignSystem.haptic(.medium)
+                                shell.isWallpaperEditorPresented = true
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -667,6 +712,7 @@ struct AVIRAShellAssetsView: View {
 
 struct AVIRAShellProfileView: View {
     @ObservedObject var shell: AVIRAShellModel
+    @ObservedObject private var auth = AVIRAOAuthService.shared
 
     private var versionLabel: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -688,6 +734,45 @@ struct AVIRAShellProfileView: View {
                             Text(versionLabel)
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            AVIRASectionHeader(title: "Account")
+                            AVIRACard {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    if auth.isSigningIn {
+                                        HStack(spacing: 10) {
+                                            ProgressView().tint(AVIRADesignSystem.accent)
+                                            Text("Completing sign in...")
+                                                .font(AVIRADesignSystem.bodyFont)
+                                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        }
+                                    } else if auth.isSignedIn {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(auth.currentUser?.name ?? auth.currentUser?.openId ?? "Signed in")
+                                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                            if let email = auth.currentUser?.email {
+                                                Text(email)
+                                                    .font(AVIRADesignSystem.captionFont)
+                                                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                            }
+                                        }
+                                        AVIRAGhostButton(title: "Sign out") {
+                                            auth.signOut()
+                                        }
+                                    } else {
+                                        Text("Sign in with your Manus account to use your studio session on this device.")
+                                            .font(AVIRADesignSystem.captionFont)
+                                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                                        AVIRAPrimaryButton(title: "Sign in") {
+                                            auth.startSignIn()
+                                        }
+                                    }
+                                    if let message = auth.lastErrorMessage {
+                                        AVIRAStatusBanner(kind: .error(message))
+                                    }
+                                }
+                            }
                         }
                         VStack(alignment: .leading, spacing: 12) {
                             AVIRASectionHeader(title: "Studio")

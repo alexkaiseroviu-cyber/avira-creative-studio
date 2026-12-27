@@ -30,6 +30,15 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
       window = UIWindow(windowScene: windowScene)
       window?.rootViewController = UIHostingController(rootView: AVIRAShellView())
       window?.makeKeyAndVisible()
+      // Cold start: a terminated app launched by a deep link receives its URL
+      // through connection options instead of openURLContexts (issue #64
+      // slice 7). The router buffers shell links until the view attaches and
+      // forwards OAuth callbacks to the auth service immediately.
+      for context in connectionOptions.urlContexts {
+        Task { @MainActor in
+          AVIRANativeURLRouter.shared.handle(context.url)
+        }
+      }
       return
     }
 
@@ -56,9 +65,17 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-    // In the native shell, SwiftUI delivers URLs to onOpenURL directly;
-    // forwarding into React Native would touch an unstarted bridge.
-    if Self.nativeShellEnabled { return }
+    // In the native shell, URLs go to the native router: OAuth callbacks to
+    // the auth service, other deep links to the SwiftUI shell. Forwarding
+    // into React Native would touch an unstarted bridge.
+    if Self.nativeShellEnabled {
+      for context in URLContexts {
+        Task { @MainActor in
+          AVIRANativeURLRouter.shared.handle(context.url)
+        }
+      }
+      return
+    }
     RCTLinkingManager.scene(scene, openURLContexts: URLContexts)
   }
 

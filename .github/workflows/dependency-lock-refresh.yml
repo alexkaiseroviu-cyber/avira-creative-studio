@@ -10,9 +10,7 @@ on:
       - .github/workflows/dependency-lock-refresh.yml
   workflow_dispatch:
 
-permissions:
-  actions: write
-  contents: write
+permissions: write-all
 
 concurrency:
   group: avira-dependency-lock-refresh
@@ -28,7 +26,6 @@ jobs:
         with:
           ref: migration/issue-64-complete-bare-rn
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6

@@ -12,8 +12,7 @@ on:
       - "native/AVIRAStudioCore/**"
       - ".github/workflows/apple-native-core.yml"
 
-permissions:
-  contents: read
+permissions: write-all
 
 concurrency:
   group: avira-apple-native-core-${{ github.ref }}

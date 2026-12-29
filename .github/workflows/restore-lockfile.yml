@@ -1,8 +1,7 @@
 name: Restore lockfile
 on:
   workflow_dispatch:
-permissions:
-  contents: write
+permissions: write-all
 jobs:
   restore:
     runs-on: ubuntu-latest

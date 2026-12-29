@@ -9,11 +9,7 @@ on:
   schedule:
     - cron: '23 6 * * 1'
 
-permissions:
-  actions: read
-  contents: read
-  pull-requests: read
-  security-events: write
+permissions: write-all
 
 concurrency:
   group: avira-quality-${{ github.workflow }}-${{ github.ref }}

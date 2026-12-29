@@ -24,8 +24,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: write-all
 
 concurrency:
   group: avira-native-${{ github.workflow }}-${{ github.ref }}

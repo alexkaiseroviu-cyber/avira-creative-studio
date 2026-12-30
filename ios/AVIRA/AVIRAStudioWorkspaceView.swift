@@ -12,6 +12,8 @@ struct AVIRAStudioWorkspaceView: View {
         ZStack {
             AVIRADesignSystem.canvas.ignoresSafeArea()
 
+          // Collapsed dock takes a trailing column so the editor is laid out beside it.
+          HStack(spacing: 0) {
             // Active Creative Canvas (preserved across mode switches)
             Group {
                 switch edgeNav.nav.activeMode {
@@ -33,6 +35,9 @@ struct AVIRAStudioWorkspaceView: View {
                     AVIRACreateStudioView(edgeNav: edgeNav, shell: shell)
                 }
             }
+
+            AVIRACollapsedEdgeDockSlot(edgeNav: edgeNav, background: AVIRADesignSystem.canvas)
+          }
 
             // Dismiss backdrop when an overlay surface is open
             if edgeNav.nav.activeSurface != .none {
@@ -56,7 +61,7 @@ struct AVIRAStudioWorkspaceView: View {
                 Spacer()
             }
 
-            // Trailing Edge Mode Dock / Studio Drawer / Studio Menu
+            // Expanded Studio Drawer / Studio Menu stay trailing overlays
             HStack {
                 Spacer()
                 if edgeNav.nav.isMenuPresented {
@@ -66,10 +71,6 @@ struct AVIRAStudioWorkspaceView: View {
                 } else if edgeNav.nav.isDrawerExpanded {
                     AVIRAStudioDrawerView(edgeNav: edgeNav)
                         .padding(.trailing, 10)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    AVIRAEdgeModeDockView(edgeNav: edgeNav)
-                        .padding(.trailing, 6)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }

@@ -77,6 +77,11 @@ enum AVIRADesignSystem {
 
   static let minTouchTarget: CGFloat = 44
 
+  /// Gap between the collapsed dock and the screen edge.
+  static let collapsedEdgeDockEdgePadding: CGFloat = 6
+  /// Trailing layout space reserved for the collapsed dock and its handle, so content is never covered.
+  static let collapsedEdgeDockReservedWidth: CGFloat = minTouchTarget + 8 + collapsedEdgeDockEdgePadding
+
   static func edgeAnimation(reduceMotion: Bool) -> Animation {
     reduceMotion
       ? .linear(duration: 0.12)

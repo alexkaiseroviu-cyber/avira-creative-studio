@@ -49,6 +49,27 @@ final class AVIRAUITests: XCTestCase {
         }
     }
 
+
+    /// The collapsed Edge Mode Dock must own its own layout column: none of the
+    /// given content elements may intersect its frame.
+    @MainActor
+    private func assertCollapsedDockDoesNotCover(_ elements: [(String, XCUIElement)], in app: XCUIApplication, context: String) {
+        let dock = app.descendants(matching: .any)["edge-mode-dock"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 8), "Collapsed edge dock missing (\(context))")
+        XCTAssertFalse(app.otherElements["edge-studio-drawer"].exists, "Studio drawer should be collapsed (\(context))")
+        let dockFrame = dock.frame
+        XCTAssertFalse(dockFrame.isEmpty, "Collapsed edge dock has an empty frame (\(context))")
+        let screen = app.frame
+        XCTAssertTrue(screen.contains(dockFrame), "Collapsed edge dock is off screen (\(context))")
+        for (name, element) in elements {
+            XCTAssertTrue(element.waitForExistence(timeout: 6), "\(name) missing (\(context))")
+            let frame = element.frame
+            XCTAssertFalse(frame.isEmpty, "\(name) has an empty frame (\(context))")
+            XCTAssertFalse(frame.intersects(dockFrame), "\(name) \(frame) intersects the collapsed edge dock \(dockFrame) (\(context))")
+            XCTAssertTrue(screen.contains(frame), "\(name) \(frame) is clipped by the screen (\(context))")
+        }
+    }
+
     @MainActor
     func testNativeSwiftUIShellLaunchesByDefault() throws {
         let app = XCUIApplication()
@@ -429,6 +450,13 @@ final class AVIRAUITests: XCTestCase {
         let openLangBtn = app.buttons["settings-open-ios-language"]
         scrollUntilHittable(openLangBtn, in: app, maxSwipes: 3)
         XCTAssertTrue(openLangBtn.waitForExistence(timeout: 8), "German language settings button missing")
+        assertCollapsedDockDoesNotCover([
+            ("settings title", app.staticTexts["settings-app-title"]),
+            ("language description", app.staticTexts["settings-language-description"]),
+            ("language settings button", openLangBtn),
+            ("appearance picker", app.segmentedControls["settings-appearance-picker"]),
+            ("haptics toggle", app.switches["settings-haptics-toggle"])
+        ], in: app, context: "German Settings")
         saveScreenshot(named: "14-de-settings", to: exportDir)
     }
 
@@ -637,7 +665,50 @@ final class AVIRAUITests: XCTestCase {
         rtlApp.launch()
         dismissLaunchIntroIfNeeded(rtlApp)
         XCTAssertTrue(rtlApp.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+        assertCollapsedDockDoesNotCover([
+            ("home title", rtlApp.staticTexts["home-hero-title"]),
+            ("home subtitle", rtlApp.staticTexts["home-hero-subtitle"])
+        ], in: rtlApp, context: "RTL Home")
+        let rtlDock = rtlApp.descendants(matching: .any)["edge-mode-dock"].firstMatch
+        XCTAssertLessThan(rtlDock.frame.midX, rtlApp.frame.midX, "In RTL the edge dock should sit on the left (leading/trailing mirrored)")
         saveScreenshot(named: "19-rtl-pseudo", to: exportDir)
+        rtlApp.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(rtlApp.buttons["settings-open-ios-language"].waitForExistence(timeout: 8), "RTL settings did not open")
+        assertCollapsedDockDoesNotCover([
+            ("settings title", rtlApp.staticTexts["settings-app-title"]),
+            ("language description", rtlApp.staticTexts["settings-language-description"]),
+            ("language settings button", rtlApp.buttons["settings-open-ios-language"]),
+            ("appearance picker", rtlApp.segmentedControls["settings-appearance-picker"]),
+            ("haptics toggle", rtlApp.switches["settings-haptics-toggle"])
+        ], in: rtlApp, context: "RTL Settings")
         rtlApp.terminate()
+    }
+
+    @MainActor
+    func testEnglishHomeCollapsedDockDoesNotCoverContent() throws {
+        let exportDir = ProcessInfo.processInfo.environment["AVIRA_EXPORT_OUTPUT_DIR"]
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+        assertCollapsedDockDoesNotCover([
+            ("home title", app.staticTexts["home-hero-title"]),
+            ("home subtitle", app.staticTexts["home-hero-subtitle"])
+        ], in: app, context: "English Home")
+        let dock = app.descendants(matching: .any)["edge-mode-dock"].firstMatch
+        XCTAssertGreaterThan(dock.frame.midX, app.frame.midX, "In LTR the edge dock should sit on the right")
+        saveScreenshot(named: "21-en-home-dock-collapsed", to: exportDir)
+
+        // Expanding the drawer still overlays; collapsing brings the dock column back.
+        app.buttons["edge-drawer-toggle"].tap()
+        XCTAssertTrue(app.otherElements["edge-studio-drawer"].waitForExistence(timeout: 6), "Studio Drawer did not expand")
+        app.buttons["edge-drawer-collapse"].tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 6), "Collapsed dock did not return")
+        assertCollapsedDockDoesNotCover([
+            ("home title", app.staticTexts["home-hero-title"]),
+            ("home subtitle", app.staticTexts["home-hero-subtitle"])
+        ], in: app, context: "English Home after collapsing drawer")
     }
 }

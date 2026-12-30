@@ -88,6 +88,9 @@ public struct AVIRAShellView: View {
 
     public var body: some View {
         ZStack {
+          // The collapsed dock owns a trailing column, so tab content is laid out beside it
+          // instead of underneath it. HStack order follows the layout direction (RTL-safe).
+          HStack(spacing: 0) {
             TabView(selection: $shell.selectedTab) {
             AVIRAShellHomeView(shell: shell)
                 .tabItem { Label(AVIRAShellTab.home.title, systemImage: AVIRAShellTab.home.symbol) }
@@ -139,6 +142,11 @@ public struct AVIRAShellView: View {
             }
         }
 
+            if !edgeNav.nav.isWorkspaceActive {
+                AVIRACollapsedEdgeDockSlot(edgeNav: edgeNav, background: AVIRADesignSystem.background)
+            }
+          }
+
             // Dismiss backdrop for shell-level edge overlays
             if !edgeNav.nav.isWorkspaceActive && edgeNav.nav.activeSurface != .none {
                 Color.black.opacity(0.42)
@@ -151,7 +159,7 @@ public struct AVIRAShellView: View {
                     .accessibilityHidden(true)
             }
 
-            // Edge Mode Dock / Studio Drawer / Studio Menu mounted on the App Tab Bar shell
+            // Expanded Studio Drawer / Studio Menu stay overlays on the App Tab Bar shell
             if !edgeNav.nav.isWorkspaceActive {
                 HStack {
                     Spacer()
@@ -163,9 +171,6 @@ public struct AVIRAShellView: View {
                         AVIRAStudioDrawerView(edgeNav: edgeNav)
                             .padding(.trailing, 10)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
-                    } else {
-                        AVIRAEdgeModeDockView(edgeNav: edgeNav)
-                            .padding(.trailing, 6)
                     }
                 }
             }
@@ -256,8 +261,10 @@ struct AVIRAShellHomeView: View {
             Text("MAKE SOMETHING UNMISTAKABLE.")
                 .font(AVIRADesignSystem.titleFont)
                 .foregroundStyle(AVIRADesignSystem.primaryText)
+                .accessibilityIdentifier("home-hero-title")
             Text("Photo, video, and wallpaper tools in one focused studio.")
                 .font(AVIRADesignSystem.bodyFont)
+                .accessibilityIdentifier("home-hero-subtitle")
                 .foregroundStyle(AVIRADesignSystem.secondaryText)
         }
         .padding(.top, 16)
@@ -801,6 +808,7 @@ struct AVIRAShellProfileView: View {
                             Text("A.V.I.R.A. Creative Studio")
                                 .font(AVIRADesignSystem.sectionFont)
                                 .foregroundStyle(AVIRADesignSystem.primaryText)
+                                .accessibilityIdentifier("settings-app-title")
                             Text(versionLabel)
                                 .font(AVIRADesignSystem.captionFont)
                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -836,6 +844,7 @@ struct AVIRAShellProfileView: View {
                                         .font(AVIRADesignSystem.captionFont)
                                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                                         .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("settings-language-description")
                                     AVIRAGhostButton(title: String(localized: "Change Language in iOS Settings")) {
                                         if let url = URL(string: UIApplication.openSettingsURLString) {
                                             openURL(url)

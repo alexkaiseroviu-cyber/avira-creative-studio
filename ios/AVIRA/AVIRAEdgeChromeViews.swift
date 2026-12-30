@@ -156,6 +156,34 @@ struct AVIRANotchProjectPillView: View {
     }
 }
 
+
+/// Trailing column that gives the collapsed Edge Mode Dock real layout space.
+/// While the dock is collapsed it hosts the dock itself; while the Studio Drawer or
+/// Studio Menu is open it keeps the same width as a clear placeholder, and those
+/// surfaces stay overlays. Being the last child of an HStack, it sits on the trailing
+/// side, which is the right edge in LTR and the left edge in RTL.
+struct AVIRACollapsedEdgeDockSlot: View {
+    @ObservedObject var edgeNav: AVIRAEdgeNavigationController
+    var background: Color
+
+    private var showsCollapsedDock: Bool {
+        !edgeNav.nav.isMenuPresented && !edgeNav.nav.isDrawerExpanded
+    }
+
+    var body: some View {
+        ZStack {
+            if showsCollapsedDock {
+                AVIRAEdgeModeDockView(edgeNav: edgeNav)
+                    .padding(.trailing, AVIRADesignSystem.collapsedEdgeDockEdgePadding)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .frame(width: AVIRADesignSystem.collapsedEdgeDockReservedWidth, alignment: .trailing)
+        .frame(maxHeight: .infinity)
+        .background(background.ignoresSafeArea())
+    }
+}
+
 // MARK: - Compact Edge Mode Dock
 
 struct AVIRAEdgeModeDockView: View {

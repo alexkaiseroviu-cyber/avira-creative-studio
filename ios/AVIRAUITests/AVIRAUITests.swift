@@ -249,6 +249,8 @@ final class AVIRAUITests: XCTestCase {
         let exportBtn = app.buttons["photo-editor-export-file"]
         scrollUntilHittable(exportBtn, in: app, maxSwipes: 8)
         XCTAssertTrue(exportBtn.waitForExistence(timeout: 5), "Export Image button not found")
+        // The export directory is shared with other tests, which may have exported photos already.
+        let filesBeforeExport = Set((try? FileManager.default.contentsOfDirectory(atPath: exportDir)) ?? [])
         exportBtn.tap()
 
         // Scroll up to check confirmation banner & capture screenshot
@@ -264,9 +266,13 @@ final class AVIRAUITests: XCTestCase {
 
         // Independently verify exported JPEG exists on disk and decodes at 600x600
         let exportedFiles = (try? FileManager.default.contentsOfDirectory(atPath: exportDir)) ?? []
+        let newJPEGs = exportedFiles.filter {
+            !filesBeforeExport.contains($0) && $0.hasPrefix("AVIRA-Photo-") && $0.hasSuffix(".jpg")
+        }
+        XCTAssertEqual(newJPEGs.count, 1, "Expected this export to create exactly one new JPEG, got: \(newJPEGs)")
         let jpgName = try XCTUnwrap(
-            exportedFiles.first(where: { $0.hasPrefix("AVIRA-Photo-") && $0.hasSuffix(".jpg") }),
-            "No exported AVIRA-Photo-*.jpg found in \(exportDir)"
+            newJPEGs.first,
+            "No newly exported AVIRA-Photo-*.jpg found in \(exportDir)"
         )
         let exportedURL = URL(fileURLWithPath: exportDir, isDirectory: true).appendingPathComponent(jpgName)
         let exportedData = try Data(contentsOf: exportedURL)

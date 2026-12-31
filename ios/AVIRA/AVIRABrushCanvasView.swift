@@ -53,7 +53,7 @@ struct AVIRABrushOverlayView: View {
                     }
             )
         }
-        .accessibilityLabel(isInteractive ? "Brush retouch canvas active" : "Brush retouch overlay")
+        .accessibilityLabel((isInteractive ? "Brush retouch canvas active" : "Brush retouch overlay").aviraLocalized)
     }
 
     private func draw(stroke: AVIRABrushStroke, in context: inout GraphicsContext, rect: CGRect) {

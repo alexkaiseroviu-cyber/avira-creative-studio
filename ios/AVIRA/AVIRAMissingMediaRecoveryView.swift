@@ -19,7 +19,7 @@ struct AVIRAMissingMediaRecoveryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            AVIRASectionHeader(title: "Media Integrity")
+            AVIRASectionHeader(title: String(localized: "Media Integrity"))
 
             if let report, report.hasMissingMedia {
                 AVIRAStatusBanner(kind: .error("\(report.missingClipIDs.count) clip\(report.missingClipIDs.count == 1 ? "" : "s") cannot play because media is missing."))
@@ -34,7 +34,7 @@ struct AVIRAMissingMediaRecoveryView: View {
                                 Text("Referenced by \(clips(for: assetID).count) clip\(clips(for: assetID).count == 1 ? "" : "s")")
                                     .font(AVIRADesignSystem.captionFont)
                                     .foregroundStyle(AVIRADesignSystem.secondaryText)
-                                AVIRAPrimaryButton(title: "Relink") {
+                                AVIRAPrimaryButton(title: String(localized: "Relink")) {
                                     assetBeingRelinked = assetID
                                     isShowingImporter = true
                                 }

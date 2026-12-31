@@ -111,8 +111,19 @@ final class AVIRAExportPipelineTests: XCTestCase {
 
         let engine = AVIRAExportEngine()
         let request = AVIRAExportRequest(fileName: "Cancelled Movie.mp4", destinationDirectory: directory)
+        // Repeat the clip so a fast hardware encoder is still running when the
+        // export is cancelled.
+        var document = try exportDocument(videoURL: videoURL, seconds: 4.0)
+        document.tracks[0].clips = (0..<15).map { index in
+            AVIRATestDocuments.clip(
+                kind: .video,
+                assetID: "asset-v",
+                startUs: Int64(index) * 4_000_000,
+                durationUs: 4_000_000
+            )
+        }
         let plan = try await engine.makePlan(
-            document: try exportDocument(videoURL: videoURL, seconds: 4.0),
+            document: document,
             resolver: makeResolver(videoURL: videoURL),
             request: request
         )
@@ -120,8 +131,22 @@ final class AVIRAExportPipelineTests: XCTestCase {
         let exportTask = Task {
             try await engine.export(plan: plan) { _ in }
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
-        await engine.cancelActiveExport()
+        // Cancel only once the export is actually active, rather than after a
+        // fixed delay that can expire before the export starts or after it ends.
+        let deadline = Date().addingTimeInterval(20)
+        var started = false
+        while Date() < deadline {
+            if await engine.isExporting {
+                started = true
+                // Let the encoder begin before cancelling; cancelling at the
+                // exact start can leave AVFoundation without a completion.
+                try await Task.sleep(nanoseconds: 300_000_000)
+                await engine.cancelActiveExport()
+                break
+            }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertTrue(started, "Export never became active")
 
         do {
             _ = try await exportTask.value

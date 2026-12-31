@@ -66,6 +66,7 @@ public struct AVIRAExportPlan {
 public actor AVIRAExportEngine {
 
     private var activeSession: AVAssetExportSession?
+    private var cancellationRequested = false
     private let fileManager: FileManager
 
     public init(fileManager: FileManager = .default) {
@@ -174,6 +175,7 @@ public actor AVIRAExportEngine {
             throw AVIRAExportError.exportFailed("The system could not create an encoder for this media.")
         }
         activeSession = session
+        cancellationRequested = false
 
         let temporaryURL = plan.outputURL
             .deletingLastPathComponent()
@@ -193,12 +195,16 @@ public actor AVIRAExportEngine {
             )
         }
 
-        defer { activeSession = nil }
+        defer {
+            activeSession = nil
+            cancellationRequested = false
+        }
 
         do {
             try await runSession(session, onProgress: onProgress)
         } catch {
             try? fileManager.removeItem(at: temporaryURL)
+            if cancellationRequested { throw AVIRAExportError.cancelled }
             throw error
         }
 
@@ -207,7 +213,15 @@ public actor AVIRAExportEngine {
             try await validateOutput(at: temporaryURL, expectedDurationUs: plan.expectedDurationUs)
         } catch {
             try? fileManager.removeItem(at: temporaryURL)
+            if cancellationRequested { throw AVIRAExportError.cancelled }
             throw error
+        }
+
+        // Cancellation during encoding completion or validation must also
+        // discard the temporary output before it becomes a final file.
+        if cancellationRequested {
+            try? fileManager.removeItem(at: temporaryURL)
+            throw AVIRAExportError.cancelled
         }
 
         // Atomic finalization: move the verified temp file into place.
@@ -228,7 +242,9 @@ public actor AVIRAExportEngine {
     /// Cancels the running export, if any. The cancelled export cleans up its
     /// temporary file and throws `AVIRAExportError.cancelled`.
     public func cancelActiveExport() {
-        activeSession?.cancelExport()
+        guard let session = activeSession else { return }
+        cancellationRequested = true
+        session.cancelExport()
     }
 
     // MARK: Internals

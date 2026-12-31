@@ -42,11 +42,13 @@ public enum AVIRAPhotoRenderError: Error, Equatable, LocalizedError {
 public enum AVIRAPhotoExportFormat: Equatable, Sendable {
     case jpeg(quality: Double = 0.92)
     case png
+    case heic(quality: Double = 0.90)
 
     public var fileExtension: String {
         switch self {
         case .jpeg: return "jpg"
         case .png: return "png"
+        case .heic: return "heic"
         }
     }
 
@@ -54,6 +56,7 @@ public enum AVIRAPhotoExportFormat: Equatable, Sendable {
         switch self {
         case .jpeg: return "JPEG"
         case .png: return "PNG"
+        case .heic: return "HEIC"
         }
     }
 }
@@ -134,7 +137,11 @@ public enum AVIRAPhotoRenderEngine {
     ///   - source: The source image to render onto.
     /// - Returns: The rendered image at crop output resolution.
     /// - Throws: `AVIRAPhotoRenderError` on failure.
-    public static func render(document: AVIRAPhotoDocument, source: PhotoImage) throws -> PhotoImage {
+    public static func render(
+        document: AVIRAPhotoDocument,
+        source: PhotoImage,
+        brushMask: AVIRABrushMaskState? = nil
+    ) throws -> PhotoImage {
         guard let input = coreImageFrom(source) else {
             throw AVIRAPhotoRenderError.unsupportedSource
         }
@@ -177,8 +184,12 @@ public enum AVIRAPhotoRenderEngine {
             output = applyAdjustments(output, params: params)
         }
 
-        guard let cgImage = sharedContext.createCGImage(output, from: output.extent) else {
+        guard var cgImage = sharedContext.createCGImage(output, from: output.extent) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not create CGImage from rendered output")
+        }
+        if let brushMask, !brushMask.isEmpty,
+           let composited = compositeBrushStrokes(brushMask, onto: cgImage) {
+            cgImage = composited
         }
         #if canImport(UIKit)
         return PhotoImage(cgImage: cgImage, scale: 1.0, orientation: .up)
@@ -190,8 +201,13 @@ public enum AVIRAPhotoRenderEngine {
     }
 
     /// Renders and returns JPEG data for save/share.
-    public static func renderJPEG(document: AVIRAPhotoDocument, source: PhotoImage, quality: Double = 0.92) throws -> Data {
-        let image = try render(document: document, source: source)
+    public static func renderJPEG(
+        document: AVIRAPhotoDocument,
+        source: PhotoImage,
+        quality: Double = 0.92,
+        brushMask: AVIRABrushMaskState? = nil
+    ) throws -> Data {
+        let image = try render(document: document, source: source, brushMask: brushMask)
         guard let data = aviraJPEGData(from: image, quality: quality) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not encode JPEG data")
         }
@@ -199,12 +215,58 @@ public enum AVIRAPhotoRenderEngine {
     }
 
     /// Renders and returns PNG data for lossless export.
-    public static func renderPNG(document: AVIRAPhotoDocument, source: PhotoImage) throws -> Data {
-        let image = try render(document: document, source: source)
+    public static func renderPNG(
+        document: AVIRAPhotoDocument,
+        source: PhotoImage,
+        brushMask: AVIRABrushMaskState? = nil
+    ) throws -> Data {
+        let image = try render(document: document, source: source, brushMask: brushMask)
         guard let data = aviraPNGData(from: image) else {
             throw AVIRAPhotoRenderError.renderFailed("Could not encode PNG data")
         }
         return data
+    }
+
+    /// Renders and returns HEIC data when supported by ImageIO, falling back to an error if unsupported.
+    public static func renderHEIC(
+        document: AVIRAPhotoDocument,
+        source: PhotoImage,
+        quality: Double = 0.90,
+        brushMask: AVIRABrushMaskState? = nil
+    ) throws -> Data {
+        let image = try render(document: document, source: source, brushMask: brushMask)
+        guard let data = aviraHEICData(from: image, quality: quality) else {
+            throw AVIRAPhotoRenderError.renderFailed("Could not encode HEIC data")
+        }
+        return data
+    }
+
+    /// Encodes a CGImage into the requested export format.
+    public static func encodeCGImage(_ cgImage: CGImage, format: AVIRAPhotoExportFormat) throws -> Data {
+        #if canImport(UIKit)
+        let image = PhotoImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+        #elseif canImport(AppKit)
+        let image = PhotoImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        #else
+        throw AVIRAPhotoRenderError.renderFailed("Unsupported platform")
+        #endif
+        switch format {
+        case .jpeg(let quality):
+            guard let data = aviraJPEGData(from: image, quality: quality) else {
+                throw AVIRAPhotoRenderError.renderFailed("Could not encode JPEG data")
+            }
+            return data
+        case .png:
+            guard let data = aviraPNGData(from: image) else {
+                throw AVIRAPhotoRenderError.renderFailed("Could not encode PNG data")
+            }
+            return data
+        case .heic(let quality):
+            guard let data = aviraHEICData(from: image, quality: quality) else {
+                throw AVIRAPhotoRenderError.renderFailed("Could not encode HEIC data")
+            }
+            return data
+        }
     }
 
     /// Renders at full resolution, writes atomically to `destinationURL`, and independently
@@ -214,6 +276,7 @@ public enum AVIRAPhotoRenderEngine {
         document: AVIRAPhotoDocument,
         source: PhotoImage,
         format: AVIRAPhotoExportFormat = .jpeg(quality: 0.92),
+        brushMask: AVIRABrushMaskState? = nil,
         to destinationURL: URL
     ) throws -> AVIRAPhotoExportVerification {
         guard let dims = pixelDimensions(of: source) else {
@@ -228,9 +291,11 @@ public enum AVIRAPhotoRenderEngine {
         let data: Data
         switch format {
         case .jpeg(let quality):
-            data = try renderJPEG(document: document, source: source, quality: quality)
+            data = try renderJPEG(document: document, source: source, quality: quality, brushMask: brushMask)
         case .png:
-            data = try renderPNG(document: document, source: source)
+            data = try renderPNG(document: document, source: source, brushMask: brushMask)
+        case .heic(let quality):
+            data = try renderHEIC(document: document, source: source, quality: quality, brushMask: brushMask)
         }
 
         let parent = destinationURL.deletingLastPathComponent()
@@ -420,6 +485,133 @@ public enum AVIRAPhotoRenderEngine {
         #else
         return nil
         #endif
+    }
+
+    private static func aviraHEICData(from image: PhotoImage, quality: Double) -> Data? {
+        #if canImport(ImageIO) && canImport(UniformTypeIdentifiers)
+        guard AVIRAExportFormatPreference.isHEICSupported else { return nil }
+        let cgImage: CGImage?
+        #if canImport(UIKit)
+        cgImage = image.cgImage
+        #elseif canImport(AppKit)
+        cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        cgImage = nil
+        #endif
+        guard let cgImage else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data,
+            UTType.heic.identifier as CFString,
+            1,
+            nil
+        ) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: max(0.1, min(1.0, quality))
+        ]
+        CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+        #else
+        return nil
+        #endif
+    }
+
+    // MARK: - Brush Stroke Compositing
+
+    /// Composites normalized [0, 1] brush strokes onto the rendered CGImage so retouching
+    /// strokes are genuinely baked into exported image pixels.
+    public static func compositeBrushStrokes(_ mask: AVIRABrushMaskState, onto baseImage: CGImage) -> CGImage? {
+        guard !mask.isEmpty else { return baseImage }
+        let width = baseImage.width
+        let height = baseImage.height
+        guard width > 0, height > 0 else { return baseImage }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+
+        // 1. Render strokes on an isolated transparent layer so eraser strokes clear strokes
+        //    without erasing pixels from the underlying photo.
+        guard let strokeCtx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else { return nil }
+
+        let scaleFactor = CGFloat(max(width, height)) / 400.0
+        for stroke in mask.strokes {
+            guard !stroke.points.isEmpty else { continue }
+            strokeCtx.saveGState()
+            let lineWidth = max(2.0, CGFloat(stroke.settings.size) * scaleFactor)
+            strokeCtx.setLineWidth(lineWidth)
+            strokeCtx.setLineCap(.round)
+            strokeCtx.setLineJoin(.round)
+
+            let effectiveAlpha = CGFloat(max(0.05, min(1.0, stroke.settings.opacity * stroke.settings.flow)))
+            if stroke.settings.isEraser {
+                strokeCtx.setBlendMode(.clear)
+                strokeCtx.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            } else {
+                let (r, g, b) = parseHexRGB(stroke.settings.colorHex)
+                let cgColor = CGColor(red: r, green: g, blue: b, alpha: effectiveAlpha)
+                strokeCtx.setBlendMode(.normal)
+                strokeCtx.setStrokeColor(cgColor)
+                if stroke.settings.feathering > 0.05 {
+                    let blurRadius = CGFloat(stroke.settings.feathering * 6.0) * scaleFactor
+                    strokeCtx.setShadow(offset: .zero, blur: blurRadius, color: cgColor)
+                }
+            }
+
+            let cgPoints = stroke.points.map { pt in
+                CGPoint(
+                    x: CGFloat(pt.x) * CGFloat(width),
+                    y: (1.0 - CGFloat(pt.y)) * CGFloat(height)
+                )
+            }
+            if cgPoints.count == 1, let only = cgPoints.first {
+                strokeCtx.move(to: only)
+                strokeCtx.addLine(to: CGPoint(x: only.x + 0.5, y: only.y + 0.5))
+            } else if let first = cgPoints.first {
+                strokeCtx.move(to: first)
+                for pt in cgPoints.dropFirst() {
+                    strokeCtx.addLine(to: pt)
+                }
+            }
+            strokeCtx.strokePath()
+            strokeCtx.restoreGState()
+        }
+
+        guard let strokeLayer = strokeCtx.makeImage() else { return nil }
+
+        // 2. Composite the stroke layer onto the rendered photo.
+        guard let finalCtx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else { return nil }
+
+        let fullRect = CGRect(x: 0, y: 0, width: width, height: height)
+        finalCtx.draw(baseImage, in: fullRect)
+        finalCtx.draw(strokeLayer, in: fullRect)
+        return finalCtx.makeImage()
+    }
+
+    private static func parseHexRGB(_ hex: String) -> (CGFloat, CGFloat, CGFloat) {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&int)
+        let r = CGFloat((int >> 16) & 0xFF) / 255.0
+        let g = CGFloat((int >> 8) & 0xFF) / 255.0
+        let b = CGFloat(int & 0xFF) / 255.0
+        return (r, g, b)
     }
 }
 

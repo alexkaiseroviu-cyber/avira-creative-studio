@@ -148,7 +148,14 @@ public actor AVIRAProxyEngine {
             throw AVIRAProxyError.cancelled
         }
 
-        let temporaryURL = cacheDirectory
+        // Encode outside the cache. AVFoundation can write its temporary file
+        // after a cancelled generation has already returned; that late write
+        // must not leave a partial proxy in the cache.
+        let stagingDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("avira-proxy-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+        defer { start.releaseStagingDirectory(stagingDirectory) }
+        let temporaryURL = stagingDirectory
             .appendingPathComponent(".avira-proxy-\(UUID().uuidString).tmp")
             .appendingPathExtension("mp4")
         session.outputURL = temporaryURL
@@ -334,7 +341,7 @@ public actor AVIRAProxyEngine {
                 // of exportAsynchronously returning.
                 let decision = start.beginExport(continuationBox: continuationBox) {
                     session.exportAsynchronously { [weak session] in
-                        defer { start.clearContinuation() }
+                        defer { start.encoderFinished() }
                         guard let session else {
                             continuationBox.resume(throwing: AVIRAProxyError.generationFailed("The proxy encoder was released."))
                             return
@@ -505,6 +512,30 @@ final class AVIRAProxyExportStart: @unchecked Sendable {
     private var cancelledBeforeStart = false
     private var cancellationIssued = false
     private var continuationBox: AVIRAProxySessionContinuation?
+    private var encoderRunning = false
+    private var releasedDirectory: URL?
+
+    /// Removes staging data now, and again if the encoder finishes later.
+    func releaseStagingDirectory(_ directory: URL) {
+        lock.lock()
+        if encoderRunning {
+            releasedDirectory = directory
+        }
+        lock.unlock()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func encoderFinished() {
+        lock.lock()
+        encoderRunning = false
+        continuationBox = nil
+        let directory = releasedDirectory
+        releasedDirectory = nil
+        lock.unlock()
+        if let directory {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
 
     var hasStarted: Bool {
         lock.lock()
@@ -525,6 +556,7 @@ final class AVIRAProxyExportStart: @unchecked Sendable {
         if cancelledBeforeStart { return .cancelledBeforeStart }
         started = true
         self.continuationBox = continuationBox
+        encoderRunning = true
         startExport()
         return .start
     }

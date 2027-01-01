@@ -130,7 +130,7 @@ export default function VideoEditorScreen() {
           <Text style={styles.eyebrow}>VIDEO STUDIO / LOCAL</Text>
           <View style={styles.previewShell}>
             {CompositionPlayerView && Platform.OS === "ios" ? <CompositionPlayerView playerId={playerId} playing={playing} onLayout={() => setNativeReady(true)} onPlaybackStatus={handlePlaybackStatus} style={[styles.preview, { aspectRatio: document?.settings?.canvas.width && document?.settings?.canvas.height ? document.settings.canvas.width / document.settings.canvas.height : 9 / 16 }]} /> : <View style={[styles.preview, styles.previewEmpty]}><Ionicons name="film-outline" size={30} color={AVIRA_COLORS.platinum} /><Text style={styles.previewEmptyText}>AVFoundation composition playback is available in the iOS app.</Text></View>}
-            {spec && !playerReady && Platform.OS === "ios" && !error ? <View style={styles.loadingOverlay}><ActivityIndicator color={AVIRA_COLORS.ivory} /><Text style={styles.secondary}>Preparing composition…</Text></View> : null}
+            {CompositionPlayerView && spec && !playerReady && Platform.OS === "ios" && !error ? <View style={styles.loadingOverlay}><ActivityIndicator color={AVIRA_COLORS.ivory} /><Text style={styles.secondary}>Preparing composition…</Text></View> : null}
             {!spec && !error && !loading ? <View pointerEvents="none" style={styles.previewOverlay}><AviraSectorMark sector="video" size={38} color={AVIRA_COLORS.platinum} accent={AVIRA_COLORS.mutedOnDark} /><Text style={styles.previewEmptyText}>Import media to preview the composition.</Text></View> : null}
           </View>
 
@@ -156,7 +156,7 @@ export default function VideoEditorScreen() {
             </View>
           </View>
           {(!projectId || error) ? <View accessibilityRole="alert" style={styles.error}><Ionicons name="alert-circle-outline" size={17} color={AVIRA_COLORS.platinum} /><Text style={styles.errorText}>{error ?? "This editor route is missing its project identifier."}</Text></View> : null}
-          <Text style={styles.disclaimer}>{Platform.OS === "ios" ? "Native AVFoundation preview · local media · v1 composition contract" : "Full multitrack composition playback is available in the native iOS app."}</Text>
+          <Text style={styles.disclaimer}>{CompositionPlayerView && Platform.OS === "ios" ? "Native AVFoundation preview · local media · v1 composition contract" : "Full multitrack composition playback is available in the native iOS app."}</Text>
         </>}
       </View>
     </ScreenContainer>

@@ -2,11 +2,12 @@
   "name": "avira-creative-studio",
   "version": "1.0.0",
   "private": true,
-  "main": "index.js",
+  "main": "expo-go/entry.tsx",
   "scripts": {
     "dev": "concurrently -k \"pnpm dev:server\" \"pnpm dev:metro\"",
     "dev:server": "cross-env PORT=3000 NODE_ENV=development tsx watch server/_core/index.ts",
     "dev:metro": "react-native start --port 8081",
+    "expo-go": "cross-env AVIRA_EXPO_GO=1 EXPO_NO_TYPESCRIPT_SETUP=1 expo start --go --clear",
     "build": "esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",

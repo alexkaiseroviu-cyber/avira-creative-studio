@@ -58,20 +58,24 @@ const publicRuntime = {
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
 };
 
+// With an EAS project set, Expo CLI requests a signing certificate for it, which fails for
+// anyone without access. Expo Go needs none of this, so `pnpm expo-go` leaves it out.
+const isExpoGo = process.env.AVIRA_EXPO_GO === "1";
+
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  owner: "velvetcircuit",
   version: "1.0.0",
-  runtimeVersion: { policy: "fingerprint" },
-  updates: {
-    url: "https://u.expo.dev/caa7fb62-139d-4d27-ad8e-16e4c99fcb0a",
-  },
+  ...(isExpoGo
+    ? {}
+    : {
+        owner: "velvetcircuit",
+        runtimeVersion: { policy: "fingerprint" as const },
+        updates: { url: "https://u.expo.dev/caa7fb62-139d-4d27-ad8e-16e4c99fcb0a" },
+      }),
   extra: {
     ...publicRuntime,
-    eas: {
-      projectId: "caa7fb62-139d-4d27-ad8e-16e4c99fcb0a",
-    },
+    ...(isExpoGo ? {} : { eas: { projectId: "caa7fb62-139d-4d27-ad8e-16e4c99fcb0a" } }),
   },
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -121,7 +125,8 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: {
-    typedRoutes: true,
+    // Route types would rewrite tsconfig.json, and Expo Go does not use expo-router here.
+    typedRoutes: !isExpoGo,
     reactCompiler: true,
   },
 };

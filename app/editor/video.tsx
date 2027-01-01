@@ -1,27 +1,31 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
 import { CompositionPlayerView } from "@/components/composition-player-view";
 import { ScreenContainer } from "@/components/screen-container";
-import { AVIRA_TYPE } from "@/constants/typography";
+import { Darkroom, darkroomFont, darkroomRadius } from "@/constants/darkroom";
+import { DarkroomTopBar, ModeSwitcher } from "@/components/darkroom/editor-shell";
+import { EditorCanvas } from "@/components/darkroom/editor-canvas";
+import { VideoTrimBar, formatUs } from "@/components/darkroom/video-trim-bar";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { useAviraFeedback } from "@/components/avira-feedback";
 import { router, useLocalSearchParams } from "@/lib/navigation/router";
 import { getMediaEngine } from "@/features/media/engine";
 import { pickNativeMedia } from "@/features/media/native-picker";
-import { loadCompositionPlayer, seekCompositionPlayer, setCompositionPlayerPlaying, type CompositionPlaybackStatus } from "@/features/media/composition-player";
+import { loadCompositionPlayer, seekCompositionPlayer, setCompositionPlayerMuted, setCompositionPlayerPlaying, type CompositionPlaybackStatus } from "@/features/media/composition-player";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
 import { buildCompositionSpec, compileTimeline } from "@/features/timeline/compiler";
 import { appendTimelineClip, nextTimelineAppendUs } from "@/features/timeline/import-placement";
 import type { TimelineClip, TimelineDocument } from "@/features/timeline/model";
 
-const formatTime = (timeUs: number) => {
-  const seconds = Math.max(0, Math.floor(timeUs / 1_000_000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-};
-
 function makeClip(id: string, kind: "video" | "audio", name: string, uri: string, startUs: number, durationUs: number, assetId: string): TimelineClip & Required<Pick<TimelineClip, "assetId" | "sourceUri">> {
-  return { id, kind, name, assetId, sourceUri: uri, sourceKind: kind, sourceStartUs: 0, startUs, durationUs, color: kind === "video" ? "#7795A8" : "#688A9A", positionX: 0.5, positionY: 0.5, opacity: 1, scale: 1, rotation: 0, volume: 1, keyframes: [] };
+  return { id, kind, name, assetId, sourceUri: uri, sourceKind: kind, sourceStartUs: 0, startUs, durationUs, color: kind === "video" ? "#3A3A3C" : "#2A2A2E", positionX: 0.5, positionY: 0.5, opacity: 1, scale: 1, rotation: 0, volume: 1, keyframes: [] };
 }
+
+const MODES = [
+  { value: "wallpaper", label: "Wallpaper" },
+  { value: "photo", label: "Photo" },
+  { value: "video", label: "Video" },
+] as const;
 
 export default function VideoEditorScreen() {
   const { projectId: routeProjectId } = useLocalSearchParams<{ projectId?: string | string[] }>();
@@ -33,8 +37,10 @@ export default function VideoEditorScreen() {
   const [nativeReady, setNativeReady] = useState(false);
   const [loadedSpecKey, setLoadedSpecKey] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [playback, setPlayback] = useState<CompositionPlaybackStatus>({ positionUs: 0, durationUs: 0, isPlaying: false, didJustFinish: false });
   const [error, setError] = useState<string | null>(null);
+  const feedback = useAviraFeedback();
 
   useEffect(() => {
     let active = true;
@@ -107,6 +113,27 @@ export default function VideoEditorScreen() {
     setPlayback((previous) => ({ ...previous, positionUs }));
   };
 
+  const handleScrub = (positionUs: number) => {
+    if (!spec) return;
+    const clamped = Math.max(0, Math.min(spec.durationUs, positionUs));
+    seekCompositionPlayer(playerId, clamped);
+    setPlayback((previous) => ({ ...previous, positionUs: clamped }));
+  };
+
+  const togglePlay = () => {
+    if (!playerReady) return;
+    const next = !playing;
+    setPlaying(next);
+    setCompositionPlayerPlaying(playerId, next);
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setCompositionPlayerMuted(playerId, next);
+    feedback.trigger("select");
+  };
+
   const handlePlaybackStatus = (event: { nativeEvent: CompositionPlaybackStatus }) => {
     const next = event.nativeEvent;
     setPlayback(next);
@@ -114,93 +141,163 @@ export default function VideoEditorScreen() {
     if (next.error) setError(next.error);
   };
 
+  const switchMode = (mode: string) => {
+    if (mode === "video") return;
+    if (mode === "photo") router.replace("/editor/photo");
+    if (mode === "wallpaper") router.replace("/editor/wallpaper");
+  };
+
   const videoCount = spec?.videoClips.length ?? 0;
   const audioCount = spec?.audioClips.length ?? 0;
+  const durationUs = playback.durationUs || spec?.durationUs || 0;
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} style={styles.screen}>
-      <View style={styles.header}>
-        <Pressable accessibilityLabel="Close video editor" onPress={() => router.back()} hitSlop={12} style={styles.iconButton}><Ionicons name="close" size={22} color={AVIRA_COLORS.ivory} /></Pressable>
-        <View style={styles.headerTitle}><AviraSectorMark sector="video" size={30} color={AVIRA_COLORS.platinum} accent={AVIRA_COLORS.ivory} /><View><Text style={styles.headerKicker}>A.V.I.R.A. / VIDEO</Text><Text style={styles.headerDocument} numberOfLines={1}>{document?.title ?? "Timeline Studio"}</Text></View></View>
-        <Text style={styles.platform}>iOS</Text>
-      </View>
+      <DarkroomTopBar
+        title={document?.title ?? "Avira"}
+        onClose={() => router.back()}
+      />
 
       <View style={styles.content}>
-        {(Boolean(projectId) && loading) ? <View style={styles.center}><ActivityIndicator color={AVIRA_COLORS.platinum} /><Text style={styles.secondary}>Opening local project…</Text></View> : <>
-          <Text style={styles.eyebrow}>VIDEO STUDIO / LOCAL</Text>
-          <View style={styles.previewShell}>
-            {CompositionPlayerView && Platform.OS === "ios" ? <CompositionPlayerView playerId={playerId} playing={playing} onLayout={() => setNativeReady(true)} onPlaybackStatus={handlePlaybackStatus} style={[styles.preview, { aspectRatio: document?.settings?.canvas.width && document?.settings?.canvas.height ? document.settings.canvas.width / document.settings.canvas.height : 9 / 16 }]} /> : <View style={[styles.preview, styles.previewEmpty]}><Ionicons name="film-outline" size={30} color={AVIRA_COLORS.platinum} /><Text style={styles.previewEmptyText}>AVFoundation composition playback is available in the iOS app.</Text></View>}
-            {spec && !playerReady && Platform.OS === "ios" && !error ? <View style={styles.loadingOverlay}><ActivityIndicator color={AVIRA_COLORS.ivory} /><Text style={styles.secondary}>Preparing composition…</Text></View> : null}
-            {!spec && !error && !loading ? <View pointerEvents="none" style={styles.previewOverlay}><AviraSectorMark sector="video" size={38} color={AVIRA_COLORS.platinum} accent={AVIRA_COLORS.mutedOnDark} /><Text style={styles.previewEmptyText}>Import media to preview the composition.</Text></View> : null}
+        {(Boolean(projectId) && loading) ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={Darkroom.inkMuted} />
+            <Text style={styles.secondary}>Opening local project…</Text>
           </View>
+        ) : <>
+          <EditorCanvas height={300}>
+            {CompositionPlayerView && Platform.OS === "ios" ? (
+              <CompositionPlayerView
+                playerId={playerId}
+                playing={playing}
+                onLayout={() => setNativeReady(true)}
+                onPlaybackStatus={handlePlaybackStatus}
+                style={[StyleSheet.absoluteFill, { aspectRatio: document?.settings?.canvas.width && document?.settings?.canvas.height ? document.settings.canvas.width / document.settings.canvas.height : 9 / 16 }]}
+              />
+            ) : (
+              <View style={styles.previewEmpty}>
+                <IconSymbol name="video" size={30} color={Darkroom.inkMuted} weight="regular" />
+                <Text style={styles.previewEmptyText}>AVFoundation composition playback is available in the iOS app.</Text>
+              </View>
+            )}
+            {spec && !playerReady && Platform.OS === "ios" && !error ? (
+              <View style={styles.loadingOverlay}>
+                <ActivityIndicator color={Darkroom.ink} />
+                <Text style={styles.secondary}>Preparing composition…</Text>
+              </View>
+            ) : null}
+            {!spec && !error && !loading ? (
+              <View pointerEvents="none" style={styles.previewOverlay}>
+                <IconSymbol name="video" size={30} color={Darkroom.inkMuted} weight="regular" />
+                <Text style={styles.previewEmptyText}>Import media to preview the composition.</Text>
+              </View>
+            ) : null}
+          </EditorCanvas>
 
-          <View style={styles.transport}>
-            <Text style={styles.time}>{formatTime(playback.positionUs)}</Text>
-            <View style={styles.transportButtons}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Seek back five seconds" disabled={!playerReady} onPress={() => handleSeek(-5_000_000)} style={styles.transportButton}><Ionicons name="play-back" size={18} color={AVIRA_COLORS.ivory} /></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause preview" : "Play preview"} disabled={!playerReady} onPress={() => { const next = !playing; setPlaying(next); setCompositionPlayerPlaying(playerId, next); }} style={[styles.playButton, !playerReady && styles.disabled]}><Ionicons name={playing ? "pause" : "play"} size={20} color={AVIRA_COLORS.obsidian} /></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Seek forward five seconds" disabled={!playerReady} onPress={() => handleSeek(5_000_000)} style={styles.transportButton}><Ionicons name="play-forward" size={18} color={AVIRA_COLORS.ivory} /></Pressable>
-            </View>
-            <Text style={styles.time}>{formatTime(playback.durationUs || spec?.durationUs || 0)}</Text>
+          <VideoTrimBar
+            positionUs={playback.positionUs}
+            durationUs={durationUs}
+            playing={playing}
+            muted={muted}
+            onTogglePlay={togglePlay}
+            onToggleMute={toggleMute}
+            onSeek={handleScrub}
+          />
+
+          <View style={styles.quickSeekRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Seek back five seconds" disabled={!playerReady} onPress={() => handleSeek(-5_000_000)} style={[styles.quickSeek, !playerReady && styles.disabled]}>
+              <Text style={styles.quickSeekText}>−5s</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Seek forward five seconds" disabled={!playerReady} onPress={() => handleSeek(5_000_000)} style={[styles.quickSeek, !playerReady && styles.disabled]}>
+              <Text style={styles.quickSeekText}>+5s</Text>
+            </Pressable>
           </View>
 
           <View style={styles.timelineCard}>
-            <View style={styles.timelineHeading}><View><Text style={styles.eyebrow}>COMPOSITION</Text><Text style={styles.timelineTitle}>{videoCount} video · {audioCount} audio</Text></View><Text style={styles.duration}>{formatTime(spec?.durationUs ?? 0)}</Text></View>
-            {spec ? <View style={styles.trackStack}>
-              {spec.videoClips.map((clip) => <View key={clip.clipId} style={styles.trackRow}><View style={styles.trackTag}><Ionicons name="videocam-outline" size={13} color={AVIRA_COLORS.platinum} /></View><View style={[styles.clipBlock, { left: `${Math.min(90, (clip.startUs / Math.max(spec.durationUs, 1)) * 100)}%`, width: `${Math.max(8, Math.min(100, (clip.durationUs / Math.max(spec.durationUs, 1)) * 100))}%` }]}><Text numberOfLines={1} style={styles.clipName}>{clip.clipId}</Text></View></View>)}
-              {spec.audioClips.map((clip) => <View key={clip.clipId} style={styles.trackRow}><View style={styles.trackTag}><Ionicons name="musical-notes-outline" size={13} color={AVIRA_COLORS.platinum} /></View><View style={[styles.clipBlock, styles.audioBlock, { left: `${Math.min(90, (clip.startUs / Math.max(spec.durationUs, 1)) * 100)}%`, width: `${Math.max(8, Math.min(100, (clip.durationUs / Math.max(spec.durationUs, 1)) * 100))}%` }]}><Text numberOfLines={1} style={styles.clipName}>{clip.clipId}</Text></View></View>)}
-            </View> : <Text style={styles.secondary}>No clips yet. Add local video or audio to start a composition.</Text>}
+            <View style={styles.timelineHeading}>
+              <View>
+                <Text style={styles.eyebrow}>COMPOSITION</Text>
+                <Text style={styles.timelineTitle}>{videoCount} video · {audioCount} audio</Text>
+              </View>
+              <Text style={styles.duration}>{formatUs(spec?.durationUs ?? 0)}</Text>
+            </View>
+            {spec ? (
+              <View style={styles.trackStack}>
+                {spec.videoClips.map((clip) => (
+                  <View key={clip.clipId} style={styles.trackRow}>
+                    <View style={styles.trackTag}><IconSymbol name="video" size={12} color={Darkroom.inkMuted} weight="regular" /></View>
+                    <View style={[styles.clipBlock, { left: `${Math.min(90, (clip.startUs / Math.max(spec.durationUs, 1)) * 100)}%`, width: `${Math.max(8, Math.min(100, (clip.durationUs / Math.max(spec.durationUs, 1)) * 100))}%` }]}>
+                      <Text numberOfLines={1} style={styles.clipName}>{clip.clipId}</Text>
+                    </View>
+                  </View>
+                ))}
+                {spec.audioClips.map((clip) => (
+                  <View key={clip.clipId} style={styles.trackRow}>
+                    <View style={styles.trackTag}><IconSymbol name="speaker.wave.2.fill" size={12} color={Darkroom.inkMuted} weight="regular" /></View>
+                    <View style={[styles.clipBlock, styles.audioBlock, { left: `${Math.min(90, (clip.startUs / Math.max(spec.durationUs, 1)) * 100)}%`, width: `${Math.max(8, Math.min(100, (clip.durationUs / Math.max(spec.durationUs, 1)) * 100))}%` }]}>
+                      <Text numberOfLines={1} style={styles.clipName}>{clip.clipId}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={styles.secondary}>No clips yet. Add local video or audio to start a composition.</Text>
+            )}
             <View style={styles.importRow}>
-              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void importMedia("video")} style={[styles.importButton, saving && styles.disabled]}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{saving ? "Working…" : "Add video"}</Text></Pressable>
-              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void importMedia("audio")} style={[styles.importButton, saving && styles.disabled]}><Ionicons name="add" size={16} color={AVIRA_COLORS.ivory} /><Text style={styles.importText}>{saving ? "Working…" : "Add audio"}</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void importMedia("video")} style={[styles.importButton, saving && styles.disabled]}>
+                <IconSymbol name="plus.circle" size={15} color={Darkroom.ink} weight="regular" />
+                <Text style={styles.importText}>{saving ? "Working…" : "Add video"}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void importMedia("audio")} style={[styles.importButton, saving && styles.disabled]}>
+                <IconSymbol name="plus.circle" size={15} color={Darkroom.ink} weight="regular" />
+                <Text style={styles.importText}>{saving ? "Working…" : "Add audio"}</Text>
+              </Pressable>
             </View>
           </View>
-          {(!projectId || error) ? <View accessibilityRole="alert" style={styles.error}><Ionicons name="alert-circle-outline" size={17} color={AVIRA_COLORS.platinum} /><Text style={styles.errorText}>{error ?? "This editor route is missing its project identifier."}</Text></View> : null}
+
+          {(!projectId || error) ? (
+            <View accessibilityRole="alert" style={styles.error}>
+              <IconSymbol name="xmark" size={13} color={Darkroom.inkMuted} weight="regular" />
+              <Text style={styles.errorText}>{error ?? "This editor route is missing its project identifier."}</Text>
+            </View>
+          ) : null}
           <Text style={styles.disclaimer}>{Platform.OS === "ios" ? "Native AVFoundation preview · local media · v1 composition contract" : "Full multitrack composition playback is available in the native iOS app."}</Text>
         </>}
       </View>
+
+      <ModeSwitcher options={MODES} value="video" onChange={switchMode} label="Editor mode" />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: AVIRA_COLORS.obsidian },
-  header: { minHeight: 68, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: AVIRA_COLORS.nightBorder },
-  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 1, minWidth: 0, marginLeft: 4 },
-  headerKicker: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, letterSpacing: 1.35 },
-  headerDocument: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, marginTop: 2, maxWidth: 230 },
-  platform: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.platinum, letterSpacing: 1.2, paddingHorizontal: 8 },
-  content: { flex: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 10 },
+  screen: { backgroundColor: Darkroom.canvas },
+  content: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 12 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  eyebrow: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, letterSpacing: 1.6 },
-  secondary: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, lineHeight: 20 },
-  previewShell: { width: "100%", position: "relative", justifyContent: "center", alignItems: "center", overflow: "hidden", borderRadius: 16, backgroundColor: "#090B0D", borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
-  preview: { width: "100%", maxHeight: 310, minHeight: 145 },
-  previewEmpty: { alignItems: "center", justifyContent: "center", padding: 24, gap: 10 },
-  previewEmptyText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.mutedOnDark, textAlign: "center", maxWidth: 250 },
+  eyebrow: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 10, letterSpacing: 1.4 },
+  secondary: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 14, lineHeight: 20 },
+  previewEmpty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 10, backgroundColor: Darkroom.surface1 },
+  previewEmptyText: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 14, textAlign: "center", maxWidth: 250 },
   previewOverlay: { position: "absolute", alignItems: "center", justifyContent: "center", gap: 12, padding: 20 },
-  loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#090B0DDD" },
-  transport: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48, paddingHorizontal: 4 },
-  time: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.platinum, minWidth: 42, fontVariant: ["tabular-nums"] },
-  transportButtons: { flexDirection: "row", alignItems: "center", gap: 18 },
-  transportButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  playButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: AVIRA_COLORS.ivory, alignItems: "center", justifyContent: "center" },
+  loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "rgba(0,0,0,0.88)" },
+  quickSeekRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
+  quickSeek: { minWidth: 64, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairlineStrong, backgroundColor: Darkroom.surface1, alignItems: "center", justifyContent: "center" },
+  quickSeekText: { color: Darkroom.ink, fontFamily: darkroomFont.mono, fontSize: 12, fontVariant: ["tabular-nums"] },
   disabled: { opacity: 0.45 },
-  timelineCard: { flex: 1, minHeight: 105, padding: 14, borderRadius: 16, backgroundColor: AVIRA_COLORS.carbonFiber, borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder, gap: 10 },
+  timelineCard: { flex: 1, minHeight: 105, padding: 14, borderRadius: darkroomRadius.card, backgroundColor: Darkroom.surface1, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, gap: 10 },
   timelineHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  timelineTitle: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.ivory, marginTop: 4 },
-  duration: { ...AVIRA_TYPE.labelMD, color: AVIRA_COLORS.platinum, fontVariant: ["tabular-nums"] },
+  timelineTitle: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 14, fontWeight: "600", marginTop: 4 },
+  duration: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 12, fontVariant: ["tabular-nums"] },
   trackStack: { gap: 5 },
-  trackRow: { height: 24, position: "relative", flexDirection: "row", alignItems: "center", backgroundColor: "#111519", borderRadius: 6, overflow: "hidden" },
-  trackTag: { width: 26, height: "100%", alignItems: "center", justifyContent: "center", backgroundColor: "#20272D", zIndex: 1 },
-  clipBlock: { position: "absolute", height: "100%", justifyContent: "center", paddingHorizontal: 6, borderRadius: 5, backgroundColor: "#4F7185", borderWidth: 1, borderColor: "#7495A8" },
-  audioBlock: { backgroundColor: "#3F6662", borderColor: "#5B8C84" },
-  clipName: { color: AVIRA_COLORS.ivory, fontSize: 9, fontWeight: "700" },
+  trackRow: { height: 24, position: "relative", flexDirection: "row", alignItems: "center", backgroundColor: Darkroom.canvas, borderRadius: 6, overflow: "hidden" },
+  trackTag: { width: 26, height: "100%", alignItems: "center", justifyContent: "center", backgroundColor: Darkroom.surface2, zIndex: 1 },
+  clipBlock: { position: "absolute", height: "100%", justifyContent: "center", paddingHorizontal: 6, borderRadius: 5, backgroundColor: "#2C2C2E", borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairlineStrong },
+  audioBlock: { backgroundColor: "#1C1C1E" },
+  clipName: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 9 },
   importRow: { flexDirection: "row", gap: 8, marginTop: "auto" },
-  importButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: 36, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "#222A30", borderWidth: 1, borderColor: AVIRA_COLORS.nightBorder },
-  importText: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.ivory },
-  error: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 11, borderRadius: 10, backgroundColor: "#20252A", borderWidth: 1, borderColor: "#4B5358" },
-  errorText: { ...AVIRA_TYPE.bodyMD, color: AVIRA_COLORS.ivory, flex: 1, lineHeight: 18 },
-  disclaimer: { ...AVIRA_TYPE.labelSM, color: AVIRA_COLORS.mutedOnDark, textAlign: "center", fontSize: 9, letterSpacing: 0.5 },
+  importButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: Darkroom.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairlineStrong },
+  importText: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 13, fontWeight: "600" },
+  error: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 11, borderRadius: 10, backgroundColor: Darkroom.surface1, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairlineStrong },
+  errorText: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 14, flex: 1, lineHeight: 18 },
+  disclaimer: { color: Darkroom.inkFaint, fontFamily: darkroomFont.mono, textAlign: "center", fontSize: 9, letterSpacing: 0.5 },
 });

@@ -25,6 +25,7 @@ interface NativeCompositionPlayerModule {
   compositionPlayerLoad?: (playerId: string, spec: CompositionSpec) => Promise<boolean>;
   compositionPlayerSetPlaying?: (playerId: string, playing: boolean) => void;
   compositionPlayerSeek?: (playerId: string, timeUs: number) => void;
+  compositionPlayerSetMuted?: (playerId: string, muted: boolean) => void;
 }
 
 function nativeModule(): NativeCompositionPlayerModule | null {
@@ -65,5 +66,14 @@ export function seekCompositionPlayer(playerId: string, timeUs: number): void {
     nativeModule()?.compositionPlayerSeek?.(playerId, Math.max(0, Math.round(timeUs)));
   } catch {
     // See setCompositionPlayerPlaying.
+  }
+}
+
+/** Mute/unmute the preview player (AVPlayer volume). No-op when absent. */
+export function setCompositionPlayerMuted(playerId: string, muted: boolean): void {
+  try {
+    nativeModule()?.compositionPlayerSetMuted?.(playerId, muted);
+  } catch {
+    // View gone or module absent: the editor's state remains the truth.
   }
 }

@@ -1,16 +1,16 @@
 /** @type {const} */
 const themeColors = {
   // Core OLED-native neutral UI system.
-  primary: { light: '#087F83', dark: '#38BDF8' },
-  background: { light: '#F3F7F8', dark: '#09090B' },
-  surface: { light: '#FFFFFF', dark: '#121215' },
-  surfaceElevated: { light: '#F3F7F8', dark: '#1A1A1F' },
-  surfaceFloating: { light: '#FFFFFF', dark: '#1A1A1F' },
+  primary: { light: '#087F83', dark: '#FFFFFF' },
+  background: { light: '#F3F7F8', dark: '#000000' },
+  surface: { light: '#FFFFFF', dark: '#0F0F11' },
+  surfaceElevated: { light: '#F3F7F8', dark: '#18181B' },
+  surfaceFloating: { light: '#FFFFFF', dark: '#18181B' },
   mediaCanvas: { light: '#000000', dark: '#000000' },
-  foreground: { light: '#142630', dark: '#F2F4F7' },
-  muted: { light: '#657B85', dark: '#9CA3AF' },
-  mutedSubtle: { light: '#657B85', dark: '#646B75' },
-  border: { light: '#D9E4E8', dark: '#2A2A32' },
+  foreground: { light: '#142630', dark: '#FFFFFF' },
+  muted: { light: '#657B85', dark: '#8E8E93' },
+  mutedSubtle: { light: '#657B85', dark: '#636368' },
+  border: { light: '#D9E4E8', dark: 'rgba(255,255,255,0.08)' },
 
   // Semantic status colours.
   success: { light: '#238568', dark: '#22C55E' },
@@ -25,7 +25,7 @@ const themeColors = {
   lutLayer: { light: '#EC4899', dark: '#EC4899' },
   typeOverlay: { light: '#F59E0B', dark: '#F59E0B' },
   playhead: { light: '#FF453A', dark: '#FF453A' },
-  p3Hdr: { light: '#38BDF8', dark: '#38BDF8' },
+  p3Hdr: { light: '#38BDF8', dark: '#FFFFFF' },
   rec709: { light: '#22C55E', dark: '#22C55E' },
   hdrPeak: { light: '#F59E0B', dark: '#F59E0B' },
   clipping: { light: '#EF4444', dark: '#EF4444' },

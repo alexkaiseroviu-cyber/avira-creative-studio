@@ -34,6 +34,7 @@ final class AVIRACompositionPlayerRegistry {
   }
   func setPlaying(playerId: String, playing: Bool) { DispatchQueue.main.async { self.boxes[playerId]?.view?.setPlaying(playing) } }
   func seek(playerId: String, timeUs: Double) { DispatchQueue.main.async { self.boxes[playerId]?.view?.seek(timeUs: timeUs) } }
+  func setMuted(playerId: String, muted: Bool) { DispatchQueue.main.async { self.boxes[playerId]?.view?.setMuted(muted) } }
 }
 
 public final class AVIRACompositionPlayerView: UIView {
@@ -122,6 +123,11 @@ public final class AVIRACompositionPlayerView: UIView {
     desiredPlaying = playing
     if playing { player.play() } else { player.pause() }
     emitStatus(didJustFinish: false)
+  }
+  func setMuted(_ muted: Bool) {
+    guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.setMuted(muted) }; return }
+    player.volume = muted ? 0 : 1
+    player.isMuted = muted
   }
   func seek(timeUs: Double) {
     guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.seek(timeUs: timeUs) }; return }

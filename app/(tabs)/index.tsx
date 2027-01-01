@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   createCopy: { zIndex: 1 },
   createEyebrow: { color: AVIRA_COLORS.obsidian, fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
   createTitle: { color: AVIRA_COLORS.obsidian, fontSize: 20, fontWeight: "900", marginTop: 6 },
-  createBody: { color: "#17464A", fontSize: 12, fontWeight: "700", marginTop: 5 },
+  createBody: { color: "#3A3A3C", fontSize: 12, fontWeight: "700", marginTop: 5 },
   createArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(13,49,57,0.94)", alignItems: "center", justifyContent: "center", zIndex: 1 },
   createArrowText: { color: AVIRA_COLORS.ivory, fontSize: 24, marginTop: -3 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 24 },

@@ -112,8 +112,8 @@ export default function AppNavigator() {
             }}
             style={[styles.tabButton, vertical && styles.verticalButton]}
           >
-            <IconSymbol name={(active ? tab.activeIcon : tab.icon) as IconSymbolName} size={isCreate ? 29 : 22} color={active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.muted} weight={active ? "semibold" : "regular"} />
-            <Text style={[styles.tabLabel, { color: active ? AVIRA_COLORS.obsidian : AVIRA_COLORS.muted }]}>{tab.label}</Text>
+            <IconSymbol name={(active ? tab.activeIcon : tab.icon) as IconSymbolName} size={isCreate ? 29 : 22} color={active ? AVIRA_COLORS.ivory : AVIRA_COLORS.mutedOnDark} weight={active ? "semibold" : "regular"} />
+            <Text style={[styles.tabLabel, { color: active ? AVIRA_COLORS.ivory : AVIRA_COLORS.mutedOnDark }]}>{tab.label}</Text>
           </Pressable>
         );
       })}
@@ -131,9 +131,9 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, flexDirection: "row", backgroundColor: AVIRA_COLORS.ivory },
+  root: { flex: 1, flexDirection: "row", backgroundColor: AVIRA_COLORS.paper },
   screen: { flex: 1, minWidth: 0 },
-  tabBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", minHeight: 58, paddingTop: 7, backgroundColor: AVIRA_COLORS.surface, borderTopColor: AVIRA_COLORS.border, borderTopWidth: StyleSheet.hairlineWidth },
+  tabBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", minHeight: 58, paddingTop: 7, backgroundColor: AVIRA_COLORS.carbonFiber, borderTopColor: AVIRA_COLORS.border, borderTopWidth: StyleSheet.hairlineWidth },
   verticalBar: { width: 78, minHeight: "100%", flexDirection: "column", justifyContent: "center", gap: 18, borderTopWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: AVIRA_COLORS.border },
   tabButton: { minWidth: 54, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 8 },
   verticalButton: { minHeight: 58, width: "100%" },

@@ -14,6 +14,7 @@ const COMPOSITION_PLAYER_METHODS = [
   "compositionPlayerLoad",
   "compositionPlayerSetPlaying",
   "compositionPlayerSeek",
+  "compositionPlayerSetMuted",
 ] as const;
 
 function iosRegisteredMethods(bridgeSource: string): Set<string> {
@@ -74,9 +75,12 @@ describe("AVIRAMediaCore bridge contract (RN)", () => {
   it("connects the registered video-editor route to the native player view", () => {
     expect(appNavigator).toContain('"/editor/video": VideoEditorScreen');
     expect(videoEditor).toContain('import { CompositionPlayerView } from "@/components/composition-player-view"');
-    expect(videoEditor).toContain("<CompositionPlayerView playerId={playerId}");
+    // The Darkroom editor wraps the player in EditorCanvas, so the JSX
+    // props span multiple lines; assert the wiring, not the formatting.
+    expect(videoEditor).toMatch(/<CompositionPlayerView\s+playerId=\{playerId\}/);
     expect(videoEditor).toContain("loadCompositionPlayer(playerId, spec)");
     expect(videoEditor).toContain("onPlaybackStatus={handlePlaybackStatus}");
+    expect(videoEditor).toContain("setCompositionPlayerMuted(playerId, next)");
   });
 
   it("cleans up composition-player lifecycle observers and invalidates detached loads", () => {

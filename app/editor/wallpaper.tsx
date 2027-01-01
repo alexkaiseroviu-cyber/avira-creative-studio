@@ -1,12 +1,13 @@
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "@/lib/navigation/router";
 import { useEffect, useReducer, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { AVIRA_OLED_COLORS as AVIRA_COLORS, AviraSectorMark } from "@/components/avira-brand";
+import { Image, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useAviraFeedback } from "@/components/avira-feedback";
-import { VectraProductStamp } from "@/components/vectra-brand";
 import { ScreenContainer } from "@/components/screen-container";
-import { AVIRA_TYPE } from "@/constants/typography";
+import { Darkroom, darkroomFont, darkroomRadius } from "@/constants/darkroom";
+import { DarkroomTopBar, ModeSwitcher } from "@/components/darkroom/editor-shell";
+import { EditorCanvas, LockScreenChrome } from "@/components/darkroom/editor-canvas";
+import { ExportSheet } from "@/components/darkroom/export-sheet";
+import { IconSymbol } from "@/components/ui/icon-symbol";
 import { createWallpaperDocument, getWallpaperExportSize, wallpaperDevices, wallpaperReducer, type WallpaperDevice } from "@/features/wallpaper/model";
 import { loadWallpaperDocument, saveWallpaperDocument } from "@/features/wallpaper/repository";
 import { buildWallpaperRenderRequest } from "@/features/wallpaper/render";
@@ -14,22 +15,33 @@ import { renderPhotoToFile } from "@/features/photo/render";
 import { saveImageToPhotoLibrary } from "@/features/media/photo-library";
 import { pickNativeMedia } from "@/features/media/native-picker";
 
-const devices: WallpaperDevice[] = ["iphone", "tablet"];
+const DEVICES: WallpaperDevice[] = ["iphone", "tablet"];
+
+const MODES = [
+  { value: "wallpaper", label: "Wallpaper" },
+  { value: "photo", label: "Photo" },
+  { value: "video", label: "Video" },
+] as const;
 
 export default function WallpaperEditorScreen() {
-  const { height: viewportHeight } = useWindowDimensions();
-  const compactViewport = viewportHeight < 760;
-  const previewHeight = Math.max(190, Math.min(310, Math.round(viewportHeight * 0.34)));
+  const { height: viewportHeight, width: viewportWidth } = useWindowDimensions();
   const [document, dispatch] = useReducer(wallpaperReducer, undefined, createWallpaperDocument);
   const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveState, setSaveState] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
   const [exportState, setExportState] = useState<"idle" | "rendering" | "done" | "error">("idle");
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportedUri, setExportedUri] = useState<string | null>(null);
+  const [exportVisible, setExportVisible] = useState(false);
   const [previewAppearance, setPreviewAppearance] = useState<"dark" | "light">("dark");
   const feedback = useAviraFeedback();
   const device = wallpaperDevices[document.device];
   const exportSize = getWallpaperExportSize(document);
+
+  // Lock Screen frame height follows the device aspect, capped so the
+  // tool panels stay reachable in the thumb zone.
+  const frameHeight = Math.min(Math.round(viewportHeight * 0.52), Math.round(viewportWidth * 0.92) * (device.height / device.width));
+  const frameWidth = frameHeight * (device.width / device.height);
 
   const importImage = async () => {
     feedback.trigger("tap");
@@ -45,6 +57,7 @@ export default function WallpaperEditorScreen() {
       }
       setExportState("idle");
       setExportMessage(null);
+      setExportedUri(null);
       feedback.trigger("success");
     } catch {
       feedback.trigger("error");
@@ -70,6 +83,7 @@ export default function WallpaperEditorScreen() {
       const plan = buildWallpaperRenderRequest(document, sourceSize);
       const rendered = await renderPhotoToFile(plan.request);
       const library = await saveImageToPhotoLibrary(rendered.outputUri);
+      setExportedUri(rendered.outputUri);
       setExportState("done");
       const sizeNote = plan.belowPanelResolution
         ? `Rendered at ${rendered.width}×${rendered.height} — your source is below the ${plan.targetWidth}×${plan.targetHeight} panel size, and AVIRA does not upscale.`
@@ -83,6 +97,18 @@ export default function WallpaperEditorScreen() {
     } catch (error) {
       setExportState("error");
       setExportMessage(error instanceof Error ? error.message : "Wallpaper export failed.");
+      feedback.trigger("error");
+    }
+  };
+
+  const shareExport = async () => {
+    if (!exportedUri) {
+      await exportWallpaper();
+      return;
+    }
+    try {
+      await Share.share({ url: exportedUri, message: "Wallpaper made in Avira" });
+    } catch {
       feedback.trigger("error");
     }
   };
@@ -116,129 +142,175 @@ export default function WallpaperEditorScreen() {
     return () => { active = false; };
   }, [document, restoreStatus]);
 
-  return (
-    <ScreenContainer>
-      <View style={[styles.content, compactViewport && styles.contentCompact]}>
-        <View style={styles.header}>
-          <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.iconButton}>
-            <Ionicons color={AVIRA_COLORS.porcelain} name="chevron-back" size={22} />
-          </Pressable>
-          <View style={styles.titleGroup}>
-            <Text style={styles.kicker}>CREATE / WALLPAPER</Text>
-            <Text style={styles.title}>Wallpaper Studio</Text>
-          </View>
-          <AviraSectorMark sector="wallpaper" size={30} />
-        </View>
+  const switchMode = (mode: string) => {
+    if (mode === "wallpaper") return;
+    if (mode === "photo") router.replace("/editor/photo");
+    if (mode === "video") router.replace("/(tabs)/create");
+  };
 
-        <View style={styles.previewModeRow}>
-          <Text style={styles.previewModeLabel}>LOCKSCREEN PREVIEW</Text>
-          <View style={styles.previewModeControls}>
-            {(["dark", "light"] as const).map((mode) => (
-              <Pressable
-                key={mode}
-                accessibilityRole="button"
-                accessibilityState={{ selected: previewAppearance === mode }}
-                onPress={() => setPreviewAppearance(mode)}
-                style={[styles.previewModeButton, previewAppearance === mode && styles.previewModeButtonActive]}
-              >
-                <Ionicons color={previewAppearance === mode ? AVIRA_COLORS.accentStart : AVIRA_COLORS.mutedOnDark} name={mode === "dark" ? "moon-outline" : "sunny-outline"} size={14} />
-                <Text style={[styles.previewModeButtonText, previewAppearance === mode && styles.previewModeButtonTextActive]}>{mode === "dark" ? "Dark" : "Light"}</Text>
-              </Pressable>
-            ))}
+  const saveLabel =
+    restoreStatus === "loading" ? "RESTORING LOCAL PROJECT"
+    : restoreStatus === "error" ? "COULD NOT READ SAVED PROJECT"
+    : saveState === "saving" ? "SAVING ON THIS DEVICE"
+    : saveState === "error" ? "LOCAL SAVE FAILED"
+    : "PROJECT SAVED ON THIS DEVICE";
+
+  const ready = restoreStatus === "ready";
+
+  return (
+    <ScreenContainer edges={["top", "left", "right", "bottom"]} style={styles.screen}>
+      <DarkroomTopBar
+        title="Avira"
+        onClose={() => router.back()}
+        onLockPreview={() => { setPreviewAppearance((a) => (a === "dark" ? "light" : "dark")); }}
+        lockPreview={previewAppearance === "light"}
+        exportLabel={exportState === "rendering" ? "Rendering" : "Export"}
+        exportDisabled={!ready || exportState === "rendering"}
+        onExport={() => setExportVisible(true)}
+      />
+
+      <View style={styles.content}>
+        <View style={styles.heroRow}>
+          <View style={[styles.frameWrap, { width: frameWidth }]}>
+            <EditorCanvas height={frameHeight} radius={darkroomRadius.lockScreen} lockFrame guides={<LockScreenChrome showGuides={document.showSafeZones} />}>
+              {document.sourceUri ? (
+                <Image source={{ uri: document.sourceUri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+              ) : (
+                <View style={styles.emptyCanvas}>
+                  <IconSymbol name="photo.on.rectangle.angled" size={30} color={Darkroom.inkMuted} weight="regular" />
+                  <Text style={styles.emptyText}>Import an image</Text>
+                </View>
+              )}
+              {document.parallaxEnabled ? (
+                <View style={styles.parallaxBadge}>
+                  <IconSymbol name="viewfinder" size={12} color={Darkroom.ink} weight="regular" />
+                  <Text style={styles.badgeText}>PARALLAX OVERSCAN</Text>
+                </View>
+              ) : null}
+            </EditorCanvas>
           </View>
-        </View>
-        <View style={[styles.previewShell, previewAppearance === "light" && styles.previewShellLight]}>
-          <View style={[styles.wallpaper, { height: previewHeight, width: Math.min(285, previewHeight * (device.width / device.height)) }]}>
-            {document.sourceUri ? <Image source={{ uri: document.sourceUri }} resizeMode="cover" style={styles.sourceImage} /> : <>
-              <View style={styles.glow} />
-              <View style={styles.orbitLarge} />
-              <View style={styles.orbitSmall} />
-            </>}
-            <View style={styles.previewText}><Text style={[styles.time, previewAppearance === "light" && styles.previewInk]}>09:41</Text><Text style={[styles.date, previewAppearance === "light" && styles.previewInk]}>FRIDAY · NOV 27</Text></View>
-            {document.showSafeZones ? <View pointerEvents="none" style={[styles.safeZone, previewAppearance === "light" && styles.safeZoneLight]}><Text style={[styles.safeLabel, previewAppearance === "light" && styles.previewInk]}>SAFE ZONE</Text></View> : null}
-            {document.parallaxEnabled ? <View style={[styles.parallaxBadge, previewAppearance === "light" && styles.parallaxBadgeLight]}><Ionicons color={previewAppearance === "light" ? AVIRA_COLORS.obsidian : AVIRA_COLORS.platinum} name="move-outline" size={13} /><Text style={[styles.badgeText, previewAppearance === "light" && styles.previewInk]}>PARALLAX OVERSCAN</Text></View> : null}
+          <View style={styles.heroSide}>
+            <Text style={styles.heroLabel}>LOCK SCREEN</Text>
+            <Text style={styles.heroMeta}>{device.label} · {device.ratio}</Text>
+            <Text style={styles.heroMeta}>EXPORT {exportSize.width}×{exportSize.height}</Text>
+            <Text style={styles.heroMeta}>REV {document.revision}</Text>
+            <View style={styles.previewToggle}>
+              {(["dark", "light"] as const).map((mode) => (
+                <Pressable
+                  key={mode}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: previewAppearance === mode }}
+                  accessibilityLabel={`${mode} Lock Screen preview`}
+                  onPress={() => { feedback.trigger("select"); setPreviewAppearance(mode); }}
+                  style={[styles.previewToggleButton, previewAppearance === mode && styles.previewToggleButtonActive]}
+                >
+                  <IconSymbol name={mode === "dark" ? "circle.lefthalf.filled" : "sun.max"} size={13} color={previewAppearance === mode ? Darkroom.onInk : Darkroom.inkMuted} weight="regular" />
+                  <Text style={[styles.previewToggleText, previewAppearance === mode && styles.previewToggleTextActive]}>{mode === "dark" ? "Dark" : "Light"}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-          <View style={styles.previewMeta}><Text style={[styles.metaText, previewAppearance === "light" && styles.previewInk]}>{device.label} · {device.ratio} · EXPORT {exportSize.width}×{exportSize.height}</Text><Text style={[styles.revision, previewAppearance === "light" && styles.previewInk]}>REV {document.revision}</Text></View>
         </View>
 
         <Text style={styles.sectionTitle}>CANVAS PRESET</Text>
         <View style={styles.deviceRow}>
-          {devices.map((key) => <Pressable key={key} disabled={restoreStatus !== "ready"} onPress={() => { feedback.trigger("select"); dispatch({ type: "DEVICE_SET", device: key }); }} style={[styles.deviceChip, document.device === key && styles.deviceChipActive]}><Text style={[styles.deviceLabel, document.device === key && styles.deviceLabelActive]}>{wallpaperDevices[key].label}</Text><Text style={styles.deviceRatio}>{wallpaperDevices[key].ratio}</Text></Pressable>)}
+          {DEVICES.map((key) => {
+            const active = document.device === key;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                disabled={!ready}
+                accessibilityLabel={`${wallpaperDevices[key].label} canvas, ratio ${wallpaperDevices[key].ratio}`}
+                onPress={() => { feedback.trigger("select"); dispatch({ type: "DEVICE_SET", device: key }); }}
+                style={[styles.deviceChip, active && styles.deviceChipActive, !ready && styles.disabled]}
+              >
+                <Text style={styles.deviceLabel}>{wallpaperDevices[key].label}</Text>
+                <Text style={styles.deviceRatio}>{wallpaperDevices[key].ratio} · {wallpaperDevices[key].pixelWidth}×{wallpaperDevices[key].pixelHeight}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <Text style={styles.sectionTitle}>DESIGN TOOLS</Text>
         <View style={styles.toolGrid}>
-          <ToolButton icon="scan-outline" label="Safe zones" active={document.showSafeZones} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "SAFE_ZONES_TOGGLED" })} />
-          <ToolButton icon="move-outline" label="Parallax overscan" active={document.parallaxEnabled} disabled={restoreStatus !== "ready"} onPress={() => dispatch({ type: "PARALLAX_TOGGLED" })} />
-          <ToolButton icon="image-outline" label={document.sourceUri ? "Replace image" : "Import image"} disabled={restoreStatus !== "ready"} onPress={() => { void importImage(); }} />
-          <ToolButton icon="download-outline" label={exportState === "rendering" ? "Rendering…" : "Export wallpaper"} disabled={restoreStatus !== "ready" || exportState === "rendering"} onPress={() => { void exportWallpaper(); }} />
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: document.showSafeZones }} disabled={!ready} onPress={() => { feedback.trigger("select"); dispatch({ type: "SAFE_ZONES_TOGGLED" }); }} style={[styles.toolButton, document.showSafeZones && styles.toolButtonActive, !ready && styles.disabled]}>
+            <IconSymbol name="viewfinder" size={20} color={document.showSafeZones ? Darkroom.ink : Darkroom.inkMuted} weight={document.showSafeZones ? "semibold" : "regular"} />
+            <Text style={styles.toolLabel}>Safe zones</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: document.parallaxEnabled }} disabled={!ready} onPress={() => { feedback.trigger("select"); dispatch({ type: "PARALLAX_TOGGLED" }); }} style={[styles.toolButton, document.parallaxEnabled && styles.toolButtonActive, !ready && styles.disabled]}>
+            <IconSymbol name="crop" size={20} color={document.parallaxEnabled ? Darkroom.ink : Darkroom.inkMuted} weight={document.parallaxEnabled ? "semibold" : "regular"} />
+            <Text style={styles.toolLabel}>Parallax overscan</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={!ready} onPress={() => { void importImage(); }} style={[styles.toolButton, !ready && styles.disabled]}>
+            <IconSymbol name="photo.on.rectangle.angled" size={20} color={Darkroom.inkMuted} weight="regular" />
+            <Text style={styles.toolLabel}>{document.sourceUri ? "Replace image" : "Import image"}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={!ready || exportState === "rendering"} onPress={() => setExportVisible(true)} style={[styles.toolButton, (!ready || exportState === "rendering") && styles.disabled]}>
+            <IconSymbol name="square.and.arrow.down" size={20} color={Darkroom.inkMuted} weight="regular" />
+            <Text style={styles.toolLabel}>{exportState === "rendering" ? "Rendering…" : "Export wallpaper"}</Text>
+          </Pressable>
         </View>
+
         {exportMessage ? <Text style={styles.exportMessage}>{exportMessage}</Text> : null}
 
-        <View style={styles.statusCard}><View style={styles.statusIcon}><Ionicons color={saveState === "error" ? AVIRA_COLORS.error : AVIRA_COLORS.success} name={saveState === "error" ? "alert-circle-outline" : "cloud-done-outline"} size={18} /></View><View style={styles.statusCopy}><Text style={styles.statusTitle}>{restoreStatus === "loading" ? "Restoring local project" : restoreStatus === "error" ? "Could not read saved project" : saveState === "loading" ? "Preparing local project" : saveState === "saving" ? "Saving on this device" : saveState === "error" ? "Local save failed" : "Project saved on this device"}</Text><Text style={styles.statusBody}>{restoreStatus === "error" ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry." : "Wallpaper settings are stored locally and restored when you reopen the studio. Export renders your imported image at the exact panel size above and saves it to your photo library. Live wallpaper is not offered: iOS has no public live-wallpaper API, so AVIRA does not present a control for it."}</Text></View></View>
-        <VectraProductStamp compact />
+        <View style={styles.statusCard}>
+          <Text style={styles.statusTitle}>{saveLabel}</Text>
+          <Text style={styles.statusBody}>
+            {restoreStatus === "error"
+              ? "Local storage could not be read. Editing and autosave are paused to protect the previously saved project. Reopen the studio to retry."
+              : "Wallpaper settings are stored locally and restored when you reopen the studio. Export renders your imported image at the exact panel size above and saves it to your photo library. Live wallpaper is not offered: iOS has no public live-wallpaper API, so Avira does not present a control for it."}
+          </Text>
+        </View>
       </View>
+
+      <ModeSwitcher options={MODES} value="wallpaper" onChange={switchMode} label="Editor mode" />
+
+      <ExportSheet
+        visible={exportVisible}
+        onClose={() => setExportVisible(false)}
+        title={`${device.label} wallpaper`}
+        subtitle={`${exportSize.width}×${exportSize.height} · ${device.ratio} · JPEG`}
+        resolutions={[`${exportSize.width}×${exportSize.height} · panel size`]}
+        busy={exportState === "rendering"}
+        onSave={() => { setExportVisible(false); void exportWallpaper(); }}
+        onShare={() => { void shareExport(); }}
+      />
     </ScreenContainer>
   );
 }
 
-function ToolButton({ icon, label, active, disabled, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; active?: boolean; disabled?: boolean; onPress: () => void }) {
-  const feedback = useAviraFeedback();
-  return <Pressable disabled={disabled} onPress={() => { feedback.trigger("select"); onPress(); }} style={[styles.toolButton, active && styles.toolButtonActive, disabled && styles.toolButtonDisabled]}><Ionicons color={active ? AVIRA_COLORS.platinum : AVIRA_COLORS.pearl} name={icon} size={21} /><Text style={styles.toolLabel}>{label}</Text>{active ? <View style={styles.activeDot} /> : null}</Pressable>;
-}
-
 const styles = StyleSheet.create({
-  content: { flex: 1, minHeight: 0, justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
-  contentCompact: { paddingVertical: 4, gap: 5 },
-  header: { alignItems: "center", flexDirection: "row", gap: 12, paddingTop: 8 },
-  iconButton: { alignItems: "center", backgroundColor: AVIRA_COLORS.graphite, borderRadius: 14, height: 42, justifyContent: "center", width: 42 },
-  titleGroup: { flex: 1 },
-  kicker: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 10, letterSpacing: 1.4 },
-  title: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.displayLG, fontSize: 25, marginTop: 3 },
-  previewModeRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  previewModeLabel: { color: AVIRA_COLORS.mutedOnDark, ...AVIRA_TYPE.monoMD, fontSize: 9, letterSpacing: 1.2 },
-  previewModeControls: { flexDirection: "row", backgroundColor: AVIRA_COLORS.carbonFiber, borderRadius: 999, padding: 3, gap: 3 },
-  previewModeButton: { alignItems: "center", borderColor: "transparent", borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 5, paddingHorizontal: 11, paddingVertical: 7 },
-  previewModeButtonActive: { backgroundColor: "rgba(56,189,248,0.10)", borderColor: AVIRA_COLORS.accentStart },
-  previewModeButtonText: { color: AVIRA_COLORS.mutedOnDark, ...AVIRA_TYPE.bodyMD, fontSize: 11 },
-  previewModeButtonTextActive: { color: AVIRA_COLORS.accentStart },
-  previewShell: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 24, borderWidth: 1, padding: 12 },
-  previewShellLight: { backgroundColor: AVIRA_COLORS.wallpaperPreviewLight, borderColor: AVIRA_COLORS.wallpaperPreviewLight },
-  wallpaper: { alignSelf: "center", backgroundColor: "#171B2B", borderRadius: 18, maxWidth: 285, overflow: "hidden" },
-  sourceImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-  exportMessage: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 12, lineHeight: 17 },
-  glow: { backgroundColor: "#694B8F", borderRadius: 180, height: 260, opacity: 0.55, position: "absolute", right: -80, top: 80, width: 260 },
-  orbitLarge: { borderColor: "#B4A5D8", borderRadius: 180, borderWidth: 1, height: 290, left: -100, opacity: 0.4, position: "absolute", top: 190, width: 290 },
-  orbitSmall: { borderColor: AVIRA_COLORS.platinum, borderRadius: 100, borderWidth: 1, height: 170, opacity: 0.3, position: "absolute", right: -50, top: 300, width: 170 },
-  previewText: { alignItems: "center", marginTop: 42 },
-  previewInk: { color: AVIRA_COLORS.obsidian },
-  time: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.displayLG, fontSize: 52, letterSpacing: -2 },
-  date: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.monoMD, fontSize: 9, letterSpacing: 1.4, marginTop: 5 },
-  safeZone: { borderColor: AVIRA_COLORS.platinum, borderRadius: 12, borderStyle: "dashed", borderWidth: 1, bottom: 20, left: 16, position: "absolute", right: 16, top: 20 },
-  safeZoneLight: { borderColor: AVIRA_COLORS.obsidian },
-  safeLabel: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 8, letterSpacing: 1, position: "absolute", right: 8, top: 8 },
-  parallaxBadge: { alignItems: "center", backgroundColor: "#171B2BDD", borderRadius: 10, bottom: 12, flexDirection: "row", gap: 5, paddingHorizontal: 9, paddingVertical: 6, position: "absolute", right: 12 },
-  parallaxBadgeLight: { backgroundColor: AVIRA_COLORS.wallpaperPreviewLight },
-  badgeText: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 8, letterSpacing: 0.8 },
-  previewMeta: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 10 },
-  metaText: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.monoMD, fontSize: 10 },
-  revision: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 10 },
-  sectionTitle: { color: AVIRA_COLORS.platinum, ...AVIRA_TYPE.monoMD, fontSize: 10, letterSpacing: 1.4, marginTop: 2 },
+  screen: { backgroundColor: Darkroom.canvas },
+  content: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 10, gap: 12 },
+  heroRow: { flexDirection: "row", gap: 16, alignItems: "flex-start" },
+  frameWrap: { alignSelf: "center" },
+  emptyCanvas: { flex: 1, backgroundColor: Darkroom.surface1, alignItems: "center", justifyContent: "center", gap: 10 },
+  emptyText: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 13, fontWeight: "600" },
+  parallaxBadge: { position: "absolute", bottom: 24, right: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  badgeText: { color: Darkroom.ink, fontFamily: darkroomFont.mono, fontSize: 8, letterSpacing: 0.8 },
+  heroSide: { flex: 1, gap: 6, paddingTop: 8 },
+  heroLabel: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 13, fontWeight: "700", letterSpacing: 1.2 },
+  heroMeta: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 10, fontVariant: ["tabular-nums"], letterSpacing: 0.6 },
+  previewToggle: { flexDirection: "row", gap: 6, marginTop: 12 },
+  previewToggleButton: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 12, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairlineStrong, backgroundColor: Darkroom.surface1 },
+  previewToggleButtonActive: { backgroundColor: Darkroom.ink, borderColor: Darkroom.ink },
+  previewToggleText: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 12, fontWeight: "600" },
+  previewToggleTextActive: { color: Darkroom.onInk },
+  sectionTitle: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 10, letterSpacing: 1.4 },
   deviceRow: { flexDirection: "row", gap: 8 },
-  deviceChip: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 14, borderWidth: 1, flex: 1, padding: 12 },
-  deviceChipActive: { backgroundColor: AVIRA_COLORS.graphite, borderColor: AVIRA_COLORS.platinum },
-  deviceLabel: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 13 },
-  deviceLabelActive: { color: AVIRA_COLORS.porcelain },
-  deviceRatio: { color: AVIRA_COLORS.muted, ...AVIRA_TYPE.monoMD, fontSize: 9, marginTop: 4 },
-  toolGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-  toolButton: { alignItems: "center", backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 16, borderWidth: 1, gap: 8, minHeight: 78, padding: 12, width: "48%" },
-  toolButtonActive: { borderColor: AVIRA_COLORS.platinum },
-  toolButtonDisabled: { opacity: 0.5 },
-  toolLabel: { color: AVIRA_COLORS.pearl, ...AVIRA_TYPE.bodyMD, fontSize: 12 },
-  activeDot: { backgroundColor: AVIRA_COLORS.success, borderRadius: 3, height: 5, position: "absolute", right: 10, top: 10, width: 5 },
-  statusCard: { backgroundColor: AVIRA_COLORS.carbonFiber, borderColor: AVIRA_COLORS.graphite, borderRadius: 18, borderWidth: 1, flexDirection: "row", gap: 11, padding: 14 },
-  statusIcon: { alignItems: "center", backgroundColor: "#1A3028", borderRadius: 11, height: 34, justifyContent: "center", width: 34 },
-  statusCopy: { flex: 1, gap: 4 },
-  statusTitle: { color: AVIRA_COLORS.porcelain, ...AVIRA_TYPE.bodyMD, fontSize: 13 },
-  statusBody: { color: AVIRA_COLORS.muted, ...AVIRA_TYPE.bodyMD, fontSize: 11, lineHeight: 16 },
+  deviceChip: { flex: 1, minHeight: 58, padding: 12, borderRadius: darkroomRadius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, backgroundColor: Darkroom.surface1, justifyContent: "center" },
+  deviceChipActive: { borderColor: Darkroom.ink },
+  deviceLabel: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 14, fontWeight: "600" },
+  deviceRatio: { color: Darkroom.inkMuted, fontFamily: darkroomFont.mono, fontSize: 10, marginTop: 4, fontVariant: ["tabular-nums"] },
+  toolGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  toolButton: { width: "48.7%", flexGrow: 1, minHeight: 64, borderRadius: darkroomRadius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, backgroundColor: Darkroom.surface1, alignItems: "center", justifyContent: "center", gap: 7, padding: 10 },
+  toolButtonActive: { borderColor: Darkroom.ink },
+  toolLabel: { color: Darkroom.ink, fontFamily: darkroomFont.sans, fontSize: 13, fontWeight: "600" },
+  disabled: { opacity: 0.45 },
+  exportMessage: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 13, lineHeight: 18 },
+  statusCard: { padding: 14, borderRadius: darkroomRadius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, backgroundColor: Darkroom.surface1, gap: 5 },
+  statusTitle: { color: Darkroom.ink, fontFamily: darkroomFont.mono, fontSize: 10, letterSpacing: 1.2 },
+  statusBody: { color: Darkroom.inkMuted, fontFamily: darkroomFont.sans, fontSize: 12, lineHeight: 17 },
 });

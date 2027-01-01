@@ -15,6 +15,7 @@ const COMPOSITION_PLAYER_METHODS = [
   "compositionPlayerSetPlaying",
   "compositionPlayerSeek",
   "compositionPlayerSetMuted",
+  "compositionPlayerSetRate",
 ] as const;
 
 function iosRegisteredMethods(bridgeSource: string): Set<string> {

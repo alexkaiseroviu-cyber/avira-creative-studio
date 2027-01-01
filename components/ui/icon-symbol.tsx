@@ -32,6 +32,7 @@ const PATHS: Record<IconSymbolName, string> = {
   "grain": "M4 4h3v3H4V4Zm7 0h3v3h-3V4Zm7 0h3v3h-3V4ZM4 11h3v3H4v-3Zm7 0h3v3h-3v-3Zm7 0h3v3h-3v-3ZM4 18h3v3H4v-3Zm7 0h3v3h-3v-3Zm7 0h3v3h-3v-3Z",
   "play.fill": "M7 4l13 8-13 8V4Z",
   "pause.fill": "M7 4h3.5v16H7V4Zm6.5 0H17v16h-3.5V4Z",
+  "repeat": "M17 2.5 21 6.5 17 10.5V8H8a3 3 0 0 0-3 3v1H3v-1a5 5 0 0 1 5-5h9V2.5ZM7 21.5 3 17.5l4-4V16h9a3 3 0 0 0 3-3v-1h2v1a5 5 0 0 1-5 5H7v3.5Z",
   "speaker.wave.2.fill": "M3 9v6h4l6 5V4L7 9H3Zm12.5 3a3.5 3.5 0 0 0-2-3.2v6.4a3.5 3.5 0 0 0 2-3.2Zm-2-7.5v2.1a5.5 5.5 0 0 1 0 10.8v2.1a7.5 7.5 0 0 0 0-15Z",
   "speaker.slash.fill": "M3 9v6h4l6 5V4L7 9H3Zm12.6 3 2.8-2.8M18.4 12l-2.8-2.8M15.6 14.8l2.8 2.8M18.4 12l-2.8 2.8",
   "lock": "M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5V11Zm7 3v4",

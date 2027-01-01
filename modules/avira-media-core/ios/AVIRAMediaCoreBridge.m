@@ -28,6 +28,7 @@ RCT_EXTERN_METHOD(compositionPlayerLoad:(NSString *)playerId spec:(NSDictionary 
 RCT_EXTERN_METHOD(compositionPlayerSetPlaying:(NSString *)playerId playing:(BOOL)playing)
 RCT_EXTERN_METHOD(compositionPlayerSeek:(NSString *)playerId timeUs:(double)timeUs)
 RCT_EXTERN_METHOD(compositionPlayerSetMuted:(NSString *)playerId muted:(BOOL)muted)
+RCT_EXTERN_METHOD(compositionPlayerSetRate:(NSString *)playerId rate:(double)rate)
 RCT_EXTERN_METHOD(renderPhoto:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(saveToPhotoLibrary:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(probeMedia:(NSDictionary *)request resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

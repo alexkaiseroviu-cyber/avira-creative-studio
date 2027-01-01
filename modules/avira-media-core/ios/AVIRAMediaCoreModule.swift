@@ -356,6 +356,10 @@ public final class AVIRAMediaCoreModule: RCTEventEmitter {
   public func rnCompositionPlayerSetMuted(_ playerId: String, muted: Bool) {
     AVIRACompositionPlayerRegistry.shared.setMuted(playerId: playerId, muted: muted)
   }
+  @objc(compositionPlayerSetRate:rate:)
+  public func rnCompositionPlayerSetRate(_ playerId: String, rate: Double) {
+    AVIRACompositionPlayerRegistry.shared.setRate(playerId: playerId, rate: rate)
+  }
   @objc(renderPhoto:resolver:rejecter:)
   public func rnRenderPhoto(_ request: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     renderPhoto(request) { self.resolve($0, resolve: resolve, reject: reject) }

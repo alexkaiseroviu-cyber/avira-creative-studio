@@ -28,6 +28,7 @@ export type IconSymbolName =
   | "grain"
   | "play.fill"
   | "pause.fill"
+  | "repeat"
   | "speaker.wave.2.fill"
   | "speaker.slash.fill"
   | "lock"

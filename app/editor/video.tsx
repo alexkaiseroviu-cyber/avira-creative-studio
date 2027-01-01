@@ -11,7 +11,7 @@ import { useAviraFeedback } from "@/components/avira-feedback";
 import { router, useLocalSearchParams } from "@/lib/navigation/router";
 import { getMediaEngine } from "@/features/media/engine";
 import { pickNativeMedia } from "@/features/media/native-picker";
-import { loadCompositionPlayer, seekCompositionPlayer, setCompositionPlayerMuted, setCompositionPlayerPlaying, type CompositionPlaybackStatus } from "@/features/media/composition-player";
+import { COMPOSITION_PLAYBACK_RATES, loadCompositionPlayer, seekCompositionPlayer, setCompositionPlayerMuted, setCompositionPlayerPlaying, setCompositionPlayerRate, type CompositionPlaybackRate, type CompositionPlaybackStatus } from "@/features/media/composition-player";
 import { loadLocalProject, saveLocalProject } from "@/features/projects/local-repository";
 import { buildCompositionSpec, compileTimeline } from "@/features/timeline/compiler";
 import { appendTimelineClip, nextTimelineAppendUs } from "@/features/timeline/import-placement";
@@ -38,6 +38,8 @@ export default function VideoEditorScreen() {
   const [loadedSpecKey, setLoadedSpecKey] = useState("");
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [rate, setRate] = useState<CompositionPlaybackRate>(1);
+  const [loop, setLoop] = useState(false);
   const [playback, setPlayback] = useState<CompositionPlaybackStatus>({ positionUs: 0, durationUs: 0, isPlaying: false, didJustFinish: false });
   const [error, setError] = useState<string | null>(null);
   const feedback = useAviraFeedback();
@@ -85,6 +87,12 @@ export default function VideoEditorScreen() {
   useEffect(() => {
     if (playerReady) setCompositionPlayerMuted(playerId, muted);
   }, [playerReady, playerId, muted]);
+
+  // Rate is imperative-only too, and a recreated native view starts at
+  // 1× — re-apply the editor's chosen rate after every (re)load.
+  useEffect(() => {
+    if (playerReady) setCompositionPlayerRate(playerId, rate);
+  }, [playerReady, playerId, rate]);
 
   useEffect(() => () => setCompositionPlayerPlaying(playerId, false), [playerId]);
 
@@ -146,6 +154,15 @@ export default function VideoEditorScreen() {
     setPlayback(next);
     setPlaying(next.isPlaying);
     if (next.error) setError(next.error);
+    if (next.didJustFinish && loop && playerReady && spec) {
+      // Loop is a preview convenience handled in JS: rewind to zero and
+      // resume. The native player has no loop flag, and didJustFinish is
+      // emitted once per end-of-item, so this cannot spin.
+      seekCompositionPlayer(playerId, 0);
+      setCompositionPlayerPlaying(playerId, true);
+      setPlaying(true);
+      setPlayback((previous) => ({ ...previous, positionUs: 0, didJustFinish: false }));
+    }
   };
 
   const switchMode = (mode: string) => {
@@ -206,6 +223,20 @@ export default function VideoEditorScreen() {
             durationUs={durationUs}
             playing={playing}
             muted={muted}
+            rate={rate}
+            loop={loop}
+            onCycleRate={() => {
+              const index = COMPOSITION_PLAYBACK_RATES.indexOf(rate);
+              const next = COMPOSITION_PLAYBACK_RATES[(index + 1) % COMPOSITION_PLAYBACK_RATES.length];
+              setRate(next);
+              setCompositionPlayerRate(playerId, next);
+              feedback.trigger("select");
+            }}
+            onToggleLoop={() => {
+              const next = !loop;
+              setLoop(next);
+              feedback.trigger("select");
+            }}
             onTogglePlay={togglePlay}
             onToggleMute={toggleMute}
             onSeek={handleScrub}

@@ -35,6 +35,7 @@ final class AVIRACompositionPlayerRegistry {
   func setPlaying(playerId: String, playing: Bool) { DispatchQueue.main.async { self.boxes[playerId]?.view?.setPlaying(playing) } }
   func seek(playerId: String, timeUs: Double) { DispatchQueue.main.async { self.boxes[playerId]?.view?.seek(timeUs: timeUs) } }
   func setMuted(playerId: String, muted: Bool) { DispatchQueue.main.async { self.boxes[playerId]?.view?.setMuted(muted) } }
+  func setRate(playerId: String, rate: Double) { DispatchQueue.main.async { self.boxes[playerId]?.view?.setRate(rate) } }
 }
 
 public final class AVIRACompositionPlayerView: UIView {
@@ -111,7 +112,7 @@ public final class AVIRACompositionPlayerView: UIView {
       }
     }
     endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in self?.emitStatus(didJustFinish: true) }
-    if desiredPlaying { player.play() }
+    if desiredPlaying { player.play(); player.rate = desiredRate }
     emitStatus(didJustFinish: false)
   }
   func reportLoadError(_ error: Error) {
@@ -121,13 +122,22 @@ public final class AVIRACompositionPlayerView: UIView {
   func setPlaying(_ playing: Bool) {
     guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.setPlaying(playing) }; return }
     desiredPlaying = playing
-    if playing { player.play() } else { player.pause() }
+    if playing { player.play(); player.rate = desiredRate } else { player.pause() }
     emitStatus(didJustFinish: false)
   }
   func setMuted(_ muted: Bool) {
     guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.setMuted(muted) }; return }
     player.volume = muted ? 0 : 1
     player.isMuted = muted
+  }
+  /// Retained playback rate. AVPlayer resets rate to 1.0 on play(), so the
+  /// desired rate is stored here and re-applied in setPlaying/load.
+  private(set) var desiredRate: Float = 1.0
+  func setRate(_ rate: Double) {
+    guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.setRate(rate) }; return }
+    guard rate.isFinite, rate > 0 else { return }
+    desiredRate = Float(rate)
+    if desiredPlaying { player.rate = desiredRate }
   }
   func seek(timeUs: Double) {
     guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.seek(timeUs: timeUs) }; return }

@@ -26,6 +26,7 @@ interface NativeCompositionPlayerModule {
   compositionPlayerSetPlaying?: (playerId: string, playing: boolean) => void;
   compositionPlayerSeek?: (playerId: string, timeUs: number) => void;
   compositionPlayerSetMuted?: (playerId: string, muted: boolean) => void;
+  compositionPlayerSetRate?: (playerId: string, rate: number) => void;
 }
 
 function nativeModule(): NativeCompositionPlayerModule | null {
@@ -73,6 +74,25 @@ export function seekCompositionPlayer(playerId: string, timeUs: number): void {
 export function setCompositionPlayerMuted(playerId: string, muted: boolean): void {
   try {
     nativeModule()?.compositionPlayerSetMuted?.(playerId, muted);
+  } catch {
+    // View gone or module absent: the editor's state remains the truth.
+  }
+}
+
+/** Playback rates the preview UI offers. 1× is normal speed. */
+export const COMPOSITION_PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
+export type CompositionPlaybackRate = (typeof COMPOSITION_PLAYBACK_RATES)[number];
+
+/**
+ * Set preview playback speed (AVPlayer rate). The native view retains the
+ * desired rate and re-applies it after play()/load, because AVPlayer
+ * resets rate to 1.0 on play. Non-finite or non-positive rates are
+ * ignored here so the bridge never receives an invalid value.
+ */
+export function setCompositionPlayerRate(playerId: string, rate: number): void {
+  if (!Number.isFinite(rate) || rate <= 0) return;
+  try {
+    nativeModule()?.compositionPlayerSetRate?.(playerId, rate);
   } catch {
     // View gone or module absent: the editor's state remains the truth.
   }

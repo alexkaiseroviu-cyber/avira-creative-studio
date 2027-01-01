@@ -4,7 +4,7 @@ on:
 permissions: write-all
 jobs:
   restore:
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     steps:
       - uses: actions/checkout@v7
         with:

@@ -9,7 +9,7 @@ const themeColors = {
   mediaCanvas: { light: '#000000', dark: '#000000' },
   foreground: { light: '#142630', dark: '#FFFFFF' },
   muted: { light: '#657B85', dark: '#8E8E93' },
-  mutedSubtle: { light: '#657B85', dark: '#636368' },
+  mutedSubtle: { light: '#657B85', dark: '#98989F' },
   border: { light: '#D9E4E8', dark: 'rgba(255,255,255,0.08)' },
 
   // Semantic status colours.

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Avira primary mark: geometric A. Apex (32,10), feet (12,54)/(52,54), stroke 7.5, crossbar 4.65 at y=38. Monochrome, no gradients. -->
+  <g id="avira-mark" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 54 32 10 52 54" stroke-width="7.5"/>
+    <path d="M20.5 38H43.5" stroke-width="4.65"/>
+  </g>
+  <g id="avira-icon" >
+    <rect width="64" height="64" fill="#000000"/>
+    <g stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.4 51.7 32 12.2 49.6 51.7" stroke-width="6.9"/>
+      <path d="M21.4 37.5H42.6" stroke-width="4.3"/>
+    </g>
+  </g>
+</svg>

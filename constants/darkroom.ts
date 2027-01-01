@@ -16,7 +16,7 @@ export const Darkroom = {
   hairlineStrong: "rgba(255,255,255,0.16)",
   ink: "#FFFFFF",
   inkMuted: "#8E8E93",
-  inkFaint: "#636368",
+  inkFaint: "#98989F",
   onInk: "#000000",
 } as const;
 

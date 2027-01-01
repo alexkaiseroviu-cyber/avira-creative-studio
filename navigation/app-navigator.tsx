@@ -110,7 +110,7 @@ export default function AppNavigator() {
               const entry = createNavigationEntry(tab.path);
               setStack((previous) => [...previous.slice(0, -1), entry]);
             }}
-            style={[styles.tabButton, vertical && styles.verticalButton]}
+            style={({ pressed }) => [styles.tabButton, vertical && styles.verticalButton, pressed && styles.tabButtonPressed]}
           >
             <IconSymbol name={(active ? tab.activeIcon : tab.icon) as IconSymbolName} size={isCreate ? 29 : 22} color={active ? AVIRA_COLORS.ivory : AVIRA_COLORS.mutedOnDark} weight={active ? "semibold" : "regular"} />
             <Text style={[styles.tabLabel, { color: active ? AVIRA_COLORS.ivory : AVIRA_COLORS.mutedOnDark }]}>{tab.label}</Text>
@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", minHeight: 58, paddingTop: 7, backgroundColor: AVIRA_COLORS.carbonFiber, borderTopColor: AVIRA_COLORS.border, borderTopWidth: StyleSheet.hairlineWidth },
   verticalBar: { width: 78, minHeight: "100%", flexDirection: "column", justifyContent: "center", gap: 18, borderTopWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: AVIRA_COLORS.border },
   tabButton: { minWidth: 54, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 8 },
+  tabButtonPressed: { opacity: 0.55 },
   verticalButton: { minHeight: 58, width: "100%" },
   tabLabel: { fontFamily: Fonts.sans, fontSize: 10, fontWeight: "700" },
 });

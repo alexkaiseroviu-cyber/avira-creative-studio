@@ -79,6 +79,13 @@ export default function VideoEditorScreen() {
     return () => { active = false; };
   }, [nativeReady, playerId, spec, specKey]);
 
+  // Mute is imperative-only (no view prop), so re-apply it whenever a
+  // (re)load completes — a recreated native view starts unmuted and
+  // would otherwise desync from the editor's `muted` state.
+  useEffect(() => {
+    if (playerReady) setCompositionPlayerMuted(playerId, muted);
+  }, [playerReady, playerId, muted]);
+
   useEffect(() => () => setCompositionPlayerPlaying(playerId, false), [playerId]);
 
   const importMedia = useCallback(async (kind: "video" | "audio") => {

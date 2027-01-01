@@ -6,12 +6,14 @@ const typographySource = readFileSync(new URL("../constants/typography.ts", impo
 const darkroomSource = readFileSync(new URL("../constants/darkroom.ts", import.meta.url), "utf8");
 
 describe("Avira geometric A mark", () => {
-  it("renders the single-stroke A with one crossbar and no gradients in the micro mark", () => {
+  it("renders the sliced tapered A split at the slice with an evenodd counter hole, no gradients", () => {
     const microMark = brandSource.slice(brandSource.indexOf("export function AviraMicroMark"), brandSource.indexOf("export type AviraCreativeSector"));
-    expect(microMark).toContain('d="M12 54 32 10 52 54"');
-    expect(microMark).toContain('d="M20.5 38H43.5"');
+    expect(microMark).toContain('d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z"');
+    expect(microMark).toContain('fillRule="evenodd"');
+    expect(microMark).toContain('d="M13.98 41.9H50.02L55 55H43.5L38.81 44H25.19L20.5 55H9Z"');
     expect(microMark).not.toContain("LinearGradient");
     expect(microMark).not.toContain("prism");
+    expect(microMark).not.toContain("strokeWidth");
   });
 
   it("retires the teal metallic wordmark treatment", () => {
@@ -22,7 +24,8 @@ describe("Avira geometric A mark", () => {
 
   it("keeps the sector mark on the same plain A geometry", () => {
     const sectorMark = brandSource.slice(brandSource.indexOf("export function AviraSectorMark"), brandSource.indexOf("export function AviraWordmark"));
-    expect(sectorMark).toContain('d="M12 54 32 10 52 54"');
+    expect(sectorMark).toContain('d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z"');
+    expect(sectorMark).toContain('fillRule="evenodd"');
     expect(sectorMark).not.toContain("url(#avira-sector");
   });
 });

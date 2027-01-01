@@ -93,15 +93,17 @@ export function AviraOledAccentGradient({ style }: { style?: StyleProp<ViewStyle
 }
 
 export function AviraMicroMark({ size = 28, color = AVIRA_COLORS.ivory, pupil = AVIRA_COLORS.platinum }: { size?: number; color?: string; pupil?: string }) {
-  // Avira primary mark: a single geometric A — two legs meeting at a round
-  // apex, one crossbar. Stroke-only, monochrome, no gradients. Legible from
-  // the 1024px app icon down to a 16pt navigation glyph. `color` is the
-  // stroke; `pupil` is accepted for legacy callers and ignored.
+  // Avira primary mark (v2): sliced tapered A — a filled lambda with a
+  // truncated apex, a triangular counter, and a full-width horizontal slice
+  // cut through the crossbar (the crop/edit slice). Single-colour fill;
+  // the slice is a knockout so whatever sits behind the mark shows through.
+  // At ≤36px the slice closes up and the mark degrades to a solid A.
+  // `pupil` is accepted for legacy callers and ignored.
   void pupil;
   return (
-    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none" accessibilityLabel="Avira A mark">
-      <Path d="M12 54 32 10 52 54" stroke={color} strokeWidth={7.5} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M20.5 38H43.5" stroke={color} strokeWidth={4.65} strokeLinecap="round" />
+    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none" accessibilityLabel="Avira sliced A mark">
+      <Path d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z" fill={color} fillRule="evenodd" />
+      <Path d="M13.98 41.9H50.02L55 55H43.5L38.81 44H25.19L20.5 55H9Z" fill={color} />
     </Svg>
   );
 }
@@ -158,9 +160,9 @@ export function AviraSectorMark({
   return (
     <Animated.View style={motionStyle} accessibilityLabel={`A.V.I.R.A. ${sector} identity mark`}>
       <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-        <Path d="M12 54 32 10 52 54" stroke={accent} strokeWidth={7.5} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M20.5 38H43.5" stroke={accent} strokeWidth={4.65} strokeLinecap="round" />
-        {sector === "video" ? <Path d="M28.5 27.5 38 32 28.5 36.5Z" fill={color} /> : null}
+        <Path d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z" fill={accent} fillRule="evenodd" />
+        <Path d="M13.98 41.9H50.02L55 55H43.5L38.81 44H25.19L20.5 55H9Z" fill={accent} />
+        {sector === "video" ? <Path d="M29.8 30.5 36.2 33.5 29.8 36.5Z" fill={color} /> : null}
       </Svg>
     </Animated.View>
   );

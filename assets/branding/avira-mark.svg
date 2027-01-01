@@ -1,14 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Avira primary mark: geometric A. Apex (32,10), feet (12,54)/(52,54), stroke 7.5, crossbar 4.65 at y=38. Monochrome, no gradients. -->
-  <g id="avira-mark" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 54 32 10 52 54" stroke-width="7.5"/>
-    <path d="M20.5 38H43.5" stroke-width="4.65"/>
+  <!--
+    Avira primary mark (v2): sliced tapered A.
+    A filled lambda (truncated apex 26.5,9-37.5,9; feet 9,55/55,55; counter
+    apex 32,28) plus crossbar y37-44, cut by a transparent horizontal slice
+    at y39.6-41.9 (the crop/edit slice). Built as two polygons split at the
+    slice so the cut is a true knockout on any background. Single colour,
+    no gradients; at small sizes the slice closes and it reads as a solid A.
+  -->
+  <g id="avira-mark" fill="#FFFFFF">
+    <path fill-rule="evenodd" d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z"/>
+    <path d="M13.98 41.9H50.02L55 55H43.5L38.81 44H25.19L20.5 55H9Z"/>
   </g>
-  <g id="avira-icon" >
+  <g id="avira-icon">
     <rect width="64" height="64" fill="#000000"/>
-    <g stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M14.4 51.7 32 12.2 49.6 51.7" stroke-width="6.9"/>
-      <path d="M21.4 37.5H42.6" stroke-width="4.3"/>
+    <g fill="#FFFFFF">
+      <path fill-rule="evenodd" d="M26.5 9H37.5L49.14 39.6H14.86Z M32 28L38.2 37H25.8Z"/>
+      <path d="M13.98 41.9H50.02L55 55H43.5L38.81 44H25.19L20.5 55H9Z"/>
     </g>
   </g>
 </svg>

@@ -3,6 +3,7 @@ import {
   isCompositionPlayerModuleAvailable,
   loadCompositionPlayer,
   seekCompositionPlayer,
+  setCompositionPlayerMuted,
   setCompositionPlayerPlaying,
 } from "../features/media/composition-player";
 import { buildCompositionSpec, compileTimeline, type CompositionSpec } from "../features/timeline/compiler";
@@ -110,5 +111,32 @@ describe("composition player bridge wrapper", () => {
 
     expect(compositionPlayerSetPlaying).toHaveBeenCalledWith("preview-1", true);
     expect(compositionPlayerSeek).toHaveBeenCalledWith("preview-1", 0);
+  });
+
+  it("forwards mute state to the native player for the given player id", () => {
+    const compositionPlayerSetMuted = vi.fn();
+    getAviraMediaCore.mockReturnValue({ compositionPlayerSetMuted });
+
+    setCompositionPlayerMuted("preview-1", true);
+    setCompositionPlayerMuted("preview-1", false);
+
+    expect(compositionPlayerSetMuted).toHaveBeenCalledTimes(2);
+    expect(compositionPlayerSetMuted).toHaveBeenNthCalledWith(1, "preview-1", true);
+    expect(compositionPlayerSetMuted).toHaveBeenNthCalledWith(2, "preview-1", false);
+  });
+
+  it("mute is a no-op when the module or method is absent", () => {
+    getAviraMediaCore.mockReturnValue(null);
+    expect(() => setCompositionPlayerMuted("preview-1", true)).not.toThrow();
+
+    getAviraMediaCore.mockReturnValue({});
+    expect(() => setCompositionPlayerMuted("preview-1", true)).not.toThrow();
+  });
+
+  it("mute swallows a throwing native module instead of crashing the editor", () => {
+    getAviraMediaCore.mockReturnValue({
+      compositionPlayerSetMuted: vi.fn(() => { throw new Error("view gone"); }),
+    });
+    expect(() => setCompositionPlayerMuted("preview-1", true)).not.toThrow();
   });
 });

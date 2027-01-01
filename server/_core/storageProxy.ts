@@ -12,7 +12,9 @@ export function isSafeStorageKey(key: string): boolean {
 
 export function registerStorageProxy(app: Express) {
   app.get("/manus-storage/*", async (req, res) => {
-    const key = (req.params as Record<string, string>)[0];
+    const params: Record<string, unknown> = req.params;
+    const rawKey = params["*"] ?? params[""] ?? Object.values(params)[0];
+    const key = Array.isArray(rawKey) ? rawKey.join("/") : typeof rawKey === "string" ? rawKey : undefined;
     if (!key || !isSafeStorageKey(key)) {
       res.status(400).send("Invalid storage key");
       return;

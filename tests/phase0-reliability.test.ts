@@ -23,6 +23,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     removeItem: async (key: string) => { store.delete(key); },
     getAllKeys: async () => [...store.keys()],
     multiGet: async (keys: string[]) => keys.map((key) => [key, store.get(key) ?? null] as [string, string | null]),
+    getMany: async (keys: string[]) => Object.fromEntries(keys.map((key) => [key, store.get(key) ?? null])),
   },
 }));
 

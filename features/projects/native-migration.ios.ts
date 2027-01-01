@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeModules, Platform } from "react-native";
+import { getStorageEntries } from "@/features/projects/storage";
 
 const PROJECT_STORAGE_PREFIX = "avira.project.";
 
@@ -73,7 +74,7 @@ export async function migrateLocalProjectsToNativeStore(): Promise<NativeProject
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PROJECT_STORAGE_PREFIX));
   const records: Record<string, string> = {};
   if (keys.length > 0) {
-    const entries = await AsyncStorage.multiGet(keys);
+    const entries = await getStorageEntries(keys);
     for (const [key, value] of entries) {
       if (value !== null) records[key] = value;
     }

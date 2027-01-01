@@ -12,8 +12,7 @@ on:
       - ".github/workflows/apple-native-core.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: write-all
 
 concurrency:
   group: avira-apple-native-core-${{ github.ref }}

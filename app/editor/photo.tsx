@@ -75,7 +75,12 @@ export default function PhotoEditorScreen() {
   // restores by replaying the existing actions — model logic untouched.
   const pastRef = useRef<Snapshot[]>([]);
   const futureRef = useRef<Snapshot[]>([]);
-  const [, setHistoryVersion] = useState(0);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const syncHistoryFlags = () => {
+    setCanUndo(pastRef.current.length > 0);
+    setCanRedo(futureRef.current.length > 0);
+  };
   const snapshot = (): Snapshot => ({
     adjustments: { ...document.adjustments },
     crop: { ...document.crop },
@@ -95,7 +100,7 @@ export default function PhotoEditorScreen() {
   const commit = (snap: Snapshot) => {
     pastRef.current = [...pastRef.current.slice(-49), snap];
     futureRef.current = [];
-    setHistoryVersion((v) => v + 1);
+    syncHistoryFlags();
   };
   const undo = () => {
     const prev = pastRef.current.pop();
@@ -103,7 +108,7 @@ export default function PhotoEditorScreen() {
     futureRef.current = [...futureRef.current, snapshot()];
     restore(prev);
     setApplied(false);
-    setHistoryVersion((v) => v + 1);
+    syncHistoryFlags();
   };
   const redo = () => {
     const next = futureRef.current.pop();
@@ -111,7 +116,7 @@ export default function PhotoEditorScreen() {
     pastRef.current = [...pastRef.current, snapshot()];
     restore(next);
     setApplied(false);
-    setHistoryVersion((v) => v + 1);
+    syncHistoryFlags();
   };
 
   const setAdjustment = (key: PhotoAdjustmentKey, value: number) => {
@@ -220,8 +225,8 @@ export default function PhotoEditorScreen() {
         onClose={() => router.back()}
         onUndo={undo}
         onRedo={redo}
-        canUndo={pastRef.current.length > 0}
-        canRedo={futureRef.current.length > 0}
+        canUndo={canUndo}
+        canRedo={canRedo}
         onLockPreview={() => setLockPreview((v) => !v)}
         lockPreview={lockPreview}
         exportLabel={renderState === "rendering" ? "Rendering" : applied ? "Rendered" : "Export"}
@@ -298,8 +303,18 @@ export default function PhotoEditorScreen() {
                     key={attr.key}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    accessibilityLabel={`${attr.label} adjustment`}
+                    accessibilityLabel={`${attr.label} adjustment. Long press to reset to zero.`}
+                    accessibilityHint="Long press resets this adjustment to zero"
                     onPress={() => { feedback.trigger("select"); setAttribute(attr.key); }}
+                    onLongPress={() => {
+                      // Long-press a dial attribute to reset just that
+                      // adjustment to zero. Committed to undo history so
+                      // the reset is itself undoable.
+                      commit(snapshot());
+                      setAttribute(attr.key);
+                      setAdjustment(attr.key, 0);
+                      feedback.trigger("commit");
+                    }}
                     style={styles.attributeButton}
                   >
                     <Text style={[styles.attributeLabel, active && styles.attributeLabelActive]}>{attr.label}</Text>

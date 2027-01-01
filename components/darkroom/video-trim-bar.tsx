@@ -1,8 +1,8 @@
-import { useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { Darkroom, darkroomFont, darkroomRadius } from "@/constants/darkroom";
+import { Darkroom, darkroomFont } from "@/constants/darkroom";
 import { useAviraFeedback } from "@/components/avira-feedback";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 
@@ -22,6 +22,10 @@ export function VideoTrimBar({
   durationUs,
   playing,
   muted,
+  rate,
+  loop,
+  onCycleRate,
+  onToggleLoop,
   onTogglePlay,
   onToggleMute,
   onSeek,
@@ -30,6 +34,10 @@ export function VideoTrimBar({
   durationUs: number;
   playing: boolean;
   muted: boolean;
+  rate: number;
+  loop: boolean;
+  onCycleRate: () => void;
+  onToggleLoop: () => void;
   onTogglePlay: () => void;
   onToggleMute: () => void;
   onSeek: (positionUs: number) => void;
@@ -37,17 +45,29 @@ export function VideoTrimBar({
   const feedback = useAviraFeedback();
   const width = useSharedValue(1);
   const seekRef = useRef(onSeek);
-  seekRef.current = onSeek;
+  useEffect(() => {
+    seekRef.current = onSeek;
+  }, [onSeek]);
 
-  const scrub = Gesture.Pan()
-    .onBegin((e) => {
-      const ratio = Math.max(0, Math.min(1, e.x / Math.max(1, width.value)));
-      runOnJS(seekRef.current)(Math.round(ratio * durationUs));
-    })
-    .onUpdate((e) => {
-      const ratio = Math.max(0, Math.min(1, e.x / Math.max(1, width.value)));
-      runOnJS(seekRef.current)(Math.round(ratio * durationUs));
-    });
+  // Stable JS-thread entry point for runOnJS; dereferences the ref at
+  // call time so the gesture worklet never captures a render-scope value.
+  const seekFromGesture = useCallback((positionUs: number) => { seekRef.current(positionUs); }, []);
+
+  // Memoized so the gesture object is built once per stable callback set,
+  // not on every render (playback status re-renders this bar at 4 Hz).
+  const scrub = useMemo(
+    () =>
+      Gesture.Pan()
+        .onBegin((e) => {
+          const ratio = Math.max(0, Math.min(1, e.x / Math.max(1, width.value)));
+          runOnJS(seekFromGesture)(Math.round(ratio * durationUs));
+        })
+        .onUpdate((e) => {
+          const ratio = Math.max(0, Math.min(1, e.x / Math.max(1, width.value)));
+          runOnJS(seekFromGesture)(Math.round(ratio * durationUs));
+        }),
+    [durationUs, seekFromGesture, width],
+  );
 
   const progress = durationUs > 0 ? Math.max(0, Math.min(1, positionUs / durationUs)) : 0;
   const playheadStyle = useAnimatedStyle(() => ({ left: `${progress * 100}%` }));
@@ -65,6 +85,24 @@ export function VideoTrimBar({
         </Pressable>
         <Text style={styles.timeText}>{formatUs(positionUs)} <Text style={styles.timeMuted}>/ {formatUs(durationUs)}</Text></Text>
         <View style={styles.spacer} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Playback speed ${rate} times`}
+          accessibilityHint="Cycles through 0.5, 1, 1.5 and 2 times"
+          style={styles.rateButton}
+          onPress={() => { feedback.trigger("select"); onCycleRate(); }}
+        >
+          <Text style={styles.rateText}>{rate}×</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={loop ? "Loop on" : "Loop off"}
+          accessibilityState={{ selected: loop }}
+          style={[styles.muteButton, loop && styles.loopActive]}
+          onPress={() => { feedback.trigger("select"); onToggleLoop(); }}
+        >
+          <IconSymbol name="repeat" size={17} color={loop ? Darkroom.onInk : Darkroom.ink} weight="regular" />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={muted ? "Unmute preview" : "Mute preview"}
@@ -114,6 +152,9 @@ const styles = StyleSheet.create({
   timeMuted: { color: Darkroom.inkMuted },
   spacer: { flex: 1 },
   muteButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: Darkroom.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, alignItems: "center", justifyContent: "center" },
+  rateButton: { minWidth: 44, height: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: Darkroom.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline, alignItems: "center", justifyContent: "center" },
+  rateText: { color: Darkroom.ink, fontFamily: darkroomFont.mono, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  loopActive: { backgroundColor: Darkroom.ink, borderColor: Darkroom.ink },
   track: { height: 48, borderRadius: 10, overflow: "hidden", backgroundColor: Darkroom.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: Darkroom.hairline },
   filmstrip: { ...StyleSheet.absoluteFill, flexDirection: "row" },
   frameCell: { flex: 1, height: "100%" },

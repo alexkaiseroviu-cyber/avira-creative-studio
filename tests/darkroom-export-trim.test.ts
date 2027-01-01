@@ -66,7 +66,7 @@ describe("Darkroom export sheet", () => {
 describe("Darkroom video trim bar", () => {
   it("scrubs by converting touch position to absolute microseconds", () => {
     expect(trimBar).toContain("e.x / Math.max(1, width.value)");
-    expect(trimBar).toContain("runOnJS(seekRef.current)(Math.round(ratio * durationUs))");
+    expect(trimBar).toContain("runOnJS(seekFromGesture)(Math.round(ratio * durationUs))");
   });
 
   it("exposes play/pause and mute with VoiceOver labels", () => {
@@ -91,5 +91,38 @@ describe("Darkroom video trim bar", () => {
   it("formats microseconds as M:SS.t with tabular numerals", () => {
     expect(trimBar).toContain('`${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}.${tenths}`');
     expect(trimBar).toContain('fontVariant: ["tabular-nums"]');
+  });
+
+  it("exposes playback speed and loop controls with VoiceOver labels", () => {
+    expect(trimBar).toContain('accessibilityLabel={`Playback speed ${rate} times`}');
+    expect(trimBar).toContain("{rate}×");
+    expect(trimBar).toContain("onCycleRate()");
+    expect(trimBar).toContain('accessibilityLabel={loop ? "Loop on" : "Loop off"}');
+    expect(trimBar).toContain("onToggleLoop()");
+  });
+
+  it("video editor cycles rates through the native rate bridge", () => {
+    expect(videoEditor).toContain("COMPOSITION_PLAYBACK_RATES[(index + 1) % COMPOSITION_PLAYBACK_RATES.length]");
+    expect(videoEditor).toContain("setCompositionPlayerRate(playerId, next);");
+    expect(videoEditor).toContain("rate={rate}");
+    expect(videoEditor).toContain("onCycleRate={() => {");
+  });
+
+  it("video editor re-applies the chosen rate after a (re)load, like mute", () => {
+    expect(videoEditor).toContain("if (playerReady) setCompositionPlayerRate(playerId, rate);");
+  });
+
+  it("video editor loops in JS on didJustFinish when loop is enabled", () => {
+    expect(videoEditor).toContain("if (next.didJustFinish && loop && playerReady && spec) {");
+    expect(videoEditor).toContain("seekCompositionPlayer(playerId, 0);");
+    expect(videoEditor).toContain("setCompositionPlayerPlaying(playerId, true);");
+    expect(videoEditor).toContain("onToggleLoop={() => {");
+  });
+
+  it("photo editor long-press on an attribute resets only that adjustment, undoably", () => {
+    expect(photoEditor).toContain("onLongPress={() => {");
+    expect(photoEditor).toContain("commit(snapshot());");
+    expect(photoEditor).toContain("setAdjustment(attr.key, 0);");
+    expect(photoEditor).toContain("Long press to reset to zero");
   });
 });

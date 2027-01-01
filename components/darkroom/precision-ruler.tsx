@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -32,10 +32,18 @@ export function PrecisionRuler({
   const feedback = useAviraFeedback();
   const startX = useSharedValue(0);
   const startValue = useSharedValue(0);
+  const startValueFromProp = useSharedValue(Math.round(value));
   const readoutScale = useSharedValue(1);
   const lastDetent = useRef(Math.round(value));
   const emitRef = useRef<(next: number) => void>(() => undefined);
   const commitRef = useRef<(() => void) | undefined>(onCommit);
+
+  // Keep the gesture-start snapshot in sync with the controlled value
+  // (preset apply, undo, accessibility steps) without reading props on
+  // the UI thread mid-gesture.
+  useEffect(() => {
+    startValueFromProp.value = Math.round(value);
+  }, [value, startValueFromProp]);
 
   const emit = useCallback(
     (next: number) => {
@@ -53,25 +61,44 @@ export function PrecisionRuler({
     },
     [feedback, onChange],
   );
-  emitRef.current = emit;
-  commitRef.current = onCommit;
+  // Gesture worklets read these refs on the UI thread via runOnJS; keep
+  // them pointed at the latest callbacks from an effect (never render).
+  useEffect(() => {
+    emitRef.current = emit;
+    commitRef.current = onCommit;
+  }, [emit, onCommit]);
 
-  const pan = Gesture.Pan()
-    .activeOffsetX([-4, 4])
-    .onBegin((e) => {
-      startX.value = e.x;
-      startValue.value = lastDetent.current;
-    })
-    .onUpdate((e) => {
-      const next = clampValue(startValue.value + (startX.value - e.x) / PX_PER_UNIT);
-      runOnJS(emitRef.current)(next);
-    })
-    .onEnd(() => {
-      readoutScale.value = withSpring(1.12, darkroomSpring, () => {
-        readoutScale.value = withSpring(1, darkroomSpring);
-      });
-      runOnJS(commitRef.current ?? (() => undefined))();
-    });
+  // Stable JS-thread entry points for runOnJS: they dereference the refs
+  // at call time, so gesture callbacks never capture render-scope values.
+  const emitFromGesture = useCallback((next: number) => { emitRef.current(next); }, []);
+  const commitFromGesture = useCallback(() => { commitRef.current?.(); }, []);
+  const beginFromGesture = useCallback((start: number) => {
+    lastDetent.current = start;
+  }, []);
+
+  // Memoized so the gesture object (and its worklet closures over shared
+  // values) is built once per stable callback set, not on every render.
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-4, 4])
+        .onBegin((e) => {
+          startX.value = e.x;
+          startValue.value = startValueFromProp.value;
+          runOnJS(beginFromGesture)(startValue.value);
+        })
+        .onUpdate((e) => {
+          const next = clampValue(startValue.value + (startX.value - e.x) / PX_PER_UNIT);
+          runOnJS(emitFromGesture)(next);
+        })
+        .onEnd(() => {
+          readoutScale.value = withSpring(1.12, darkroomSpring, () => {
+            readoutScale.value = withSpring(1, darkroomSpring);
+          });
+          runOnJS(commitFromGesture)();
+        }),
+    [beginFromGesture, commitFromGesture, emitFromGesture, readoutScale, startValue, startValueFromProp, startX],
+  );
 
   const readoutStyle = useAnimatedStyle(() => ({ transform: [{ scale: readoutScale.value }] }));
 

@@ -78,12 +78,15 @@ final class AVIRAShellModel: ObservableObject {
 
 public struct AVIRAShellView: View {
     @StateObject private var shell = AVIRAShellModel()
+    @StateObject private var edgeNav = AVIRAEdgeNavigationController()
     @ObservedObject private var auth = AVIRAOAuthService.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
 
     public var body: some View {
-        TabView(selection: $shell.selectedTab) {
+        ZStack {
+            TabView(selection: $shell.selectedTab) {
             AVIRAShellHomeView(shell: shell)
                 .tabItem { Label(AVIRAShellTab.home.title, systemImage: AVIRAShellTab.home.symbol) }
                 .tag(AVIRAShellTab.home)
@@ -116,11 +119,63 @@ public struct AVIRAShellView: View {
                 await navigateHomeIfAuthenticated()
             }
         }
-        .fullScreenCover(isPresented: $shell.isPhotoEditorPresented) {
-            AVIRAPhotoEditorView()
+        .onChange(of: shell.isPhotoEditorPresented) { presented in
+            if presented {
+                shell.isPhotoEditorPresented = false
+                edgeNav.openMode(.photo)
+            }
         }
-        .fullScreenCover(isPresented: $shell.isWallpaperEditorPresented) {
-            AVIRAWallpaperEditorView()
+        .onChange(of: shell.isWallpaperEditorPresented) { presented in
+            if presented {
+                shell.isWallpaperEditorPresented = false
+                edgeNav.openMode(.wallpaper)
+            }
+        }
+
+            // Dismiss backdrop for shell-level edge overlays
+            if !edgeNav.nav.isWorkspaceActive && edgeNav.nav.activeSurface != .none {
+                Color.black.opacity(0.42)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(AVIRADesignSystem.edgeAnimation(reduceMotion: reduceMotion)) {
+                            edgeNav.dismissActiveSurface()
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+
+            // Edge Mode Dock / Studio Drawer / Studio Menu mounted on the App Tab Bar shell
+            if !edgeNav.nav.isWorkspaceActive {
+                HStack {
+                    Spacer()
+                    if edgeNav.nav.isMenuPresented {
+                        AVIRAStudioMenuOverlayView(edgeNav: edgeNav, shell: shell)
+                            .padding(.trailing, 10)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else if edgeNav.nav.isDrawerExpanded {
+                        AVIRAStudioDrawerView(edgeNav: edgeNav)
+                            .padding(.trailing, 10)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else {
+                        AVIRAEdgeModeDockView(edgeNav: edgeNav)
+                            .padding(.trailing, 6)
+                    }
+                }
+            }
+        }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { edgeNav.nav.isWorkspaceActive },
+                set: { if !$0 { edgeNav.closeWorkspace() } }
+            )
+        ) {
+            AVIRAStudioWorkspaceView(edgeNav: edgeNav, shell: shell)
+        }
+        .sheet(isPresented: $edgeNav.isRenderQueuePresented) {
+            AVIRARenderQueueSheetView(renderQueue: edgeNav.renderQueue)
+        }
+        .sheet(isPresented: $edgeNav.isSearchPresented) {
+            AVIRAStudioSearchSheetView(edgeNav: edgeNav, shell: shell)
         }
     }
 

@@ -30,6 +30,7 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
     @Published var isExporting = false
     @Published var errorMessage: String?
     @Published var noticeMessage: String?
+    var onRenderQueueEvent: ((AVIRAStudioExportEvent) -> Void)?
 
     private var renderTask: Task<Void, Never>?
 
@@ -126,12 +127,14 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         errorMessage = nil
         noticeMessage = nil
         let doc = document
+        onRenderQueueEvent?(.started(title: "Wallpaper (\(doc.device.label))", outputType: .wallpaperPNG))
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 try Self.renderExport(document: doc, source: source)
             }.value
             try await Self.writeToPhotoLibrary(result.data)
             AVIRADesignSystem.haptic(.medium)
+            onRenderQueueEvent?(.completed(nil))
             if result.plan.belowPanelResolution {
                 noticeMessage = "Rendered at \(result.plan.outputWidth)×\(result.plan.outputHeight) — your source is below the \(result.plan.targetWidth)×\(result.plan.targetHeight) panel size, and AVIRA does not upscale. Saved to your photo library."
             } else {
@@ -139,6 +142,7 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
             }
         } catch {
             errorMessage = "Export failed: \(error.localizedDescription)"
+            onRenderQueueEvent?(.failed(error.localizedDescription))
         }
         isExporting = false
     }
@@ -181,10 +185,22 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
 // MARK: - Editor view
 
 struct AVIRAWallpaperEditorView: View {
-    @StateObject private var model = AVIRAWallpaperEditorModel()
+    @ObservedObject var model: AVIRAWallpaperEditorModel
+    var edgeNav: AVIRAEdgeNavigationController?
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showingFileImporter = false
+
+    init(
+        model: AVIRAWallpaperEditorModel,
+        edgeNav: AVIRAEdgeNavigationController? = nil,
+        onClose: (() -> Void)? = nil
+    ) {
+        self.model = model
+        self.edgeNav = edgeNav
+        self.onClose = onClose
+    }
 
     var body: some View {
         NavigationStack {
@@ -200,8 +216,10 @@ struct AVIRAWallpaperEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") { dismiss() }
-                        .accessibilityIdentifier("wallpaper-editor-close")
+                    Button("Close") {
+                        if let onClose { onClose() } else { dismiss() }
+                    }
+                    .accessibilityIdentifier("wallpaper-editor-close")
                 }
             }
         }

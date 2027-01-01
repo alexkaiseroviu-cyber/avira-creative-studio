@@ -266,4 +266,124 @@ final class AVIRAUITests: XCTestCase {
 
         app.buttons["photo-editor-close"].tap()
     }
+
+    @MainActor
+    func testEdgeNavigationDockDrawerMenuProjectPillToolbarAndStatePreservation() throws {
+        let env = ProcessInfo.processInfo.environment
+        let fixturePath = env["AVIRA_PHOTO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.png"
+        let exportDir = env["AVIRA_EXPORT_OUTPUT_DIR"] ?? "/tmp/avira-e2e-artifacts"
+
+        let app = XCUIApplication()
+        if FileManager.default.fileExists(atPath: fixturePath) {
+            app.launchArguments += [
+                "-AVIRAPhotoFixturePath", fixturePath,
+                "-AVIRAExportOutputDir", exportDir
+            ]
+        }
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+
+        // 1. Verify compact Edge Mode Dock is mounted on the shell
+        let drawerToggle = app.buttons["edge-drawer-toggle"]
+        XCTAssertTrue(drawerToggle.waitForExistence(timeout: 8), "Edge Mode Dock drawer toggle missing")
+        XCTAssertTrue(app.buttons["edge-mode-photo"].exists, "Mode Dock Photo button missing")
+        XCTAssertTrue(app.buttons["edge-mode-video"].exists, "Mode Dock Video button missing")
+        XCTAssertTrue(app.buttons["edge-mode-wallpaper"].exists, "Mode Dock Wallpaper button missing")
+        XCTAssertTrue(app.buttons["edge-mode-create"].exists, "Mode Dock Create button missing")
+        saveScreenshot(named: "06-edge-mode-dock", to: exportDir)
+
+        // 2. Expand Studio Drawer and verify all 4 labeled mode entries
+        drawerToggle.tap()
+        let drawerPhoto = app.buttons["edge-drawer-mode-photo"]
+        XCTAssertTrue(drawerPhoto.waitForExistence(timeout: 5), "Studio Drawer did not expand")
+        XCTAssertTrue(app.buttons["edge-drawer-mode-video"].exists)
+        XCTAssertTrue(app.buttons["edge-drawer-mode-wallpaper"].exists)
+        XCTAssertTrue(app.buttons["edge-drawer-mode-create"].exists)
+        saveScreenshot(named: "07-edge-studio-drawer", to: exportDir)
+
+        // 3. Open Studio Menu from Drawer and verify secondary destinations
+        app.buttons["edge-drawer-open-menu"].tap()
+        let menuClose = app.buttons["edge-menu-close"]
+        XCTAssertTrue(menuClose.waitForExistence(timeout: 5), "Studio Menu did not open")
+        XCTAssertTrue(app.buttons["edge-menu-library"].exists)
+        XCTAssertTrue(app.buttons["edge-menu-search"].exists)
+        XCTAssertTrue(app.buttons["edge-menu-projects"].exists)
+        XCTAssertTrue(app.buttons["edge-menu-render-queue"].exists)
+        XCTAssertTrue(app.buttons["edge-menu-profile"].exists)
+        saveScreenshot(named: "08-edge-studio-menu", to: exportDir)
+        menuClose.tap()
+
+        // 4. Enter Photo mode via Mode Dock, import real fixture, apply Square crop
+        app.buttons["edge-mode-photo"].tap()
+        let projectPill = app.buttons["edge-project-pill"]
+        XCTAssertTrue(projectPill.waitForExistence(timeout: 8), "Notch Project Pill missing in studio workspace")
+
+        if FileManager.default.fileExists(atPath: fixturePath) {
+            let clearBtn = app.buttons["photo-editor-clear-source"]
+            if clearBtn.waitForExistence(timeout: 2) {
+                clearBtn.tap()
+            }
+            let importFixture = app.buttons["photo-editor-import-fixture"]
+            if importFixture.waitForExistence(timeout: 5) {
+                importFixture.tap()
+            }
+            let dimsLabel = app.staticTexts["photo-editor-dimensions-label"]
+            XCTAssertTrue(dimsLabel.waitForExistence(timeout: 10), "Photo dimensions missing after fixture import")
+
+            let squareCrop = app.buttons["photo-crop-square"]
+            scrollUntilHittable(squareCrop, in: app)
+            if squareCrop.waitForExistence(timeout: 5) {
+                squareCrop.tap()
+            }
+            app.swipeDown()
+            app.swipeDown()
+            XCTAssertTrue(dimsLabel.label.contains("600 × 600"), "Expected 600 × 600 before mode switch, got: \(dimsLabel.label)")
+        }
+
+        // 5. Expand Project Pill and verify project actions, then collapse
+        projectPill.tap()
+        XCTAssertTrue(app.buttons["edge-pill-rename"].waitForExistence(timeout: 5), "Project Pill Rename missing")
+        XCTAssertTrue(app.buttons["edge-pill-details"].exists)
+        XCTAssertTrue(app.buttons["edge-pill-duplicate"].exists)
+        XCTAssertTrue(app.buttons["edge-pill-save"].exists)
+        XCTAssertTrue(app.buttons["edge-pill-export"].exists)
+        XCTAssertTrue(app.buttons["edge-pill-close"].exists)
+        saveScreenshot(named: "09-edge-project-pill", to: exportDir)
+        projectPill.tap()
+
+        // 6. Verify Contextual Toolbar & Brush tool activation
+        let brushTool = app.buttons["edge-tool-photoBrush"]
+        XCTAssertTrue(brushTool.waitForExistence(timeout: 5), "Contextual toolbar Brush tool missing")
+        brushTool.tap()
+        XCTAssertTrue(app.buttons["brush-eraser-toggle"].waitForExistence(timeout: 5), "Brush controls strip did not appear")
+        saveScreenshot(named: "10-edge-contextual-toolbar", to: exportDir)
+
+        // 7. Switch modes through Mode Dock: Wallpaper -> Create -> Video -> Photo
+        //    and prove Photo editing state (600 × 600) is preserved across mode switches!
+        app.buttons["edge-mode-wallpaper"].tap()
+        XCTAssertTrue(app.buttons["edge-tool-wallpaperPreview"].waitForExistence(timeout: 6), "Wallpaper contextual toolbar did not appear")
+
+        app.buttons["edge-mode-create"].tap()
+        XCTAssertTrue(app.buttons["create-stage-1"].waitForExistence(timeout: 6), "Create Studio stage bar did not appear")
+        XCTAssertTrue(app.buttons["create-quick-photo"].exists, "Quick Create Photo missing")
+
+        app.buttons["edge-mode-video"].tap()
+        XCTAssertTrue(app.buttons["edge-tool-videoTransport"].waitForExistence(timeout: 6), "Video contextual toolbar did not appear")
+
+        app.buttons["edge-mode-photo"].tap()
+        if FileManager.default.fileExists(atPath: fixturePath) {
+            let dimsLabel = app.staticTexts["photo-editor-dimensions-label"]
+            XCTAssertTrue(dimsLabel.waitForExistence(timeout: 8), "Photo editor state lost after mode switching")
+            XCTAssertTrue(dimsLabel.label.contains("600 × 600"), "Photo crop state lost after mode switching: \(dimsLabel.label)")
+        }
+
+        // 8. Close workspace cleanly via Project Pill -> Close
+        projectPill.tap()
+        let closeBtn = app.buttons["edge-pill-close"]
+        XCTAssertTrue(closeBtn.waitForExistence(timeout: 5))
+        closeBtn.tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 8), "Did not return to App Tab Bar after closing workspace")
+    }
 }

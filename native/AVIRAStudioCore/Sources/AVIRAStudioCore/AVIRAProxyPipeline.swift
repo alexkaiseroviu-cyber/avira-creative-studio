@@ -158,8 +158,16 @@ public actor AVIRAProxyEngine {
         do {
             try await runSession(session, start: start, onProgress: onProgress)
         } catch {
+            let cancelled = cancellationRequested || (error as? AVIRAProxyError) == .cancelled
+            if cancelled {
+                // The cancellation fallback can resume the caller while
+                // AVAssetExportSession is still tearing down. Wait until the
+                // session reaches a terminal state so its writer cannot
+                // recreate the temporary file after cleanup.
+                await waitForSessionTeardown(session)
+            }
             await removeTemporaryFile(temporaryURL)
-            if cancellationRequested { throw AVIRAProxyError.cancelled }
+            if cancelled { throw AVIRAProxyError.cancelled }
             throw error
         }
 
@@ -364,6 +372,19 @@ public actor AVIRAProxyEngine {
             if let continuationBox = start.cancelIfStarted() {
                 session.cancelExport()
                 Self.scheduleCancellationFallback(for: continuationBox)
+            }
+        }
+    }
+
+    /// Waits (bounded) for a cancelled export session to leave its active
+    /// states before the temporary output is removed.
+    private func waitForSessionTeardown(_ session: AVAssetExportSession) async {
+        for _ in 0..<150 {
+            switch session.status {
+            case .exporting, .waiting:
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            default:
+                return
             }
         }
     }

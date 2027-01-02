@@ -378,8 +378,7 @@ final class AVIRATimelineEditorModel: ObservableObject {
     }
 
     func importMedia(_ urls: [URL]) async {
-        guard let mediaStore, !isReadOnly else { return }
-        var updated = document
+        guard let mediaStore, !isReadOnly, var updated = document else { return }
         isImporting = true
         var failures: [String] = []
         var photoCount = 0

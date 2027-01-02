@@ -302,7 +302,7 @@ final class AVIRAUITests: XCTestCase {
         let assetsNavBar = app.navigationBars["Assets"]
         XCTAssertTrue(assetsNavBar.waitForExistence(timeout: 8), "Assets navigation bar did not appear")
         let mediaJobsSection = app.otherElements["assets-media-jobs-section"]
-        let mediaJobsHeading = app.staticTexts["Media Jobs"]
+        let mediaJobsHeading = app.staticTexts["MEDIA JOBS"]
         XCTAssertTrue(
             mediaJobsSection.waitForExistence(timeout: 8) || mediaJobsHeading.waitForExistence(timeout: 3),
             "Assets Media Jobs section/heading not found"

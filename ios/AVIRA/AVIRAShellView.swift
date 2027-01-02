@@ -805,6 +805,7 @@ struct AVIRAShellAssetsView: View {
                         .foregroundStyle(AVIRADesignSystem.accent)
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("assets-media-jobs-section")
 
             let activeJobs = jobCenter.jobs.filter { $0.state.isActive }

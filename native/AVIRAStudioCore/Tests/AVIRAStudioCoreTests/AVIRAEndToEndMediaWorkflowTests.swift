@@ -281,7 +281,10 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         let expectedExportSeconds = Double(loadedDoc.durationUs) / 1_000_000.0
         XCTAssertGreaterThan(expectedExportSeconds, 3.0)
         XCTAssertEqual(expVRange.duration.seconds, expectedExportSeconds, accuracy: 0.15)
-        XCTAssertEqual(expVRange.duration.seconds, expARange.duration.seconds, accuracy: 0.2)
+        // Audio comes from the single 3 s audio clip at 0, which is shorter than the
+        // edited video track; it must be preserved at its own full length.
+        XCTAssertEqual(expARange.duration.seconds, 3.0, accuracy: 0.15)
+        XCTAssertLessThanOrEqual(expARange.duration.seconds, expVRange.duration.seconds + 0.15)
 
         let videoTrackOut = expVideoTracks[0]
         let naturalSize = try await videoTrackOut.load(.naturalSize)

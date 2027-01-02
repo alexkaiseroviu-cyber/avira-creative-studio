@@ -47,15 +47,43 @@ final class AVIRAMediaJobCenter: ObservableObject {
     private let fileStore = AVIRAMediaJobFileStore()
 
     private init() {
-        queue.onChange = { [weak self] snapshots in
-            Task { @MainActor in
-                self?.jobs = snapshots
-                try? self?.fileStore.save(snapshots)
-            }
-        }
         Task {
+            await queue.setOnChange { [weak self] snapshots in
+                Task { @MainActor in
+                    self?.jobs = snapshots
+                    try? self?.fileStore.save(snapshots)
+                }
+            }
             let restorable = fileStore.loadRestorable()
             await queue.restore(restorable)
+        }
+    }
+
+    private func makeProxyRunner(for file: AVIRAMediaFile, store: AVIRAMediaFileStore) -> AVIRAMediaJobQueue.Runner {
+        { [weak self] context in
+            guard let self else { return }
+            context.setPhase(.preparing)
+            context.setPhase(.processing)
+
+            let proxyEngine = AVIRAProxyEngine(cacheDirectory: store.storageRootURL.appendingPathComponent("proxies", isDirectory: true))
+            let preset = AVIRAProxyPreset.light
+
+            do {
+                let record = try await proxyEngine.generate(
+                    assetID: file.id,
+                    sourceURL: file.url,
+                    preset: preset,
+                    onProgress: { p in context.report(p) }
+                )
+                context.report(1.0)
+                _ = record
+            } catch is CancellationError {
+                throw AVIRAMediaJobError.cancelled
+            } catch let error as AVIRAProxyError {
+                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
+            } catch {
+                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
+            }
         }
     }
 
@@ -66,37 +94,9 @@ final class AVIRAMediaJobCenter: ObservableObject {
             name: file.name,
             dedupeKey: dedupeKey
         )
-        _ = queue.enqueue(kind: .proxy, descriptor: descriptor) { [weak self] context in
-            guard let self else { return }
-            await context.setPhase(.preparing)
-            await context.setPhase(.processing)
-
-            let proxyEngine = AVIRAProxyEngine(cacheDirectory: store.storageRootURL.appendingPathComponent("proxies", isDirectory: true))
-            let preset = AVIRAProxyPreset.light
-
-            context.registerCleanup {
-                let proxyURL = proxyEngine.cacheDirectory.appendingPathComponent("\(file.id)-\(preset.rawValue).mp4")
-                try? FileManager.default.removeItem(at: proxyURL)
-                let sidecarURL = proxyURL.deletingPathExtension().appendingPathExtension("json")
-                try? FileManager.default.removeItem(at: sidecarURL)
-            }
-
-            do {
-                let record = try await proxyEngine.generate(
-                    assetID: file.id,
-                    sourceURL: file.url,
-                    preset: preset,
-                    onProgress: { p in await context.report(p) }
-                )
-                await context.report(1.0)
-                _ = record
-            } catch is CancellationError {
-                throw AVIRAMediaJobError.cancelled
-            } catch let error as AVIRAProxyError {
-                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
-            } catch {
-                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
-            }
+        let runner = makeProxyRunner(for: file, store: store)
+        Task {
+            _ = await queue.enqueue(kind: .proxy, descriptor: descriptor, run: runner)
         }
     }
 
@@ -119,25 +119,21 @@ final class AVIRAMediaJobCenter: ObservableObject {
             dedupeKey: dedupeKey,
             outputPath: outputURL.path
         )
-        let snapshot = queue.enqueue(kind: .export, descriptor: descriptor) { [weak self] context in
+        let runner: AVIRAMediaJobQueue.Runner = { [weak self] context in
             guard let self else { return }
-            await context.setPhase(.preparing)
-            await context.setPhase(.processing)
-
-            context.registerCleanup {
-                try? FileManager.default.removeItem(at: outputURL)
-            }
+            context.setPhase(.preparing)
+            context.setPhase(.processing)
 
             do {
                 let plan = try await engine.makePlan(document: document, resolver: resolver, request: request)
                 try Task.checkCancellation()
-                await context.report(0)
+                context.report(0)
 
                 let url = try await engine.export(plan: plan, onProgress: { progress in
                     Task { @MainActor in onProgress(progress) }
-                    Task { await context.report(progress) }
+                    context.report(progress)
                 })
-                await context.report(1.0)
+                context.report(1.0)
                 await MainActor.run { onFinished(.success(url)) }
             } catch is CancellationError {
                 await MainActor.run { onFinished(.failure(AVIRAMediaJobError.cancelled)) }
@@ -150,27 +146,27 @@ final class AVIRAMediaJobCenter: ObservableObject {
                 throw AVIRAMediaJobError.failed(code: .unknown, message: error.localizedDescription)
             }
         }
+        let snapshot = await queue.enqueue(kind: .export, descriptor: descriptor, run: runner)
         return snapshot.id
     }
 
     func cancel(jobID: String) {
-        queue.cancel(id: jobID)
+        Task { await queue.cancel(id: jobID) }
     }
 
     func retry(job: AVIRAMediaJobSnapshot) {
-        guard job.kind == .proxy, let assetID = job.descriptor.assetID else {
-            queue.retry(id: job.id, run: { _ in })
-            return
-        }
+        guard job.kind == .proxy, let assetID = job.descriptor.assetID else { return }
         Task { [weak self] in
             guard let self, let store = try? AVIRAMediaFileStore() else { return }
-            guard let file = try? await store.load(identifier: assetID, kind: .video) else { return }
-            self.enqueueProxy(for: file, store: store)
+            let files = (try? await store.list()) ?? []
+            guard let file = files.first(where: { $0.id == assetID }) else { return }
+            let runner = makeProxyRunner(for: file, store: store)
+            _ = await queue.retry(id: job.id, run: runner)
         }
     }
 
     func pruneCompleted() {
-        queue.pruneCompleted()
+        Task { await queue.pruneCompleted() }
     }
 }
 

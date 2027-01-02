@@ -1168,6 +1168,7 @@ struct AVIRANativeTimelineEditorView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(AVIRADesignSystem.surface)
         )
+        .accessibilityIdentifier("selected-clip-bar")
     }
 }
 
@@ -1499,6 +1500,7 @@ struct AVIRAEditorTimelineStrip: View {
         .onTapGesture { model.toggleSelection(clip.id) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(clip.kind.rawValue) clip \(clip.name)")
+        .accessibilityIdentifier("timeline-clip-\(clip.id)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 }

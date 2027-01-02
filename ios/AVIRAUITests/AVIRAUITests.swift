@@ -151,10 +151,11 @@ final class AVIRAUITests: XCTestCase {
         let fixturePath = env["AVIRA_PHOTO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.png"
         let exportDir = env["AVIRA_EXPORT_OUTPUT_DIR"] ?? "/tmp/avira-e2e-artifacts"
 
-        try XCTSkipUnless(
+        XCTAssertTrue(
             FileManager.default.fileExists(atPath: fixturePath),
             "Seeded photo fixture not present at \(fixturePath)"
         )
+        guard FileManager.default.fileExists(atPath: fixturePath) else { return }
 
         let app = XCUIApplication()
         app.launchArguments += [
@@ -279,10 +280,11 @@ final class AVIRAUITests: XCTestCase {
         let videoFixturePath = env["AVIRA_VIDEO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.mov"
         let exportDir = env["AVIRA_EXPORT_OUTPUT_DIR"] ?? "/tmp/avira-e2e-artifacts"
 
-        try XCTSkipUnless(
+        XCTAssertTrue(
             FileManager.default.fileExists(atPath: videoFixturePath),
             "Seeded video fixture not present at \(videoFixturePath)"
         )
+        guard FileManager.default.fileExists(atPath: videoFixturePath) else { return }
 
         let app = XCUIApplication()
         app.launchArguments += [
@@ -341,15 +343,25 @@ final class AVIRAUITests: XCTestCase {
 
         // 4. Wait briefly for seeded video clip to appear on timeline, tap if present
         let timelineClip = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timeline-clip-")).firstMatch
-        if timelineClip.waitForExistence(timeout: 5) {
-            timelineClip.tap()
-            // Selected clip bar should appear
-            let selectedClipBar = app.otherElements["selected-clip-bar"]
-            _ = selectedClipBar.waitForExistence(timeout: 3)
-        }
+        XCTAssertTrue(timelineClip.waitForExistence(timeout: 5), "Seeded timeline clip did not appear")
+        timelineClip.tap()
+        // Selected clip bar should appear
+        let selectedClipBar = app.otherElements["selected-clip-bar"]
+        XCTAssertTrue(selectedClipBar.waitForExistence(timeout: 3), "Selected clip bar did not appear after tapping clip")
         saveScreenshot(named: "07-video-timeline-edited", to: exportDir)
 
-        // 5. Tap Export, wait for Export sheet, screenshot, tap Done, then Close
+        // 5. Exercise split if enabled, then undo
+        let splitButton = app.buttons["timeline-editor-split"]
+        if splitButton.waitForExistence(timeout: 3), splitButton.isEnabled {
+            splitButton.tap()
+            let undoButton = app.buttons["timeline-editor-undo"]
+            XCTAssertTrue(undoButton.waitForExistence(timeout: 3), "Undo button not found after split")
+            XCTAssertTrue(undoButton.isEnabled, "Undo button should be enabled after split")
+            undoButton.tap()
+        }
+        saveScreenshot(named: "07-video-timeline-after-split-undo", to: exportDir)
+
+        // 6. Tap Export, wait for Export sheet, screenshot, tap Done, then Close
         let exportBtn = app.buttons["timeline-editor-export"]
         XCTAssertTrue(exportBtn.waitForExistence(timeout: 5), "Timeline editor Export button not found")
         exportBtn.tap()
@@ -369,7 +381,7 @@ final class AVIRAUITests: XCTestCase {
 
         app.buttons["timeline-editor-close"].tap()
 
-        // 6. Navigate to Create tab (or Home), open Wallpaper Studio
+        // 7. Navigate to Create tab (or Home), open Wallpaper Studio
         if app.tabBars.buttons["Create"].exists {
             app.tabBars.buttons["Create"].tap()
         } else {

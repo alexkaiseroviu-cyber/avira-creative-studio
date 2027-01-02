@@ -213,10 +213,11 @@ final class AVIRATimelineReducerTests: XCTestCase {
         let clipA = document.tracks[1].clips[0] // clip-intro at 0 (first)
 
         var state = AVIRATimelineState(document: document)
+        let before = state
         state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipA.id, direction: .earlier))
 
         // No change, still at boundary
-        XCTAssertEqual(state, initial)
+        XCTAssertEqual(state, before)
     }
 
     func testClipReorderedLaterAtBoundaryIsNoOp() {
@@ -224,10 +225,11 @@ final class AVIRATimelineReducerTests: XCTestCase {
         let clipB = document.tracks[1].clips[1] // clip-broll at 7_200_000 (last)
 
         var state = AVIRATimelineState(document: document)
+        let before = state
         state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipB.id, direction: .later))
 
         // No change, still at boundary
-        XCTAssertEqual(state, initial)
+        XCTAssertEqual(state, before)
     }
 
     func testClipReorderedOnLockedTrackIsNoOp() {

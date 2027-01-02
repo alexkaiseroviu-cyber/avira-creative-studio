@@ -127,6 +127,7 @@ jobs:
           import AVFoundation
           import CoreMedia
           import CoreVideo
+          import CoreGraphics
 
           let outputURL = URL(fileURLWithPath: "/tmp/avira-e2e-artifacts/source-fixture.mov")
           let width = 320
@@ -167,6 +168,9 @@ jobs:
           let colorSpace = CGColorSpaceCreateDeviceRGB()
           let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
 
+          let semaphore = DispatchSemaphore(value: 0)
+          var finished = false
+
           for frameIndex in 0..<frameCount {
               while !writerInput.isReadyForMoreMediaData {
                   Thread.sleep(forTimeInterval: 0.001)
@@ -192,25 +196,22 @@ jobs:
                   bitmapInfo: bitmapInfo.rawValue
               )!
 
-              // Deterministic pattern: rotating color bars + frame counter
+              // Deterministic pattern: rotating color bars using CoreGraphics colors
               let hue = CGFloat(frameIndex) / CGFloat(frameCount)
-              let color = UIColor(hue: hue, saturation: 0.8, brightness: 0.9, alpha: 1.0)
-              context.setFillColor(color.cgColor)
+              let color = CGColor(
+                  colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  components: [hue * 0.8 + 0.1, 0.8, 0.9, 1.0]
+              )!
+              context.setFillColor(color)
               context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
               // Draw a moving indicator bar
               let barWidth = 20
               let barX = (frameIndex * (width - barWidth)) / max(1, frameCount - 1)
-              context.setFillColor(UIColor.white.cgColor)
+              context.setFillColor(CGColor(gray: 1.0, alpha: 1.0))
               context.fill(CGRect(x: barX, y: 0, width: barWidth, height: height))
 
-              // Draw frame number
-              let attrs: [NSAttributedString.Key: Any] = [
-                  .font: UIFont.monospacedDigitSystemFont(ofSize: 18, weight: .bold),
-                  .foregroundColor: UIColor.black
-              ]
-              let text = "Frame \(frameIndex + 1)/\(frameCount)" as NSString
-              text.draw(at: CGPoint(x: 10, y: 10), withAttributes: attrs)
+              // Skip text drawing (requires UIKit/AppKit)
 
               CVPixelBufferUnlockBaseAddress(pb, [])
 
@@ -222,10 +223,19 @@ jobs:
           writer.finishWriting {
               let fileSize = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int) ?? 0
               print("Generated \(outputURL.path) (\(fileSize) bytes, \(width)x\(height), \(durationSeconds)s @ \(fps)fps H.264)")
+              finished = true
+              semaphore.signal()
           }
 
-          // Keep process alive until finishWriting completes
-          RunLoop.current.run(until: Date(timeIntervalSinceNow: 5))
+          // Wait for finishWriting to complete
+          semaphore.wait()
+          if !finished || !FileManager.default.fileExists(atPath: outputURL.path) {
+              fatalError("Video fixture generation failed")
+          }
+          let fileSize = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int) ?? 0
+          if fileSize == 0 {
+              fatalError("Generated video file is empty")
+          }
           SWIFT
       - name: Build and run iOS simulator runtime UI tests
         env:

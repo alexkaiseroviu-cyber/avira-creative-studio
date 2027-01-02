@@ -317,27 +317,37 @@ public enum AVIRATimelineReducer {
             let neighborIdx = direction == .earlier ? idx - 1 : idx + 1
             guard neighborIdx >= 0 && neighborIdx < sorted.count else { return state }
             let timebase = document.projectTimebase
+            let movedClip = sorted[idx]
+            let neighborClip = sorted[neighborIdx]
+            let leftClip: AVIRATimelineClip
+            let rightClip: AVIRATimelineClip
+            if movedClip.startUs <= neighborClip.startUs {
+                leftClip = movedClip
+                rightClip = neighborClip
+            } else {
+                leftClip = neighborClip
+                rightClip = movedClip
+            }
+            let newLeftStartUs = leftClip.startUs
+            let newRightStartUs = timebase.snapToFrameUs(max(0, newLeftStartUs + rightClip.durationUs))
             var next = document
             next.tracks = document.tracks.map { candidate in
                 guard candidate.id == track.id else { return candidate }
                 var updated = candidate
-                var clips = updated.clips
-                let firstIdx = clips.firstIndex(where: { $0.id == sorted[idx].id })!
-                let secondIdx = clips.firstIndex(where: { $0.id == sorted[neighborIdx].id })!
-                let first = clips[firstIdx]
-                let second = clips[secondIdx]
-                let earlierIdx = min(firstIdx, secondIdx)
-                let laterIdx = max(firstIdx, secondIdx)
-                let earlierClip = direction == .earlier ? first : second
-                let laterClip = direction == .earlier ? second : first
-                let earlierStartUs = earlierClip.startUs
-                var newFirst = earlierClip
-                var newSecond = laterClip
-                newFirst.startUs = earlierStartUs
-                newSecond.startUs = timebase.snapToFrameUs(max(0, earlierStartUs + newFirst.durationUs))
-                clips[earlierIdx] = newFirst
-                clips[laterIdx] = newSecond
-                updated.clips = clips
+                // Swap: the clip that was later takes the earlier start; the clip
+                // that was earlier follows immediately after it.
+                updated.clips = updated.clips.map { clip in
+                    if clip.id == rightClip.id {
+                        var c = clip
+                        c.startUs = newLeftStartUs
+                        return c
+                    } else if clip.id == leftClip.id {
+                        var c = clip
+                        c.startUs = newRightStartUs
+                        return c
+                    }
+                    return clip
+                }
                 return updated
             }
             next.selection.clipIds = [clipId]

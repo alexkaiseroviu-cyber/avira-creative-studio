@@ -41,14 +41,23 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testRecomputeDurationUsesClipExtentsWithOneSecondFloor() {
-        var document = AVIRASampleProjects.intro
-        document.durationUs = 10_000_000
-        document.tracks = [
-            AVIRATimelineTrack(id: "track-video", name: "V1", kind: .video, clips: [
-                AVIRATimelineClip(id: "a", kind: .video, name: "A", startUs: 0, durationUs: 4_000_000, color: "#000"),
-                AVIRATimelineClip(id: "b", kind: .video, name: "B", startUs: 4_000_000, durationUs: 6_000_000, color: "#000"),
-            ]),
-        ]
+        let document = AVIRATimelineDocument(
+            id: "test",
+            title: "Test",
+            durationUs: 10_000_000,
+            playheadUs: 0,
+            tracks: [
+                AVIRATimelineTrack(id: "track-video", name: "V1", kind: .video, clips: [
+                    AVIRATimelineClip(id: "a", kind: .video, name: "A", startUs: 0, durationUs: 4_000_000, color: "#000"),
+                    AVIRATimelineClip(id: "b", kind: .video, name: "B", startUs: 4_000_000, durationUs: 6_000_000, color: "#000"),
+                ]),
+            ],
+            assets: [],
+            markers: [],
+            selection: AVIRATimelineSelection(),
+            revision: 0,
+            settings: AVIRAProjectSettings(canvas: AVIRACanvas(width: 1920, height: 1080), frameRate: 30, timebase: .fps30)
+        )
         XCTAssertEqual(AVIRATimelineMath.recomputeDurationUs(of: document), 10_000_000)
         var state = AVIRATimelineState(document: document)
         state = AVIRATimelineReducer.reduce(state, .clipRemoved(clipId: "b"))
@@ -58,21 +67,21 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testSnapPositionUsSnapsToZero() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         let playheadUs: Int64 = 5_000_000
         let candidate = AVIRATimelineMath.snapPositionUs(10_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
         XCTAssertEqual(candidate, 0)
     }
 
     func testSnapPositionUsSnapsToPlayhead() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         let playheadUs: Int64 = 5_000_000
         let candidate = AVIRATimelineMath.snapPositionUs(5_050_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
         XCTAssertEqual(candidate, document.projectTimebase.snapToFrameUs(playheadUs))
     }
 
     func testSnapPositionUsSnapsToClipStart() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         let clip = document.tracks[1].clips[0] // clip-intro at 0
         let playheadUs: Int64 = 5_000_000
         let candidate = AVIRATimelineMath.snapPositionUs(clip.startUs + 50_000, excludingClipId: clip.id, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
@@ -80,7 +89,7 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testSnapPositionUsSnapsToClipEnd() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         let clip = document.tracks[1].clips[0] // clip-intro at 0, duration 7_200_000
         let playheadUs: Int64 = 5_000_000
         let clipEnd = clip.startUs + clip.durationUs
@@ -89,7 +98,7 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testSnapPositionUsDoesNotSnapOutsideThreshold() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         let playheadUs: Int64 = 5_000_000
         let candidate = AVIRATimelineMath.snapPositionUs(1_000_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
         // 1_000_000 is far from 0, playhead, and clip boundaries (7_200_000), so it should stay as is (frame-snapped)
@@ -98,19 +107,39 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testSnapPositionUsExcludesSpecifiedClip() {
-        var document = AVIRASampleProjects.intro
-        let clip = document.tracks[1].clips[0] // clip-intro at 0
-        let playheadUs: Int64 = 5_000_000
-        // Without exclusion, would snap to clip start (0)
-        let candidate = AVIRATimelineMath.snapPositionUs(50_000, excludingClipId: clip.id, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
-        // With exclusion, should not snap to this clip's boundaries
-        // The nearest target is now playhead (5_000_000) or 0 (but 0 is the clip start which is excluded)
-        // Actually 0 is also the timeline start which is always a target
-        // Let's test with a position closer to the clip end
-        let clipEnd = clip.startUs + clip.durationUs // 7_200_000
-        let candidate2 = AVIRATimelineMath.snapPositionUs(clipEnd - 50_000, excludingClipId: clip.id, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
-        // Should not snap to clipEnd since clip is excluded, should snap to playhead or stay
-        XCTAssertNotEqual(candidate2, document.projectTimebase.snapToFrameUs(clipEnd))
+        let timebase = AVIRATimebase.fps30
+        let isolatedClip = AVIRATimelineClip(
+            id: "isolated-clip",
+            kind: .video,
+            name: "Isolated",
+            startUs: 2_000_000,
+            durationUs: 1_000_000,
+            color: "#000"
+        )
+        let track = AVIRATimelineTrack(id: "track-1", name: "Video 1", kind: .video, clips: [isolatedClip])
+        let document = AVIRATimelineDocument(
+            id: "test-doc",
+            title: "Test",
+            durationUs: 5_000_000,
+            playheadUs: 1_000_000,
+            tracks: [track],
+            assets: [],
+            markers: [],
+            selection: AVIRATimelineSelection(),
+            revision: 0,
+            settings: AVIRAProjectSettings(canvas: AVIRACanvas(width: 1920, height: 1080), frameRate: 30, timebase: timebase)
+        )
+        let playheadUs: Int64 = 1_000_000
+        let clipEnd = isolatedClip.startUs + isolatedClip.durationUs // 3_000_000
+        // Without exclusion, candidate near clip end snaps to clip end
+        let candidateNoExclusion = AVIRATimelineMath.snapPositionUs(clipEnd - 50_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
+        XCTAssertEqual(candidateNoExclusion, timebase.snapToFrameUs(clipEnd))
+        // With exclusion, should NOT snap to the excluded clip's end
+        let candidateWithExclusion = AVIRATimelineMath.snapPositionUs(clipEnd - 50_000, excludingClipId: isolatedClip.id, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
+        XCTAssertNotEqual(candidateWithExclusion, timebase.snapToFrameUs(clipEnd))
+        // Should fall back to frame-snapped candidate (since playhead and 0 are far)
+        let expected = timebase.snapToFrameUs(clipEnd - 50_000)
+        XCTAssertEqual(candidateWithExclusion, expected)
     }
 
     func testSnapPositionUsClampsNegativeToZero() {
@@ -121,14 +150,15 @@ final class AVIRATimelineMathTests: XCTestCase {
     }
 
     func testSnapPositionUsFrameSnapsResult() {
-        var document = AVIRASampleProjects.intro
+        let document = AVIRASampleProjects.intro
         // fps30 timebase: frame duration = 33333.33... us
-        // Position 100_000 is not on a frame boundary
+        // Candidate 1_010_000 is outside every snap threshold (0, playhead, clip boundaries)
+        // and is not on a frame boundary, so it should frame-snap
         let playheadUs: Int64 = 5_000_000
-        let candidate = AVIRATimelineMath.snapPositionUs(100_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
-        // Should be frame-snapped
-        let snapped = document.projectTimebase.snapToFrameUs(100_000)
-        XCTAssertEqual(candidate, snapped)
+        let candidate = AVIRATimelineMath.snapPositionUs(1_010_000, excludingClipId: nil, in: document, playheadUs: playheadUs, thresholdUs: 150_000)
+        let expected = document.projectTimebase.snapToFrameUs(1_010_000)
+        XCTAssertEqual(candidate, expected)
+        XCTAssertNotEqual(candidate, 1_010_000)
     }
 }
 

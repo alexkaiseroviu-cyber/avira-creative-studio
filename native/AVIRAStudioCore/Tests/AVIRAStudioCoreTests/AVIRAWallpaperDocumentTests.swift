@@ -238,7 +238,7 @@ final class AVIRAWallpaperDocumentTests: XCTestCase {
             history.record(previous: prev)
         }
         XCTAssertEqual(history.past.count, 3)
-        XCTAssertEqual(history.past.last?.revision, 5)
+        XCTAssertEqual(history.past.last?.revision, 4)
     }
 
     func testHistoryClear() {
@@ -256,26 +256,29 @@ final class AVIRAWallpaperDocumentTests: XCTestCase {
         var history = AVIRAWallpaperHistory(maxDepth: 10)
         var doc = AVIRAWallpaperDocument()
 
-        // Step 1
+        // Step 1: setDevice(.tablet)
         history.record(previous: doc)
         doc.setDevice(.tablet)
-        // Step 2
+        // Step 2: toggleParallax (parallax true)
         history.record(previous: doc)
         doc.toggleParallax()
-        // Step 3
+        // Step 3: toggleSafeZones (safe false)
         history.record(previous: doc)
         doc.toggleSafeZones()
 
         // Undo 3 times
         var undone = history.undo(current: doc)!
+        XCTAssertEqual(undone.device, .tablet)
         XCTAssertTrue(undone.parallaxEnabled)
         XCTAssertTrue(undone.showSafeZones)
 
         undone = history.undo(current: undone)!
-        XCTAssertTrue(undone.parallaxEnabled)
-        XCTAssertFalse(undone.showSafeZones)
+        XCTAssertEqual(undone.device, .tablet)
+        XCTAssertFalse(undone.parallaxEnabled)
+        XCTAssertTrue(undone.showSafeZones)
 
         undone = history.undo(current: undone)!
+        XCTAssertEqual(undone.device, .iphone)
         XCTAssertFalse(undone.parallaxEnabled)
         XCTAssertTrue(undone.showSafeZones)
 
@@ -284,17 +287,19 @@ final class AVIRAWallpaperDocumentTests: XCTestCase {
 
         // Redo 3 times
         var redone = history.redo(current: undone)!
-        XCTAssertTrue(redone.parallaxEnabled)
-        XCTAssertFalse(redone.showSafeZones)
-
-        redone = history.redo(current: redone)!
-        XCTAssertTrue(redone.parallaxEnabled)
-        XCTAssertTrue(redone.showSafeZones)
-
-        redone = history.redo(current: redone)!
-        XCTAssertEqual(redone.device, .iphone)
+        XCTAssertEqual(redone.device, .tablet)
         XCTAssertFalse(redone.parallaxEnabled)
         XCTAssertTrue(redone.showSafeZones)
+
+        redone = history.redo(current: redone)!
+        XCTAssertEqual(redone.device, .tablet)
+        XCTAssertTrue(redone.parallaxEnabled)
+        XCTAssertTrue(redone.showSafeZones)
+
+        redone = history.redo(current: redone)!
+        XCTAssertEqual(redone.device, .tablet)
+        XCTAssertTrue(redone.parallaxEnabled)
+        XCTAssertFalse(redone.showSafeZones)
 
         XCTAssertFalse(history.canRedo)
     }

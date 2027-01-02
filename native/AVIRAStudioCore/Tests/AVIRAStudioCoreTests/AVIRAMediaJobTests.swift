@@ -276,7 +276,12 @@ final class AVIRAMediaJobTests: XCTestCase {
         let job = await queue.enqueue(kind: .proxy) { _ in
             throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Fail"])
         }
-        try await queue.waitForCompletion(id: job.id)
+        do {
+            try await queue.waitForCompletion(id: job.id)
+            XCTFail("Expected failure")
+        } catch AVIRAMediaJobError.failed {
+            // Expected
+        }
         var snap = await queue.snapshot(id: job.id)
         XCTAssertEqual(snap?.state, .failed)
 
@@ -301,6 +306,12 @@ final class AVIRAMediaJobTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 20_000_000)
         await queue.cancel(id: job.id)
+        do {
+            try await queue.waitForCompletion(id: job.id)
+            XCTFail("Expected cancellation")
+        } catch AVIRAMediaJobError.cancelled {
+            // Expected
+        }
         var snap = await queue.snapshot(id: job.id)
         XCTAssertEqual(snap?.state, .cancelled)
 
@@ -385,5 +396,95 @@ final class AVIRAMediaJobTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: storeURL.path))
         let loaded = store.load()
         XCTAssertEqual(loaded.count, 1)
+    }
+
+    func testFileStoreDoubleSaveLoadsLatest() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+        let storeURL = tempDir.appendingPathComponent("media-jobs-\(UUID().uuidString).json")
+        let store = AVIRAMediaJobFileStore(fileURL: storeURL)
+
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let firstJobs = [
+            AVIRAMediaJobSnapshot(id: "job-1", kind: .proxy, state: .completed, progress: 1, descriptor: AVIRAMediaJobDescriptor(assetID: "a"), updatedAt: date),
+        ]
+        try store.save(firstJobs)
+        let loaded1 = store.load()
+        XCTAssertEqual(loaded1.count, 1)
+        XCTAssertEqual(loaded1[0].id, "job-1")
+
+        let secondJobs = [
+            AVIRAMediaJobSnapshot(id: "job-2", kind: .export, state: .completed, progress: 1, descriptor: AVIRAMediaJobDescriptor(name: "export"), updatedAt: date.addingTimeInterval(10)),
+        ]
+        try store.save(secondJobs)
+        let loaded2 = store.load()
+        XCTAssertEqual(loaded2.count, 1)
+        XCTAssertEqual(loaded2[0].id, "job-2")
+    }
+
+    func testSuccessfulJobDoesNotRunCleanup() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let cleanupRan = AtomicFlag()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.registerCleanup {
+                cleanupRan.set()
+            }
+        }
+        try await queue.waitForCompletion(id: job.id)
+        let snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .completed)
+        XCTAssertFalse(cleanupRan.value, "Cleanup should not run on success")
+    }
+
+    func testFailedJobRunsCleanup() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let cleanupRan = AtomicFlag()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.registerCleanup {
+                cleanupRan.set()
+            }
+            throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Fail"])
+        }
+        do {
+            try await queue.waitForCompletion(id: job.id)
+            XCTFail("Expected failure")
+        } catch AVIRAMediaJobError.failed {
+            // Expected
+        }
+        let snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .failed)
+        XCTAssertTrue(cleanupRan.value, "Cleanup should run on failure")
+    }
+
+    func testCancelledJobRunsCleanup() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let cleanupRan = AtomicFlag()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.registerCleanup {
+                cleanupRan.set()
+            }
+            while !(await context.isCancelled()) {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            throw AVIRAMediaJobError.cancelled
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await queue.cancel(id: job.id)
+        do {
+            try await queue.waitForCompletion(id: job.id)
+            XCTFail("Expected cancellation")
+        } catch AVIRAMediaJobError.cancelled {
+            // Expected
+        }
+        let snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .cancelled)
+        XCTAssertTrue(cleanupRan.value, "Cleanup should run on cancellation")
+    }
+
+    func testSetOnChangeAfterInit() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let changes = AtomicFlag()
+        queue.setOnChange { _ in changes.set() }
+        let job = await queue.enqueue(kind: .proxy) { _ in }
+        XCTAssertTrue(changes.value, "onChange should fire after setOnChange")
     }
 }

@@ -159,7 +159,7 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         XCTAssertTrue(audioProbe.hasAudio)
         XCTAssertEqual(Double(audioProbe.durationUs) / 1_000_000.0, 3.0, accuracy: 0.5)
 
-        // 3. Create project via AVIRAProjectFactory
+        // 3. Create project via AVIRAProjectFactory (tracks: text, video, audio)
         let project = try AVIRAProjectFactory.createVideoProject(
             title: "Phase 10 Test",
             canvas: AVIRACanvas(width: 640, height: 480),
@@ -168,10 +168,13 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         )
         var document = project
         let durationUs: Int64 = 3_000_000
-        document.tracks[0].clips = [
+        let videoTrackIndex = document.tracks.firstIndex { $0.kind == .video }!
+        let audioTrackIndex = document.tracks.firstIndex { $0.kind == .audio }!
+        let videoTrack = document.tracks[videoTrackIndex]
+        document.tracks[videoTrackIndex].clips = [
             AVIRATestDocuments.clip(kind: .video, assetID: importedVideo.id, startUs: 0, durationUs: durationUs)
         ]
-        document.tracks[1].clips = [
+        document.tracks[audioTrackIndex].clips = [
             AVIRATestDocuments.clip(kind: .audio, assetID: importedAudio.id, startUs: 0, durationUs: durationUs)
         ]
         document.assets = [
@@ -184,37 +187,38 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         let originalDuration = state.document.durationUs
 
         // Move clip
-        state = AVIRATimelineReducer.reduce(state, .clipMoved(clipId: document.tracks[0].clips[0].id, deltaUs: 500_000))
-        XCTAssertEqual(state.document.tracks[0].clips[0].startUs, 500_000)
+        let videoClipId = videoTrack.clips[0].id
+        state = AVIRATimelineReducer.reduce(state, .clipMoved(clipId: videoClipId, deltaUs: 500_000))
+        XCTAssertEqual(state.document.tracks.first { $0.kind == .video }!.clips.first { $0.id == videoClipId }!.startUs, 500_000)
 
         // Add a second video clip for reordering
         let clip2 = AVIRATestDocuments.clip(kind: .video, assetID: importedVideo.id, startUs: 1_500_000, durationUs: 1_000_000)
-        state = AVIRATimelineReducer.reduce(state, .clipAdded(trackId: document.tracks[0].id, clip: clip2))
-        let clipsBeforeReorder = state.document.tracks[0].clips.map { $0.id }
+        state = AVIRATimelineReducer.reduce(state, .clipAdded(trackId: videoTrack.id, clip: clip2))
+        let clipsBeforeReorder = state.document.tracks.first { $0.kind == .video }!.clips.map { $0.id }
 
         // Reorder: move clip2 earlier
         state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clip2.id, direction: .earlier))
-        let clipsAfterReorder = state.document.tracks[0].clips.sorted { $0.startUs < $1.startUs }.map { $0.id }
+        let clipsAfterReorder = state.document.tracks.first { $0.kind == .video }!.clips.sorted { $0.startUs < $1.startUs }.map { $0.id }
         XCTAssertEqual(clipsAfterReorder[0], clip2.id)
         XCTAssertEqual(clipsAfterReorder[0], clipsBeforeReorder[1])
 
-        // Trim clip
-        let clipToTrim = state.document.tracks[0].clips[0]
-        state = AVIRATimelineReducer.reduce(state, .clipTrimmed(clipId: clipToTrim.id, edge: .end, deltaUs: -200_000))
-        let trimmedClip = state.document.tracks[0].clips.first { $0.id == clipToTrim.id }!
-        XCTAssertEqual(trimmedClip.durationUs, document.projectTimebase.snapToFrameUs(1_300_000))
+        // Trim clip: select the original 3s video clip by id
+        state = AVIRATimelineReducer.reduce(state, .clipTrimmed(clipId: videoClipId, edge: .end, deltaUs: -200_000))
+        let trimmedClip = state.document.tracks.first { $0.kind == .video }!.clips.first { $0.id == videoClipId }!
+        XCTAssertEqual(trimmedClip.durationUs, document.projectTimebase.snapToFrameUs(3_000_000 - 200_000))
 
-        // Split clip
-        state = AVIRATimelineReducer.reduce(state, .clipSplit(clipId: clipToTrim.id, atUs: clipToTrim.startUs + 500_000))
-        XCTAssertEqual(state.document.tracks[0].clips.count, 3)
+        // Split that same clip
+        state = AVIRATimelineReducer.reduce(state, .clipSplit(clipId: videoClipId, atUs: trimmedClip.startUs + 500_000))
+        let videoTrackAfterSplit = state.document.tracks.first { $0.kind == .video }!
+        XCTAssertEqual(videoTrackAfterSplit.clips.filter { $0.id.hasPrefix(videoClipId) }.count, 2)
 
         // Undo split
         state = AVIRATimelineReducer.reduce(state, .undo)
-        XCTAssertEqual(state.document.tracks[0].clips.count, 2)
+        XCTAssertEqual(state.document.tracks.first { $0.kind == .video }!.clips.filter { $0.id.hasPrefix(videoClipId) }.count, 1)
 
         // Redo split
         state = AVIRATimelineReducer.reduce(state, .redo)
-        XCTAssertEqual(state.document.tracks[0].clips.count, 3)
+        XCTAssertEqual(state.document.tracks.first { $0.kind == .video }!.clips.filter { $0.id.hasPrefix(videoClipId) }.count, 2)
 
         let editedDoc = state.document
 
@@ -275,8 +279,8 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         XCTAssertEqual(expVRange.duration.seconds, 3.0, accuracy: 0.5)
         XCTAssertEqual(expVRange.duration.seconds, expARange.duration.seconds, accuracy: 0.2)
 
-        let videoTrack = expVideoTracks[0]
-        let naturalSize = try await videoTrack.load(.naturalSize)
+        let videoTrackOut = expVideoTracks[0]
+        let naturalSize = try await videoTrackOut.load(.naturalSize)
         XCTAssertEqual(Int(naturalSize.width), 640)
         XCTAssertEqual(Int(naturalSize.height), 480)
 

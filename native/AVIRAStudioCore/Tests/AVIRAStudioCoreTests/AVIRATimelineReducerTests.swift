@@ -343,7 +343,15 @@ final class AVIRATimelineReducerTests: XCTestCase {
         state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: "clip-c", direction: .earlier))
         state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: "clip-c", direction: .earlier))
 
-        // Duration should be preserved (clips just reordered)
-        XCTAssertEqual(state.document.durationUs, originalDuration)
+        // Duration is derived from the laid-out clips and stays within one frame
+        // of the original (reorder frame-snaps the new boundary on the 29.97 timebase).
+        XCTAssertEqual(state.document.durationUs, AVIRATimelineMath.recomputeDurationUs(of: state.document))
+        let frameUs = Int64(state.document.projectTimebase.frameDurationUs.rounded(.up))
+        XCTAssertLessThanOrEqual(abs(state.document.durationUs - originalDuration), frameUs)
+        let ordered = state.document.tracks[1].clips.sorted { $0.startUs < $1.startUs }
+        XCTAssertEqual(ordered.first?.id, "clip-c")
+        for (a, b) in zip(ordered, ordered.dropFirst()) {
+            XCTAssertLessThanOrEqual(a.startUs + a.durationUs, b.startUs, "reordered clips must not overlap")
+        }
     }
 }

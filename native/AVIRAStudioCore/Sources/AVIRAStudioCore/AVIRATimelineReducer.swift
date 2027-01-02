@@ -328,10 +328,10 @@ public enum AVIRATimelineReducer {
                 rightClip = movedClip
             }
             let newLeftStartUs = leftClip.startUs
-            // Preserve any gap (or overlap) between the pair so the pair keeps
-            // its original end and the project duration is unchanged.
-            let gapUs = rightClip.startUs - (leftClip.startUs + leftClip.durationUs)
-            let newRightStartUs = max(0, newLeftStartUs + rightClip.durationUs + gapUs)
+            // The swapped pair is laid out back-to-back from the earlier start,
+            // frame-snapped, so reordering never leaves or creates an overlap.
+            let timebase = document.projectTimebase
+            let newRightStartUs = timebase.snapToFrameUs(max(0, newLeftStartUs + rightClip.durationUs))
             var next = document
             next.tracks = document.tracks.map { candidate in
                 guard candidate.id == track.id else { return candidate }

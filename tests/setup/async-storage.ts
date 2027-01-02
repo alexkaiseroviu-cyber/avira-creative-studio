@@ -2,9 +2,10 @@ import { vi } from "vitest";
 
 // @react-native-async-storage/async-storage 3.x ships ESM with extensionless
 // relative imports ("./createAsyncStorage"), which Node's native ESM loader
-// cannot resolve when a test imports the real package. Vitest then fails the
-// suite on import. Every suite gets the package's own in-memory mock instead,
-// unless the test file declares its own vi.mock for the module.
+// cannot resolve when a test imports the real package. vitest.config.ts
+// aliases the bare specifier to the package's own in-memory jest mock, so
+// importing the bare specifier here resolves through that alias. Suites
+// that declare their own vi.mock factory keep theirs.
 vi.mock("@react-native-async-storage/async-storage", async () =>
-  await vi.importActual("@react-native-async-storage/async-storage/jest"),
+  await import("@react-native-async-storage/async-storage"),
 );

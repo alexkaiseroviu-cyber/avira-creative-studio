@@ -396,7 +396,7 @@ public actor AVIRAProxyEngine {
             switch session.status {
             case .completed, .cancelled, .failed:
                 return
-            case .unknown, .waiting:
+            case .unknown, .waiting, .exporting:
                 try? await Task.sleep(nanoseconds: 50_000_000)
             @unknown default:
                 return

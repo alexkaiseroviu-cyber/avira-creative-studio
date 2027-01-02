@@ -2,6 +2,26 @@ import XCTest
 import AVFoundation
 @testable import AVIRAStudioCore
 
+/// Thread-safe record of the highest export progress reported so far.
+/// Used to cancel deterministically once encoding has actually started,
+/// instead of racing a fixed sleep against however fast the machine is.
+private final class ExportProgressProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Double = 0
+
+    var maximum: Double {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func record(_ progress: Double) {
+        lock.lock()
+        value = max(value, progress)
+        lock.unlock()
+    }
+}
+
 final class AVIRAExportPipelineTests: XCTestCase {
 
     private func exportDocument(videoURL: URL, seconds: Double) throws -> AVIRATimelineDocument {
@@ -102,7 +122,9 @@ final class AVIRAExportPipelineTests: XCTestCase {
     }
 
     func testCancellationLeavesNoDestinationFile() async throws {
-        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 4.0)
+        // A longer clip than the cancel point so encoding is still running
+        // when cancellation lands, even on a fast CI runner.
+        let videoURL = try await AVIRAMediaFixtures.makeVideo(seconds: 10.0, width: 640, height: 360)
         let directory = outputDirectory()
         defer {
             try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent())
@@ -112,15 +134,27 @@ final class AVIRAExportPipelineTests: XCTestCase {
         let engine = AVIRAExportEngine()
         let request = AVIRAExportRequest(fileName: "Cancelled Movie.mp4", destinationDirectory: directory)
         let plan = try await engine.makePlan(
-            document: try exportDocument(videoURL: videoURL, seconds: 4.0),
+            document: try exportDocument(videoURL: videoURL, seconds: 10.0),
             resolver: makeResolver(videoURL: videoURL),
             request: request
         )
 
+        let probe = ExportProgressProbe()
         let exportTask = Task {
-            try await engine.export(plan: plan) { _ in }
+            try await engine.export(plan: plan) { progress in
+                probe.record(progress)
+            }
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
+        // Wait until the encoder has genuinely started (first positive
+        // progress), then cancel. A fixed sleep races the encode: on fast
+        // hardware a short clip finishes first and the "cancelled" export
+        // legitimately completes, leaving the destination file behind.
+        var spins = 0
+        while probe.maximum == 0, spins < 1_000 {
+            spins += 1
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertGreaterThan(probe.maximum, 0, "Export should report progress before cancellation")
         await engine.cancelActiveExport()
 
         do {

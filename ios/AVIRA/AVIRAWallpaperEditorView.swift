@@ -392,6 +392,13 @@ struct AVIRAWallpaperEditorView: View {
                 Text("AVIRA needs permission to save wallpapers to your photo library. Open Settings to grant access.")
             }
         }
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            guard !model.hasSource,
+                  let idx = args.firstIndex(of: "-avira-seed-wallpaper"), idx + 1 < args.count,
+                  let image = UIImage(contentsOfFile: args[idx + 1]) else { return }
+            model.selectImage(image)
+        }
         .onChange(of: selectedPhotoItem) { newItem in
             loadPhotoItem(newItem)
         }

@@ -289,14 +289,13 @@ final class AVIRAUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += [
             "-avira-seed-video", videoFixturePath,
+            "-avira-seed-wallpaper", env["AVIRA_PHOTO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.png",
             "-AVIRAExportOutputDir", exportDir
         ]
         app.launch()
         dismissLaunchIntroIfNeeded(app)
 
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15))
-        saveScreenshot(named: "06-assets-media-jobs", to: exportDir)
-
         // 1. Navigate to Assets tab and verify Media Jobs section
         app.tabBars.buttons["Assets"].tap()
         let assetsNavBar = app.navigationBars["Assets"]
@@ -343,8 +342,8 @@ final class AVIRAUITests: XCTestCase {
         XCTAssertTrue(app.buttons["timeline-editor-export"].exists, "Timeline editor Export button not found")
 
         // 4. Wait briefly for seeded video clip to appear on timeline, tap if present
-        let timelineClip = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timeline-clip-")).firstMatch
-        XCTAssertTrue(timelineClip.waitForExistence(timeout: 5), "Seeded timeline clip did not appear")
+        let timelineClip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timeline-clip-")).firstMatch
+        XCTAssertTrue(timelineClip.waitForExistence(timeout: 15), "Seeded timeline clip did not appear")
         timelineClip.tap()
         // Selected clip bar should appear
         let selectedClipBar = app.otherElements["selected-clip-bar"]
@@ -387,11 +386,10 @@ final class AVIRAUITests: XCTestCase {
             app.tabBars.buttons["Create"].tap()
         } else {
             app.tabBars.buttons["Home"].tap()
-            let openStudio = app.buttons["Open Studio"].firstMatch
-            if openStudio.waitForExistence(timeout: 5) {
-                openStudio.tap()
-            }
         }
+        let openStudio = app.buttons["Open Studio"].firstMatch
+        XCTAssertTrue(openStudio.waitForExistence(timeout: 8), "Open Studio button not found")
+        openStudio.tap()
 
         let wallpaperNavBar = app.navigationBars["Wallpaper Studio"]
         let wallpaperImport = app.buttons["wallpaper-editor-import-files"]

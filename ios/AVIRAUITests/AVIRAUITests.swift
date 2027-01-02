@@ -412,4 +412,36 @@ final class AVIRAUITests: XCTestCase {
 
         app.buttons["wallpaper-editor-close"].tap()
     }
+
+    /// Phase 11: the centralized SF Symbol catalog must resolve every
+    /// semantic mapping on the real simulator runtime. The diagnostics
+    /// screen renders each catalog symbol live and reports MISSING counts,
+    /// so a renamed or unavailable symbol fails CI instead of silently
+    /// rendering a blank glyph in the interface.
+    @MainActor
+    func testPhase11SymbolCatalogResolvesOnSimulatorRuntime() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [AVIRASymbolDiagnosticsLaunchArgument]
+        app.launch()
+
+        let status = app.staticTexts["symbol-diagnostics-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 15), "Symbol diagnostics screen did not appear")
+        XCTAssertTrue(status.exists, "Symbol diagnostics status row is missing")
+
+        let summary = status.label
+        XCTAssertTrue(
+            summary.contains("MISSING 0"),
+            "Symbol catalog has unresolved entries on this runtime: \(summary)"
+        )
+        XCTAssertTrue(
+            summary.contains("TOTAL "),
+            "Symbol diagnostics did not report the catalog total: \(summary)"
+        )
+        saveScreenshot(named: "10-symbol-diagnostics", to: nil)
+    }
 }
+
+/// The diagnostics launch argument lives in the app target, which the UI
+/// test bundle cannot import; the string is duplicated here on purpose and
+/// checked against the app's public constant name in review.
+private let AVIRASymbolDiagnosticsLaunchArgument = "-AVIRASymbolDiagnostics"

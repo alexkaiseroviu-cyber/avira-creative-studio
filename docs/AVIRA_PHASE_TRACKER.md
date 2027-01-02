@@ -2,7 +2,7 @@
 
 **Last updated:** 2027-01-02
 **Tracking issue:** [#64](https://github.com/alexkaiseroviu-cyber/avira-creative-studio/issues/64)
-**Integration:** PR #107 merged (`aa65b97`); PR #108 (`migration/reconcile-105-onto-main`) open on top of `main`
+**Integration:** PR #107 merged (`aa65b97`); PR #109 (Phase 10) merged (`20a0377`); Phase 11 (SF Symbols iconography) on `feat/phase-11-sf-symbols`
 
 Status values: `done` | `in_progress` | `blocked` | `not_started`
 
@@ -72,4 +72,52 @@ A successful compile is necessary but insufficient. Media correctness, persisten
 - Physical-device media playback/export validation (codec, thermal, battery, real PhotoKit prompts)
 - Signed distribution archive + TestFlight internal testing
 - App Store Connect metadata, privacy declarations final audit, reviewer notes
-- Multi-track compositing, transitions UI, audio tracks, captions, effects (Phase 11)
+- Multi-track compositing, transitions UI, audio tracks, captions, effects (Phase 12)
+
+---
+
+## Phase 11 — Apple SF Symbols Integration, Native Iconography Standardization & Visual Consistency
+
+**Status:** Implemented; simulator CI verification recorded on the Phase 11 pull request. Physical-device rendering pending.
+
+| Deliverable | Status | Notes |
+|------|--------|-------|
+| Complete icon inventory of the active native interface (~50 distinct SF Symbols across 7 view files + design system) | **done** | Audited every `Image(systemName:)`, `Label(systemImage:)` call site in `ios/AVIRA/**`; no emoji-as-icons found; legacy Ionicons/RN SVG usage confirmed unreachable from the SwiftUI launch path |
+| Centralized semantic catalog `AVIRASymbol` (Swift package) | **done** | `native/AVIRAStudioCore/Sources/AVIRAStudioCore/AVIRASymbolCatalog.swift`; semantic cases, per-case symbol name, availability fallback, VoiceOver label, decorative flag, category |
+| Reusable `AVIRASymbolView` + `AVIRASymbolResolver` + `AVIRASymbolAudit` | **done** | `ios/AVIRA/DesignSystem/AVIRASymbols.swift`; availability-aware fallback, decorative handling, zero-literal rendering |
+| All raw `Image(systemName: "…")` literals removed from `ios/AVIRA/**` | **done** | Every glyph resolves through the catalog (verified by repo search: 0 raw literals remain) |
+| Brand-mark correction: `square.on.rectangle.rotated` replaced with original vector artwork | **done** | `AVIRAKineticPrismArtwork` (shared facet geometry, two palettes); `AVIRAPrismMark` and `AVIRANativePrismMark` both render it; VoiceOver previously announced the system glyph, now correctly labeled/hidden |
+| Symbol selection corrections | **done** | Timeline reorder `arrow.up/down` → `arrow.left/right` (earlier/later in time); rotate buttons gained `rotate.left`/`rotate.right`; status/job/failure glyphs standardized |
+| Availability verification at deployment target iOS 16.4 | **done** | All names verified against SF Symbols release data (≤ 4.1) except `photo.badge.plus` (5.0 / iOS 17) which declares the `photo.on.rectangle` fallback |
+| Package tests for every mapping (structural + runtime `UIImage`/`NSImage` resolution) | **done** | `AVIRASymbolCatalogTests` runs on macOS and iOS Simulator CI jobs |
+| Runtime diagnostics screen `-AVIRASymbolDiagnostics` + UI test asserting `MISSING 0` | **done** | `AVIRASymbolDiagnosticsView` renders every catalog symbol live; `testPhase11SymbolCatalogResolvesOnSimulatorRuntime` fails CI on any unresolved mapping |
+| Iconography standard document | **done** | `docs/AVIRA_ICONOGRAPHY_STANDARD.md` |
+| Pro Darkroom visual direction | **preserved** | No palette, gradient, or typography changes beyond the brand-mark artwork correction |
+
+**Remaining (not Phase 11 scope):**
+- Physical-device rendering of the icon system
+- Legacy RN icon infrastructure retirement (see the standard's "Legacy icon dependencies remaining" section; blocked on issue #64 rule 8)
+
+---
+
+## Phase 12 — Professional Creative Effects, Color Grading, Transitions & Motion Engine
+
+**Status:** Implemented; rendered in preview and export; verified by package tests and the CI simulator export test (frame-level render proof). Physical-device verification pending.
+
+| Deliverable | Status | Notes |
+|------|--------|-------|
+| Native video renderer for effects/grades/keyframes/transitions (`AVIRATransitionCompositor`, custom Core Image `AVVideoCompositing`) | **done** | One renderer attached to both the AVPlayerItem and the AVAssetExportSession — preview/export parity by construction |
+| Per-clip color grade rendered (exposure/contrast/saturation/temperature) | **done** | Previously diagnostic-only `colorGradeNotRendered`; diagnostic removed |
+| Timeline transitions rendered (cross dissolve, fades, dips, wipes, zoom, blur + easing) | **done** | Previously diagnostic-only `transitionsNotRendered`; outgoing source extended into the window; unsupported types fall back explicitly |
+| Keyframes rendered: opacity, scale, rotation, position (Core Image per frame), volume (audio mix ramps) | **done** | Previously diagnostic-only `keyframesNotRendered` |
+| Per-clip effect stack (vignette, film grain, gaussian blur, sharpen, bloom) with order/enable/bypass/remove | **done** | New optional schema field, backward-compatible decode; reducer actions added |
+| Audio: volume keyframes and transition cross-fades via `AVMutableAudioMix` | **done** | Mix attached to player item and export session |
+| Photo adjustments extended (tint, highlights, shadows, vibrance, sharpness, clarity) | **done** | Rendered in preview and full-resolution export via the same engine |
+| Photo creative effects stack (vignette, film grain, bloom, glow, gaussian blur, chromatic aberration, halation, monochrome) | **done** | Ordered, intensity-rated, enable/bypass, reorder, remove |
+| Filter library (21 presets / 10 categories, intensity-blended, editable) | **done** | Presets stored as recipes; distinctness enforced by test |
+| Photo editor effects workspace + looks library UI | **done** | Grouped Light/Colour/Detail adjustments, effect rows, category picker, before/after via undo; Pro Darkroom identity preserved |
+| Timeline clip inspector (grade sliders, transition picker + duration, effect stack, keyframes) | **done** | All edits route through `AVIRATimelineReducer` (undo/redo/persistence/revision) |
+| Frame-level render proof test (export → decode frames → transition/grade changed pixels) | **done** | `AVIRAPhase12ExportTests`; runs in the CI simulator job |
+| Effects & rendering standard document | **done** | `docs/AVIRA_EFFECTS_RENDERING_STANDARD.md` |
+| RGB curves / tone curves / HSL / selective color / split toning / LUT | **not implemented** | Explicitly documented; no placeholder controls |
+| Wallpaper effects, masking/compositing layers, object tracking | **not implemented** | Next slices; documented in the standard |

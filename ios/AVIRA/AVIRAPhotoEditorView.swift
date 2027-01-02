@@ -87,7 +87,65 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     var canExport: Bool { hasSource && !isLoadingSource && !isExporting && !isSavingToPhotos }
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
-    var hasAdjustments: Bool { !document.adjustments.isIdentity || document.crop != .default }
+    var hasAdjustments: Bool {
+        !document.adjustments.isIdentity || document.crop != .default || !document.effects.isEmpty
+    }
+
+    // MARK: - Phase 12: effects, filter library
+
+    /// Applies a filter-library preset as one undoable edit.
+    func applyFilterPreset(_ preset: AVIRAFilterPreset, intensity: Int = 100) {
+        history.record(document.editSnapshot)
+        document.applyFilterPreset(preset, intensity: intensity)
+        AVIRADesignSystem.haptic(.light)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    /// Re-blends the active filter preset to a new intensity (one undo entry
+    /// per committed drag).
+    func setFilterIntensity(_ value: Int) {
+        history.record(document.editSnapshot)
+        document.setFilterIntensity(to: value)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    func addEffect(_ kind: AVIRAPhotoEffectKind, intensity: Int = 50) {
+        history.record(document.editSnapshot)
+        document.addEffect(kind, intensity: intensity)
+        AVIRADesignSystem.haptic(.light)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    func setEffectIntensity(id: String, to value: Int) {
+        history.record(document.editSnapshot)
+        document.setEffectIntensity(id: id, to: value)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    func setEffectEnabled(id: String, isEnabled: Bool) {
+        history.record(document.editSnapshot)
+        document.setEffectEnabled(id: id, isEnabled: isEnabled)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    func moveEffect(id: String, deltaSteps: Int) {
+        history.record(document.editSnapshot)
+        document.moveEffect(id: id, deltaSteps: deltaSteps)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
+
+    func removeEffect(id: String) {
+        history.record(document.editSnapshot)
+        document.removeEffect(id: id)
+        persistDocumentOnly()
+        scheduleRender(immediate: true)
+    }
 
     /// Live output dimensions badge computed from the full-resolution source and current crop.
     var outputSummaryLabel: String? {
@@ -546,19 +604,19 @@ struct AVIRAPhotoEditorView: View {
                         Button {
                             model.undo()
                         } label: {
-                            Image(systemName: "arrow.uturn.backward")
+                            Image(systemName: AVIRASymbol.editorUndo.symbolName)
                         }
                         .disabled(!model.canUndo)
-                        .accessibilityLabel("Undo")
+                        .accessibilityLabel(AVIRASymbol.editorUndo.accessibilityLabel ?? "Undo")
                         .accessibilityIdentifier("photo-editor-undo")
 
                         Button {
                             model.redo()
                         } label: {
-                            Image(systemName: "arrow.uturn.forward")
+                            Image(systemName: AVIRASymbol.editorRedo.symbolName)
                         }
                         .disabled(!model.canRedo)
-                        .accessibilityLabel("Redo")
+                        .accessibilityLabel(AVIRASymbol.editorRedo.accessibilityLabel ?? "Redo")
                         .accessibilityIdentifier("photo-editor-redo")
 
                         Button("Reset") {
@@ -695,8 +753,10 @@ struct AVIRAPhotoEditorView: View {
                     AVIRAStatusBanner(kind: .success(notice))
                         .accessibilityIdentifier("photo-editor-notice-banner")
                 }
+                filterLibrarySection
                 presetsSection
                 adjustmentsSection
+                effectsSection
                 cropSection
                 saveSection
             }
@@ -735,9 +795,7 @@ struct AVIRAPhotoEditorView: View {
                     model.clearSource()
                     selectedPhotoItem = nil
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(AVIRADesignSystem.secondaryText)
-                        .font(.title3)
+                    AVIRASymbolView(symbol: .editorClearSource, size: 22, weight: .regular, tint: AVIRADesignSystem.secondaryText)
                 }
                 .padding(12)
                 .accessibilityLabel("Clear photo")
@@ -746,7 +804,7 @@ struct AVIRAPhotoEditorView: View {
 
             if let summary = model.outputSummaryLabel {
                 HStack {
-                    Label(summary, systemImage: "aspectratio")
+                    Label(summary, systemImage: AVIRASymbol.editorOutputDimensions.symbolName)
                         .font(AVIRADesignSystem.captionFont)
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                         .monospacedDigit()
@@ -784,16 +842,186 @@ struct AVIRAPhotoEditorView: View {
         }
     }
 
-    // MARK: - Adjustments
+    // MARK: - Filter library (Phase 12)
+
+    @State private var selectedFilterCategory: AVIRAFilterCategory = .cinematic
+
+    private static let adjustmentLabels: [AVIRAPhotoAdjustmentKey: (label: String, detail: String)] = [
+        .exposure: ("Exposure", "Overall light"),
+        .brightness: ("Brightness", "Midtone lift"),
+        .contrast: ("Contrast", "Depth & separation"),
+        .highlights: ("Highlights", "Bright-area recovery"),
+        .shadows: ("Shadows", "Dark-area lift"),
+        .saturation: ("Saturation", "Colour intensity"),
+        .vibrance: ("Vibrance", "Muted-colour boost"),
+        .warmth: ("Warmth", "Temperature shift"),
+        .tint: ("Tint", "Green–magenta shift"),
+        .sharpness: ("Sharpness", "Edge definition"),
+        .clarity: ("Clarity", "Local contrast"),
+    ]
+
+    private var filterLibrarySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AVIRASectionHeader(title: "Looks")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(AVIRAFilterCategory.allCases, id: \.self) { category in
+                        Button {
+                            selectedFilterCategory = category
+                        } label: {
+                            Text(category.label)
+                                .font(AVIRADesignSystem.captionFont.weight(selectedFilterCategory == category ? .bold : .medium))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule().fill(
+                                        selectedFilterCategory == category
+                                            ? AVIRADesignSystem.accent
+                                            : AVIRADesignSystem.raised
+                                    )
+                                )
+                                .foregroundStyle(
+                                    selectedFilterCategory == category
+                                        ? Color.black.opacity(0.85)
+                                        : AVIRADesignSystem.primaryText
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(category.label) filter category")
+                        .accessibilityAddTraits(selectedFilterCategory == category ? [.isSelected] : [])
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 10) {
+                ForEach(AVIRAFilterLibrary.presets(in: selectedFilterCategory)) { preset in
+                    Button {
+                        model.applyFilterPreset(preset, intensity: 100)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(preset.name)
+                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                .foregroundStyle(
+                                    model.document.activeFilterPresetID == preset.id
+                                        ? .black.opacity(0.85)
+                                        : AVIRADesignSystem.primaryText
+                                )
+                            Text(preset.category.label)
+                                .font(AVIRADesignSystem.captionFont)
+                                .foregroundStyle(
+                                    model.document.activeFilterPresetID == preset.id
+                                        ? .black.opacity(0.65)
+                                        : AVIRADesignSystem.secondaryText
+                                )
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(
+                                    model.document.activeFilterPresetID == preset.id
+                                        ? AVIRADesignSystem.accent
+                                        : AVIRADesignSystem.raised
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Apply \(preset.name) look")
+                    .accessibilityAddTraits(model.document.activeFilterPresetID == preset.id ? [.isSelected] : [])
+                    .accessibilityIdentifier("photo-look-\(preset.id)")
+                }
+            }
+            if let presetID = model.document.activeFilterPresetID,
+               let preset = AVIRAFilterLibrary.preset(id: presetID) {
+                HStack {
+                    Text("\(preset.name) intensity")
+                        .font(AVIRADesignSystem.captionFont)
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    Slider(
+                        value: Binding(
+                            get: { Double(model.document.filterIntensity) },
+                            set: { newValue in
+                                let committed = Int(newValue.rounded())
+                                guard committed != model.document.filterIntensity else { return }
+                                model.setFilterIntensity(committed)
+                            }
+                        ),
+                        in: 0...100
+                    )
+                    .tint(AVIRADesignSystem.accent)
+                    .accessibilityLabel("\(preset.name) intensity")
+                    Text("\(model.document.filterIntensity)%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(AVIRADesignSystem.accent)
+                        .frame(width: 36)
+                        .monospacedDigit()
+                }
+                .accessibilityIdentifier("photo-look-intensity")
+            }
+        }
+    }
+
+    // MARK: - Adjustments (grouped: Light / Colour / Detail)
 
     private var adjustmentsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AVIRASectionHeader(title: "Adjust")
-            adjustmentSlider(.exposure, label: "Exposure", detail: "Overall light")
-            adjustmentSlider(.brightness, label: "Brightness", detail: "Midtone lift")
-            adjustmentSlider(.contrast, label: "Contrast", detail: "Depth & separation")
-            adjustmentSlider(.saturation, label: "Saturation", detail: "Colour intensity")
-            adjustmentSlider(.warmth, label: "Warmth", detail: "Temperature shift")
+            ForEach(AVIRAPhotoAdjustmentGroup.allCases, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 14) {
+                    AVIRASectionHeader(title: group.rawValue == "color" ? "Colour" : group.rawValue.capitalized)
+                    ForEach(group.keys, id: \.self) { key in
+                        if let labels = Self.adjustmentLabels[key] {
+                            adjustmentSlider(key, label: labels.label, detail: labels.detail)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Creative effects stack (Phase 12)
+
+    private var effectsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AVIRASectionHeader(title: "Effects")
+            if model.document.effects.isEmpty {
+                Text("Add film grain, vignette, bloom, glow, blur, halation or chromatic aberration. Effects stack in order and stay editable.")
+                    .font(AVIRADesignSystem.captionFont)
+                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+            }
+            ForEach(model.document.effects) { effect in
+                PhotoEffectRow(
+                    effect: effect,
+                    onIntensity: { intensity in
+                        model.setEffectIntensity(id: effect.id, to: intensity)
+                    },
+                    onToggle: { enabled in
+                        model.setEffectEnabled(id: effect.id, isEnabled: enabled)
+                    },
+                    onMove: { steps in
+                        model.moveEffect(id: effect.id, deltaSteps: steps)
+                    },
+                    onRemove: {
+                        model.removeEffect(id: effect.id)
+                    }
+                )
+            }
+            Menu {
+                ForEach(AVIRAPhotoEffectKind.allCases, id: \.self) { kind in
+                    Button(kind.label) {
+                        model.addEffect(kind)
+                    }
+                }
+            } label: {
+                Label("Add Effect", systemImage: AVIRASymbol.actionCreate.symbolName)
+                    .font(AVIRADesignSystem.captionFont.weight(.medium))
+                    .foregroundStyle(AVIRADesignSystem.accent)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(AVIRADesignSystem.raised)
+                    )
+            }
+            .accessibilityIdentifier("photo-add-effect")
         }
     }
 
@@ -876,12 +1104,12 @@ struct AVIRAPhotoEditorView: View {
                 }
             }
             HStack(spacing: 12) {
-                AVIRAGhostButton(title: "Rotate Left") {
+                AVIRAGhostButton(title: "Rotate Left", symbol: .photoRotateLeft) {
                     model.rotate(direction: .counterClockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-left")
 
-                AVIRAGhostButton(title: "Rotate Right") {
+                AVIRAGhostButton(title: "Rotate Right", symbol: .photoRotateRight) {
                     model.rotate(direction: .clockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-right")
@@ -963,5 +1191,90 @@ struct AVIRAPhotoEditorView: View {
             }
             .accessibilityIdentifier("photo-editor-choose-different")
         }
+    }
+}
+
+// MARK: - Effect stack row (Phase 12)
+
+/// One entry of the photo editor's ordered effect stack: enable toggle,
+/// committed-on-drag-end intensity slider, reorder controls, and removal.
+/// A slider drag is one undo entry, matching the adjustment sliders.
+private struct PhotoEffectRow: View {
+    let effect: AVIRAPhotoEffect
+    let onIntensity: (Int) -> Void
+    let onToggle: (Bool) -> Void
+    let onMove: (Int) -> Void
+    let onRemove: () -> Void
+
+    @State private var dragIntensity: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(effect.kind.label)
+                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                    .foregroundStyle(effect.isEnabled ? AVIRADesignSystem.primaryText : AVIRADesignSystem.secondaryText)
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { effect.isEnabled },
+                    set: { onToggle($0) }
+                ))
+                .labelsHidden()
+                .tint(AVIRADesignSystem.accent)
+                .accessibilityLabel("\(effect.kind.label) enabled")
+            }
+            HStack {
+                Slider(
+                    value: Binding(
+                        get: { Double(dragIntensity ?? effect.intensity) },
+                        set: { dragIntensity = Int($0.rounded()) }
+                    ),
+                    in: 0...100
+                ) { editing in
+                    if !editing, let committed = dragIntensity {
+                        dragIntensity = nil
+                        onIntensity(committed)
+                    }
+                }
+                .tint(AVIRADesignSystem.accent)
+                .disabled(!effect.isEnabled)
+                .accessibilityLabel("\(effect.kind.label) intensity")
+                Text("\(dragIntensity ?? effect.intensity)%")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.accent)
+                    .frame(width: 36)
+                    .monospacedDigit()
+            }
+            HStack(spacing: 14) {
+                Button {
+                    onMove(-1)
+                } label: {
+                    Image(systemName: AVIRASymbol.actionRevealDetail.symbolName)
+                        .rotationEffect(.degrees(-90))
+                }
+                .accessibilityLabel("Move \(effect.kind.label) earlier in the stack")
+                Button {
+                    onMove(1)
+                } label: {
+                    Image(systemName: AVIRASymbol.actionRevealDetail.symbolName)
+                        .rotationEffect(.degrees(90))
+                }
+                .accessibilityLabel("Move \(effect.kind.label) later in the stack")
+                Spacer()
+                Button("Remove", role: .destructive) {
+                    onRemove()
+                }
+                .font(AVIRADesignSystem.captionFont)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(AVIRADesignSystem.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+                )
+        )
     }
 }

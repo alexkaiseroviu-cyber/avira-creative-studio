@@ -46,6 +46,7 @@ public struct AVIRAExportPlan {
     public let request: AVIRAExportRequest
     public let composition: AVMutableComposition
     public let videoComposition: AVMutableVideoComposition?
+    public let audioMix: AVMutableAudioMix?
     public let outputURL: URL
     public let expectedDurationUs: Int64
     public let estimatedBytes: Int64
@@ -149,6 +150,7 @@ public actor AVIRAExportEngine {
             request: request,
             composition: plan.composition,
             videoComposition: plan.videoComposition,
+            audioMix: plan.audioMix,
             outputURL: outputURL,
             expectedDurationUs: expectedDuration,
             estimatedBytes: estimated,
@@ -185,6 +187,9 @@ public actor AVIRAExportEngine {
         session.shouldOptimizeForNetworkUse = true
         if let videoComposition = plan.videoComposition {
             session.videoComposition = videoComposition
+        }
+        if let audioMix = plan.audioMix {
+            session.audioMix = audioMix
         }
         if let range = plan.request.rangeUs {
             session.timeRange = CMTimeRange(

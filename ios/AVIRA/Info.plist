@@ -82,6 +82,12 @@
 	<string>AVIRA saves rendered photos, videos, and wallpapers to your photo library when you export them.</string>
 	<key>CFBundleURLTypes</key>
 	<array><dict><key>CFBundleURLSchemes</key><array><string>manus109812631863021</string></array></dict></array>
+	<key>AVIRAOAuthPortalURL</key>
+	<string></string>
+	<key>AVIRAOAuthAppID</key>
+	<string></string>
+	<key>AVIRAAPIBaseURL</key>
+	<string></string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AVIRAStudioSansPrototype-Regular.ttf</string>

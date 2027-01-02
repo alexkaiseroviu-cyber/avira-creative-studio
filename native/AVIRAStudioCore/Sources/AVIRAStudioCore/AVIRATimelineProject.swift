@@ -165,6 +165,52 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
     public var transitionOut: AVIRAClipTransition?
     public var keyframes: [AVIRAKeyframe]
 
+    public init(
+        id: String,
+        kind: AVIRAClipKind,
+        name: String = "Untitled clip",
+        assetId: String? = nil,
+        sourceUri: String? = nil,
+        sourceKind: AVIRASourceKind? = nil,
+        sourceStartUs: Int64? = 0,
+        startUs: Int64,
+        durationUs: Int64,
+        color: String = "#808080",
+        text: String? = nil,
+        positionX: Double = 0.5,
+        positionY: Double = 0.5,
+        opacity: Double = 1,
+        scale: Double? = nil,
+        rotation: Double? = nil,
+        volume: Double? = nil,
+        colorGrade: AVIRAClipColorGrade? = nil,
+        transitionIn: AVIRAClipTransition? = nil,
+        transitionOut: AVIRAClipTransition? = nil,
+        keyframes: [AVIRAKeyframe] = []
+    ) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.assetId = assetId
+        self.sourceUri = sourceUri
+        self.sourceKind = sourceKind
+        self.sourceStartUs = sourceStartUs
+        self.startUs = startUs
+        self.durationUs = durationUs
+        self.color = color
+        self.text = text
+        self.positionX = positionX
+        self.positionY = positionY
+        self.opacity = opacity
+        self.scale = scale
+        self.rotation = rotation
+        self.volume = volume
+        self.colorGrade = colorGrade
+        self.transitionIn = transitionIn
+        self.transitionOut = transitionOut
+        self.keyframes = keyframes
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, kind, name, assetId, sourceUri, sourceKind, sourceStartUs, startUs, durationUs
         case color, text, positionX, positionY, opacity, scale, rotation, volume, colorGrade
@@ -261,6 +307,40 @@ public struct AVIRATimelineAsset: Codable, Equatable, Sendable {
     public var hash: String?
     public var probe: AVIRAJSONValue?
     public var lastSeenAt: String?
+
+    public init(
+        id: String,
+        kind: AVIRAMediaAssetKind,
+        uri: String,
+        name: String,
+        durationUs: Int64? = nil,
+        metadata: [String: AVIRAJSONValue]? = nil,
+        originalUri: String? = nil,
+        durableUri: String? = nil,
+        proxyUri: String? = nil,
+        waveformUri: String? = nil,
+        status: AVIRAMediaAssetStatus? = nil,
+        sizeBytes: Int64? = nil,
+        hash: String? = nil,
+        probe: AVIRAJSONValue? = nil,
+        lastSeenAt: String? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.uri = uri
+        self.name = name
+        self.durationUs = durationUs
+        self.metadata = metadata
+        self.originalUri = originalUri
+        self.durableUri = durableUri
+        self.proxyUri = proxyUri
+        self.waveformUri = waveformUri
+        self.status = status
+        self.sizeBytes = sizeBytes
+        self.hash = hash
+        self.probe = probe
+        self.lastSeenAt = lastSeenAt
+    }
 }
 
 public struct AVIRATimelineMarker: Codable, Equatable, Sendable {

@@ -10,7 +10,7 @@ This is the first C++17 foundation for A.V.I.R.A.'s future native media engine.
 - Portable static-library build through CMake.
 - No UI or project-document ownership.
 
-The TypeScript timeline reducer remains the source of truth for editing semantics. Swift and Kotlin adapters will later expose this core to React Native through the contract in `features/media/native-engine.ts`.
+The TypeScript timeline reducer remains the source of truth for editing semantics. The Swift adapter (iOS only) will later expose this core to React Native through the contract in `features/media/native-engine.ts`.
 
 ## Planned expansion
 

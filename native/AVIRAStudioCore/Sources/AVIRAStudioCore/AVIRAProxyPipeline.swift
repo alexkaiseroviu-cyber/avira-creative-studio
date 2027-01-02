@@ -148,9 +148,15 @@ public actor AVIRAProxyEngine {
             throw AVIRAProxyError.cancelled
         }
 
-        let temporaryURL = cacheDirectory
-            .appendingPathComponent(".avira-proxy-\(UUID().uuidString).tmp")
-            .appendingPathExtension("mp4")
+        // Work-in-progress output lives in the system temporary directory, not
+        // in the proxy cache: AVFoundation can hold the output file for a few
+        // seconds after cancellation, and the cache must only ever contain
+        // finished proxies and their sidecars.
+        let workDirectory = fileManager.temporaryDirectory
+            .appendingPathComponent("avira-proxy-work", isDirectory: true)
+        try fileManager.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        let temporaryURL = workDirectory
+            .appendingPathComponent(".avira-proxy-\(UUID().uuidString).tmp.mp4")
         session.outputURL = temporaryURL
         session.outputFileType = .mp4
         session.shouldOptimizeForNetworkUse = true
@@ -415,7 +421,7 @@ public actor AVIRAProxyEngine {
     /// actually begins.
     private func waitForSessionToFinish(
         _ session: AVAssetExportSession,
-        timeoutNanoseconds: UInt64 = 25_000_000_000
+        timeoutNanoseconds: UInt64 = 5_000_000_000
     ) async {
         let deadline = Date().addingTimeInterval(Double(timeoutNanoseconds) / 1_000_000_000)
         var lastCancel = Date()

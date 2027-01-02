@@ -148,9 +148,15 @@ public actor AVIRAProxyEngine {
             throw AVIRAProxyError.cancelled
         }
 
-        let temporaryURL = cacheDirectory
-            .appendingPathComponent(".avira-proxy-\(UUID().uuidString).tmp")
-            .appendingPathExtension("mp4")
+        // Work-in-progress output lives in the system temporary directory, not
+        // in the proxy cache: AVFoundation can hold the output file for a few
+        // seconds after cancellation, and the cache must only ever contain
+        // finished proxies and their sidecars.
+        let workDirectory = fileManager.temporaryDirectory
+            .appendingPathComponent("avira-proxy-work", isDirectory: true)
+        try fileManager.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        let temporaryURL = workDirectory
+            .appendingPathComponent(".avira-proxy-\(UUID().uuidString).tmp.mp4")
         session.outputURL = temporaryURL
         session.outputFileType = .mp4
         session.shouldOptimizeForNetworkUse = true
@@ -158,6 +164,9 @@ public actor AVIRAProxyEngine {
         do {
             try await runSession(session, start: start, onProgress: onProgress)
         } catch {
+            if cancellationRequested {
+                await waitForSessionToFinish(session)
+            }
             await removeTemporaryFile(temporaryURL)
             if cancellationRequested { throw AVIRAProxyError.cancelled }
             throw error
@@ -166,6 +175,7 @@ public actor AVIRAProxyEngine {
         // A cancellation that raced the encoder finishing must still leave no
         // proxy behind.
         if cancellationRequested {
+            await waitForSessionToFinish(session)
             await removeTemporaryFile(temporaryURL)
             throw AVIRAProxyError.cancelled
         }
@@ -368,15 +378,66 @@ public actor AVIRAProxyEngine {
         }
     }
 
-    /// Removes a temporary proxy output file, retrying briefly in case
-    /// AVAssetExportSession's writer queue finishes closing the file handle
-    /// slightly after `exportAsynchronously` invokes its completion handler.
+    /// Removes a temporary proxy output file once the export session has
+    /// settled. If the simulator's encoder still holds the file open, the
+    /// partial output is moved out of the proxy cache into a quarantine
+    /// directory for deferred deletion so the cache itself stays clean.
     private func removeTemporaryFile(_ url: URL) async {
-        for _ in 0..<12 {
-            if !fileManager.fileExists(atPath: url.path) { return }
-            try? fileManager.removeItem(at: url)
-            if !fileManager.fileExists(atPath: url.path) { return }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+        var absentChecks = 0
+        for _ in 0..<100 {
+            if fileManager.fileExists(atPath: url.path) {
+                absentChecks = 0
+                try? fileManager.removeItem(at: url)
+                if fileManager.fileExists(atPath: url.path) {
+                    if moveToQuarantine(url) { return }
+                }
+            } else {
+                absentChecks += 1
+                if absentChecks >= 10 { return }
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    private func moveToQuarantine(_ url: URL) -> Bool {
+        let quarantine = fileManager.temporaryDirectory
+            .appendingPathComponent("avira-proxy-cleanup", isDirectory: true)
+        guard (try? fileManager.createDirectory(at: quarantine, withIntermediateDirectories: true)) != nil else {
+            return false
+        }
+        let destination = quarantine.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+        do {
+            try fileManager.moveItem(at: url, to: destination)
+        } catch {
+            return false
+        }
+        return !fileManager.fileExists(atPath: url.path)
+    }
+
+    /// After a cancel timeout resumes the caller before AVFoundation delivers
+    /// its completion handler, wait for the encoder to reach a terminal state
+    /// before deleting the temporary output. Repeated cancellation requests
+    /// cover simulators where the first cancel is dropped before the writer
+    /// actually begins.
+    private func waitForSessionToFinish(
+        _ session: AVAssetExportSession,
+        timeoutNanoseconds: UInt64 = 5_000_000_000
+    ) async {
+        let deadline = Date().addingTimeInterval(Double(timeoutNanoseconds) / 1_000_000_000)
+        var lastCancel = Date()
+        while Date() < deadline {
+            switch session.status {
+            case .completed, .cancelled, .failed:
+                return
+            case .unknown, .waiting, .exporting:
+                if Date().timeIntervalSince(lastCancel) >= 0.5 {
+                    session.cancelExport()
+                    lastCancel = Date()
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            @unknown default:
+                return
+            }
         }
     }
 

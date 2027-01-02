@@ -77,19 +77,25 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
     public static let fps2997 = try! AVIRATimebase(num: 30_000, den: 1_001)
     public static let fps5994 = try! AVIRATimebase(num: 60_000, den: 1_001)
 
+    /// Exact frame duration in microseconds. May be fractional (e.g. 30000/1001).
+    public var frameDurationUs: Double {
+        Double(den) * 1_000_000 / Double(num)
+    }
+
+    /// Microseconds at the start of `frameIndex`: the first whole microsecond
+    /// belonging to that frame (ceiling of the exact rational instant). Twin of
+    /// TypeScript `frameIndexToUs` and C++ `frame_time_us_rational`.
     public func frameStartMicroseconds(_ frameIndex: Int64) -> Int64 {
         guard frameIndex > 0 else { return 0 }
-
+        let numeratorRate = Int64(num)
         let (scaledDenominator, denominatorOverflow) = Int64(den).multipliedReportingOverflow(by: 1_000_000)
         if !denominatorOverflow {
             let (product, productOverflow) = frameIndex.multipliedReportingOverflow(by: scaledDenominator)
             if !productOverflow {
-                let divisor = Int64(num)
-                let quotient = product / divisor
-                let remainder = product % divisor
-                if remainder == 0 { return quotient }
-                let (roundedUp, overflow) = quotient.addingReportingOverflow(1)
-                return overflow ? Int64.max : roundedUp
+                let (ceilingNumerator, ceilingOverflow) = product.addingReportingOverflow(numeratorRate - 1)
+                if !ceilingOverflow {
+                    return ceilingNumerator / numeratorRate
+                }
             }
         }
 
@@ -98,10 +104,29 @@ public struct AVIRATimebase: Codable, Equatable, Sendable {
         return max(0, Int64(ceil(value)))
     }
 
+    /// Index of the frame containing `microseconds` (floor). Integer arithmetic
+    /// matches TypeScript `usToFrameIndex`.
     public func frameIndex(containing microseconds: Int64) -> Int64 {
         guard microseconds > 0 else { return 0 }
+        let numeratorRate = Int64(num)
+        let (scaledDenominator, denominatorOverflow) = Int64(den).multipliedReportingOverflow(by: 1_000_000)
+        if !denominatorOverflow, scaledDenominator != 0 {
+            let (product, productOverflow) = microseconds.multipliedReportingOverflow(by: numeratorRate)
+            if !productOverflow {
+                return product / scaledDenominator
+            }
+        }
         let value = Double(microseconds) * Double(num) / (Double(den) * 1_000_000)
+        guard value.isFinite else { return Int64.max }
         return value >= Double(Int64.max) ? Int64.max : Int64(floor(value))
+    }
+
+    /// Snap a microsecond time to the nearest frame boundary of this timebase.
+    public func snapToFrameUs(_ microseconds: Int64) -> Int64 {
+        guard microseconds > 0 else { return 0 }
+        let index = (Double(microseconds) * Double(num) / (Double(den) * 1_000_000)).rounded()
+        guard index.isFinite, index < Double(Int64.max) else { return Int64.max }
+        return frameStartMicroseconds(Int64(index))
     }
 
     private static func gcd(_ lhs: Int, _ rhs: Int) -> Int {
@@ -128,6 +153,22 @@ public struct AVIRAKeyframe: Codable, Equatable, Sendable {
     public var value: Double
     public var interpolation: AVIRAKeyframeInterpolation?
     public var controlPoints: [Double]?
+
+    public init(
+        id: String,
+        parameter: AVIRAKeyframeParameter,
+        timeUs: Int64,
+        value: Double,
+        interpolation: AVIRAKeyframeInterpolation? = nil,
+        controlPoints: [Double]? = nil
+    ) {
+        self.id = id
+        self.parameter = parameter
+        self.timeUs = timeUs
+        self.value = value
+        self.interpolation = interpolation
+        self.controlPoints = controlPoints
+    }
 }
 
 public struct AVIRAClipColorGrade: Codable, Equatable, Sendable {
@@ -135,11 +176,25 @@ public struct AVIRAClipColorGrade: Codable, Equatable, Sendable {
     public var contrast: Double
     public var saturation: Double
     public var temperature: Double
+
+    public static let identity = AVIRAClipColorGrade(exposure: 0, contrast: 0, saturation: 0, temperature: 0)
+
+    public init(exposure: Double = 0, contrast: Double = 0, saturation: Double = 0, temperature: Double = 0) {
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
+    }
 }
 
 public struct AVIRAClipTransition: Codable, Equatable, Sendable {
     public var type: String
     public var durationUs: Int64
+
+    public init(type: String = "crossDissolve", durationUs: Int64) {
+        self.type = type
+        self.durationUs = durationUs
+    }
 }
 
 public struct AVIRATimelineClip: Codable, Equatable, Sendable {
@@ -510,6 +565,15 @@ public struct AVIRATimelineDocument: Codable, Equatable, Sendable {
             sequences = [AVIRATimelineSequence(id: activeSequenceId ?? "seq-main", name: "Main", tracks: tracks)]
             activeSequenceId = activeSequenceId ?? "seq-main"
         }
+    }
+
+    /// Explicit timebase wins, then integer frame rate, then 30 fps.
+    public var projectTimebase: AVIRATimebase {
+        if let timebase = settings?.timebase { return timebase }
+        if let frameRate = settings?.frameRate, let timebase = try? AVIRATimebase(num: frameRate, den: 1) {
+            return timebase
+        }
+        return .fps30
     }
 }
 

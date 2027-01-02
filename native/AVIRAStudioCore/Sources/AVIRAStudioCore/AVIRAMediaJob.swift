@@ -296,6 +296,7 @@ public actor AVIRAMediaJobQueue {
         entry.snapshot.errorCode = nil
         entry.snapshot.updatedAt = Date()
         entry.cleanupBox = CleanupBox()
+        entry.attempt += 1
         entries[id] = entry
         emit()
         pump()
@@ -317,6 +318,7 @@ public actor AVIRAMediaJobQueue {
         entry.snapshot.errorCode = nil
         entry.snapshot.updatedAt = Date()
         entry.cleanupBox = CleanupBox()
+        entry.attempt += 1
         entries[id] = entry
         emit()
         pump()
@@ -439,7 +441,17 @@ public actor AVIRAMediaJobQueue {
         guard var entry = entries[id] else { return }
         // A cancelled attempt can unwind after the job was retried; its late
         // completion must not overwrite the new attempt's state.
-        guard entry.attempt == attempt else { return }
+        guard entry.attempt == attempt else {
+            // The stale attempt still owns the serial slot until it unwinds.
+            // Release it so the retried job can start, without touching its state.
+            if runningJobID == id, entry.snapshot.state == .queued {
+                entry.task = nil
+                runningJobID = nil
+                entries[id] = entry
+                pump()
+            }
+            return
+        }
         entry.task = nil
         if runningJobID == id { runningJobID = nil }
         if entry.snapshot.state == .cancelled {

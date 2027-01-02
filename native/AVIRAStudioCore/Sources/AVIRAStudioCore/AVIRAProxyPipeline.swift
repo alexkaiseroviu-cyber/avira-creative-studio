@@ -373,14 +373,39 @@ public actor AVIRAProxyEngine {
     }
 
     /// Removes a temporary proxy output file once the export session has
-    /// settled. The retry window covers AVFoundation closing its writer queue
-    /// slightly after the session reports a terminal state.
+    /// settled. If the simulator's encoder still holds the file open, the
+    /// partial output is moved out of the proxy cache into a quarantine
+    /// directory for deferred deletion so the cache itself stays clean.
     private func removeTemporaryFile(_ url: URL) async {
-        for _ in 0..<50 {
-            if !fileManager.fileExists(atPath: url.path) { return }
-            try? fileManager.removeItem(at: url)
+        var absentChecks = 0
+        for _ in 0..<100 {
+            if fileManager.fileExists(atPath: url.path) {
+                absentChecks = 0
+                try? fileManager.removeItem(at: url)
+                if fileManager.fileExists(atPath: url.path) {
+                    if moveToQuarantine(url) { return }
+                }
+            } else {
+                absentChecks += 1
+                if absentChecks >= 10 { return }
+            }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
+    }
+
+    private func moveToQuarantine(_ url: URL) -> Bool {
+        let quarantine = fileManager.temporaryDirectory
+            .appendingPathComponent("avira-proxy-cleanup", isDirectory: true)
+        guard (try? fileManager.createDirectory(at: quarantine, withIntermediateDirectories: true)) != nil else {
+            return false
+        }
+        let destination = quarantine.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+        do {
+            try fileManager.moveItem(at: url, to: destination)
+        } catch {
+            return false
+        }
+        return !fileManager.fileExists(atPath: url.path)
     }
 
     /// After a cancel timeout resumes the caller before AVFoundation delivers

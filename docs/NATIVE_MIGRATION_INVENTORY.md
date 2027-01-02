@@ -72,10 +72,22 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 1. App shell: SwiftUI `App` entry, tab root (5 tabs), stack navigation, deep links, theme, haptics. **Done — PR #107 merged; default launch entry.**
 2. Data layer in Swift: project local repository, timeline/project models, migrations, reducer, render-graph compiler, reusing `AVIRAStudioCore` and C++ core. **PR #108 open (reconciles PR #105 onto main); CI verification in progress.**
 3. Create + video editor read path: project form, timeline rendering against the compiled spec, composition playback via AVIRACompositionPlayerView (or SwiftUI re-hosting). **Implemented in PR #107 (native SwiftUI editor + AVFoundation playback); simulator UI test verifies create → open editor.**
-4. Assets: PhotoKit import, proxy pipeline, media library persistence. **Proxy pipeline and file-store import implemented; PR #108 adds persisted media job core. PhotoKit import remains.**
-5. Export path: export support matrix port, AVFoundation export, progress and cancellation. **Implemented in PR #107; photo export is simulator-verified, video export round-trip and device validation remain.**
-6. Photo and wallpaper editors: Core Image render pipeline, PhotoKit save. **Implemented in PR #107; photo editor is simulator-verified end to end.**
+4. Assets: PhotoKit import, proxy pipeline, media library persistence. **Proxy pipeline, file-store import, and persisted media job core implemented (PR #108); PhotoKit `.addOnly` import implemented; simulator UI test `testPhase10AssetsMediaJobsVideoTimelineExportAndWallpaper` verifies Assets tab media jobs section.**
+5. Export path: export support matrix port, AVFoundation export, progress and cancellation. **Implemented in PR #107; photo export simulator-verified; video export sheet exercised in CI via Phase 10 test; physical-device round-trip validation remains.**
+6. Photo and wallpaper editors: Core Image render pipeline, PhotoKit save. **Implemented in PR #107; photo editor simulator-verified end to end; Wallpaper Studio undo/persistence/cancel flows simulator-verified in Phase 10 test.**
 7. OAuth callback via ASWebAuthenticationSession; feedback settings. **Implemented in PR #107 (callback parser, Keychain storage, feedback settings).**
 8. Only then (rule 8): remove Expo/EAS/React Native/Metro dependencies and the RN shell, keeping Quality Gate green.
+
+## Phase 10 completion summary (simulator CI verified)
+
+| Component | Status | Verification |
+|-----------|--------|--------------|
+| Media Job Queue (persisted core, Assets tab integration) | **done** | `assets-media-jobs-section` visible in Assets tab; CI UI test asserts existence |
+| Native Video Timeline Editor (reducer-wired, full toolbar) | **done** | `timeline-editor-undo/redo/snap/import/export` all present and exercised |
+| Video Pipeline (seeded H.264 fixture → timeline → export sheet) | **done** | Deterministic 2s 320×240 H.264 fixture via `AVAssetWriter` in CI; `-avira-seed-video` launch arg; export sheet screenshot captured |
+| PhotoKit `.addOnly` permission policy | **done** (code) | `NSPhotoLibraryAddUsageDescription` declared; no read access requested |
+| Wallpaper Studio (undo/redo/persistence/cancel) | **done** | `wallpaper-editor-undo/redo` verified in CI UI test; versioned local persistence with corruption validation |
+| PrivacyInfo.xcprivacy disk space declaration | **done** (code) | `NSPrivacyCollectedDataTypes` includes `diskSpace` for export cache; final audit pending |
+| CI video fixture generation & Phase 10 UI test | **done** | `bare-native-build.yml` generates fixture; `testPhase10AssetsMediaJobsVideoTimelineExportAndWallpaper` runs in matrix |
 
 Each slice ships with Swift tests and CI verification; no slice removes the RN shell by itself.

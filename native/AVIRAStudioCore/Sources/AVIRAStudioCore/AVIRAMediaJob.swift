@@ -12,6 +12,8 @@ public enum AVIRAMediaJobKind: String, Codable, CaseIterable, Sendable {
 
 public enum AVIRAMediaJobState: String, Codable, Sendable {
     case queued
+    case preparing
+    case processing
     case running
     case completed
     case cancelled
@@ -19,6 +21,10 @@ public enum AVIRAMediaJobState: String, Codable, Sendable {
 
     public var isTerminal: Bool {
         self == .completed || self == .cancelled || self == .failed
+    }
+
+    public var isActive: Bool {
+        self == .queued || self == .preparing || self == .processing || self == .running
     }
 }
 
@@ -37,11 +43,24 @@ public struct AVIRAMediaJobDescriptor: Codable, Equatable, Sendable {
     public var assetID: String?
     public var preset: String?
     public var name: String?
+    public var projectID: String?
+    public var dedupeKey: String?
+    public var outputPath: String?
 
-    public init(assetID: String? = nil, preset: String? = nil, name: String? = nil) {
+    public init(
+        assetID: String? = nil,
+        preset: String? = nil,
+        name: String? = nil,
+        projectID: String? = nil,
+        dedupeKey: String? = nil,
+        outputPath: String? = nil
+    ) {
         self.assetID = assetID
         self.preset = preset
         self.name = name
+        self.projectID = projectID
+        self.dedupeKey = dedupeKey
+        self.outputPath = outputPath
     }
 }
 
@@ -120,7 +139,7 @@ public enum AVIRAPersistedMediaJobs {
             switch job.state {
             case .completed, .cancelled:
                 return nil
-            case .running:
+            case .preparing, .processing, .running:
                 var interrupted = job
                 interrupted.state = .failed
                 interrupted.progress = 0
@@ -144,7 +163,7 @@ public enum AVIRAMediaJobError: Error, Equatable, Sendable {
 ///
 /// At most one runner executes at a time because proxy/export encoders share
 /// limited hardware resources. Restored jobs never run automatically; they
-/// must be retried with a fresh runner via `retryRestored(id:run:)`.
+/// must be retried with a fresh runner via `retry(id:run:)`.
 public actor AVIRAMediaJobQueue {
     public typealias Runner = @Sendable (RunnerContext) async throws -> Void
 
@@ -153,6 +172,38 @@ public actor AVIRAMediaJobQueue {
         public let descriptor: AVIRAMediaJobDescriptor
         public let report: @Sendable (Double) -> Void
         public let isCancelled: @Sendable () async -> Bool
+        public let setPhase: @Sendable (AVIRAMediaJobState) -> Void
+        public let registerCleanup: @Sendable (@escaping @Sendable () async -> Void) -> Void
+    }
+
+    private final class CleanupBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var handlers: [@Sendable () async -> Void] = []
+
+        /// nil: still running, handler stored. non-nil: job already ended
+        /// unsuccessfully, caller must run the returned handler.
+        private var closedForCleanup = false
+        private var closedKeepingFiles = false
+
+        func appendOrTakeIfClosed(_ handler: @escaping @Sendable () async -> Void) -> (@Sendable () async -> Void)? {
+            lock.lock()
+            defer { lock.unlock() }
+            if closedForCleanup { return handler }
+            if closedKeepingFiles { return nil }
+            handlers.append(handler)
+            return nil
+        }
+
+        /// Ends registration. When runHandlers is true the pending handlers are
+        /// returned for execution; otherwise they are discarded (success).
+        func close(runHandlers: Bool) -> [@Sendable () async -> Void] {
+            lock.lock()
+            defer { lock.unlock() }
+            if runHandlers { closedForCleanup = true } else { closedKeepingFiles = true }
+            let result = handlers
+            handlers = []
+            return runHandlers ? result : []
+        }
     }
 
     private struct Entry {
@@ -161,14 +212,20 @@ public actor AVIRAMediaJobQueue {
         var task: Task<Void, Never>?
         var waiters: [CheckedContinuation<Void, Error>] = []
         var isRestored: Bool
+        var cleanupBox = CleanupBox()
+        var attempt = 0
     }
 
     private var entries: [String: Entry] = [:]
     private var runningJobID: String?
-    private let onChange: (@Sendable ([AVIRAMediaJobSnapshot]) -> Void)?
+    private var onChange: (@Sendable ([AVIRAMediaJobSnapshot]) -> Void)?
 
     public init(onChange: (@Sendable ([AVIRAMediaJobSnapshot]) -> Void)? = nil) {
         self.onChange = onChange
+    }
+
+    public func setOnChange(_ handler: @escaping @Sendable ([AVIRAMediaJobSnapshot]) -> Void) {
+        onChange = handler
     }
 
     /// Snapshots in descending update order, newest first.
@@ -186,6 +243,13 @@ public actor AVIRAMediaJobQueue {
         descriptor: AVIRAMediaJobDescriptor = AVIRAMediaJobDescriptor(),
         run: @escaping Runner
     ) -> AVIRAMediaJobSnapshot {
+        if let dedupeKey = descriptor.dedupeKey, !dedupeKey.isEmpty {
+            for entry in entries.values where !entry.snapshot.state.isTerminal {
+                if entry.snapshot.descriptor.dedupeKey == dedupeKey {
+                    return entry.snapshot
+                }
+            }
+        }
         let id = "media-\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString.prefix(6).lowercased())"
         let snapshot = AVIRAMediaJobSnapshot(id: id, kind: kind, descriptor: descriptor)
         entries[id] = Entry(snapshot: snapshot, runner: run, isRestored: false)
@@ -231,6 +295,30 @@ public actor AVIRAMediaJobQueue {
         entry.snapshot.error = nil
         entry.snapshot.errorCode = nil
         entry.snapshot.updatedAt = Date()
+        entry.cleanupBox = CleanupBox()
+        entry.attempt += 1
+        entries[id] = entry
+        emit()
+        pump()
+        return true
+    }
+
+    /// Retries any failed or cancelled (or restored) job by resetting state to
+    /// `.queued`, progress to `0`, clearing error/errorCode, attaching the new
+    /// runner, and pumping the queue.
+    @discardableResult
+    public func retry(id: String, run: @escaping Runner) -> Bool {
+        guard var entry = entries[id] else { return false }
+        guard entry.snapshot.state == .failed || entry.snapshot.state == .cancelled || entry.isRestored else { return false }
+        entry.runner = run
+        entry.isRestored = false
+        entry.snapshot.state = .queued
+        entry.snapshot.progress = 0
+        entry.snapshot.error = nil
+        entry.snapshot.errorCode = nil
+        entry.snapshot.updatedAt = Date()
+        entry.cleanupBox = CleanupBox()
+        entry.attempt += 1
         entries[id] = entry
         emit()
         pump()
@@ -247,6 +335,9 @@ public actor AVIRAMediaJobQueue {
         let waiters = entry.waiters
         entry.waiters = []
         entry.task?.cancel()
+        for cleanup in entry.cleanupBox.close(runHandlers: true) {
+            Task { await cleanup() }
+        }
         entries[id] = entry
         for waiter in waiters { waiter.resume(throwing: AVIRAMediaJobError.cancelled) }
         emit()
@@ -270,11 +361,16 @@ public actor AVIRAMediaJobQueue {
             })
             .first?.key,
               let runner = entries[nextID]?.runner else { return }
-        entries[nextID]?.snapshot.state = .running
+        entries[nextID]?.snapshot.state = .preparing
         entries[nextID]?.snapshot.updatedAt = Date()
         runningJobID = nextID
         let descriptor = entries[nextID]!.snapshot.descriptor
+        let cleanupBox = entries[nextID]!.cleanupBox
+        entries[nextID]?.attempt += 1
+        let attempt = entries[nextID]!.attempt
         emit()
+
+        var cleanupHandlers: [@Sendable () async -> Void] = []
 
         let task = Task { [weak self] in
             guard let self else { return }
@@ -286,14 +382,25 @@ public actor AVIRAMediaJobQueue {
                 },
                 isCancelled: {
                     await self.isCancelled(nextID)
+                },
+                setPhase: { phase in
+                    Task { await self.setPhase(phase, for: nextID) }
+                },
+                registerCleanup: { handler in
+                    // Registered synchronously so a fast job cannot finish
+                    // before its cleanup handler is recorded. If the job has
+                    // already ended unsuccessfully, the handler runs at once.
+                    if let late = cleanupBox.appendOrTakeIfClosed(handler) {
+                        Task { await late() }
+                    }
                 }
             )
             do {
                 try Task.checkCancellation()
                 try await runner(context)
-                await self.finish(nextID, result: .success(()))
+                await self.finish(nextID, attempt: attempt, result: .success(()))
             } catch {
-                await self.finish(nextID, result: .failure(error))
+                await self.finish(nextID, attempt: attempt, result: .failure(error))
             }
         }
         entries[nextID]?.task = task
@@ -303,22 +410,54 @@ public actor AVIRAMediaJobQueue {
         entries[id]?.snapshot.state == .cancelled || Task.isCancelled
     }
 
-    private func updateProgress(_ progress: Double, for id: String) {
-        guard var entry = entries[id], entry.snapshot.state == .running else { return }
-        let clamped = AVIRAMediaJobSnapshot.clamped(progress)
-        guard clamped != entry.snapshot.progress else { return }
-        entry.snapshot.progress = clamped
+    private func setPhase(_ phase: AVIRAMediaJobState, for id: String) {
+        guard var entry = entries[id], entry.snapshot.state.isActive else { return }
+        guard phase == .preparing || phase == .processing else { return }
+        entry.snapshot.state = phase
         entry.snapshot.updatedAt = Date()
         entries[id] = entry
         emit()
     }
 
-    private func finish(_ id: String, result: Result<Void, Error>) {
+    private func registerCleanup(_ handler: @escaping @Sendable () async -> Void, for id: String) {
+        guard let entry = entries[id] else { return }
+        _ = entry.cleanupBox.appendOrTakeIfClosed(handler)
+    }
+
+    private func updateProgress(_ progress: Double, for id: String) {
+        guard var entry = entries[id], entry.snapshot.state.isActive else { return }
+        let clamped = AVIRAMediaJobSnapshot.clamped(progress)
+        guard clamped != entry.snapshot.progress else { return }
+        entry.snapshot.progress = clamped
+        if clamped > 0 && entry.snapshot.state == .preparing {
+            entry.snapshot.state = .processing
+        }
+        entry.snapshot.updatedAt = Date()
+        entries[id] = entry
+        emit()
+    }
+
+    private func finish(_ id: String, attempt: Int, result: Result<Void, Error>) {
         guard var entry = entries[id] else { return }
-        // The runner has ended; allow the next queued job to start immediately.
+        // A cancelled attempt can unwind after the job was retried; its late
+        // completion must not overwrite the new attempt's state.
+        guard entry.attempt == attempt else {
+            // The stale attempt still owns the serial slot until it unwinds.
+            // Release it so the retried job can start, without touching its state.
+            if runningJobID == id, entry.snapshot.state == .queued {
+                entry.task = nil
+                runningJobID = nil
+                entries[id] = entry
+                pump()
+            }
+            return
+        }
         entry.task = nil
         if runningJobID == id { runningJobID = nil }
         if entry.snapshot.state == .cancelled {
+            for cleanup in entry.cleanupBox.close(runHandlers: true) {
+                Task { await cleanup() }
+            }
             entries[id] = entry
             pump()
             return
@@ -329,11 +468,15 @@ public actor AVIRAMediaJobQueue {
             entry.snapshot.progress = 1
             entry.snapshot.error = nil
             entry.snapshot.errorCode = nil
+            _ = entry.cleanupBox.close(runHandlers: false)
         case .failure(let error):
             let normalized = Self.normalize(error)
             entry.snapshot.state = .failed
             entry.snapshot.error = normalized.message
             entry.snapshot.errorCode = normalized.code
+            for cleanup in entry.cleanupBox.close(runHandlers: true) {
+                Task { await cleanup() }
+            }
         }
         entry.snapshot.updatedAt = Date()
         let waiters = entry.waiters
@@ -355,7 +498,7 @@ public actor AVIRAMediaJobQueue {
             return
         case .cancelled:
             throw AVIRAMediaJobError.cancelled
-        case .failed, .queued, .running:
+        case .failed, .queued, .preparing, .processing, .running:
             throw AVIRAMediaJobError.failed(
                 code: snapshot.errorCode ?? .unknown,
                 message: snapshot.error ?? "Media job failed."
@@ -381,5 +524,51 @@ public actor AVIRAMediaJobQueue {
         if lower.contains("storage") || lower.contains("disk") { return (.storageUnavailable, message) }
         if lower.contains("unavailable") || lower.contains("not compiled") { return (.nativeUnavailable, message) }
         return (.unknown, message)
+    }
+}
+
+public final class AVIRAMediaJobFileStore: Sendable {
+    private let fileURL: URL
+    private let fileManager: FileManager
+
+    public init(
+        fileURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        self.fileManager = fileManager
+        if let fileURL {
+            self.fileURL = fileURL
+        } else {
+            let appSupport = try? fileManager.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            let aviraDir = appSupport?.appendingPathComponent("AVIRA", isDirectory: true) ?? fileManager.temporaryDirectory.appendingPathComponent("AVIRA", isDirectory: true)
+            try? fileManager.createDirectory(at: aviraDir, withIntermediateDirectories: true)
+            self.fileURL = aviraDir.appendingPathComponent("media-jobs.json", isDirectory: false)
+        }
+    }
+
+    public func load() -> [AVIRAMediaJobSnapshot] {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return [] }
+        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        return AVIRAPersistedMediaJobs.decode(data)
+    }
+
+    public func loadRestorable() -> [AVIRAMediaJobSnapshot] {
+        AVIRAPersistedMediaJobs.restorable(load())
+    }
+
+    public func save(_ jobs: [AVIRAMediaJobSnapshot]) throws {
+        let data = try AVIRAPersistedMediaJobs.encode(jobs)
+        let tempURL = fileURL.deletingLastPathComponent().appendingPathComponent(".avira-jobs-\(UUID().uuidString).tmp")
+        defer { try? fileManager.removeItem(at: tempURL) }
+        try data.write(to: tempURL, options: .atomic)
+        if fileManager.fileExists(atPath: fileURL.path) {
+            try fileManager.removeItem(at: fileURL)
+        }
+        try fileManager.moveItem(at: tempURL, to: fileURL)
     }
 }

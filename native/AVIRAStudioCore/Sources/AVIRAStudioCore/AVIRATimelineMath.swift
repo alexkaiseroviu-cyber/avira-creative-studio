@@ -153,4 +153,35 @@ public enum AVIRATimelineMath {
         }
         return overlaps
     }
+
+    /// Snaps a candidate timeline position to the nearest semantic target.
+    /// Targets: 0 (start), playhead, and every other clip's start/end on all tracks.
+    /// Returns the clamped, frame-snapped position, or the original candidate if
+    /// no target is within `thresholdUs`.
+    public static func snapPositionUs(
+        _ candidateUs: Int64,
+        excludingClipId: String? = nil,
+        in document: AVIRATimelineDocument,
+        playheadUs: Int64,
+        thresholdUs: Int64 = 150_000
+    ) -> Int64 {
+        var targets: [Int64] = [0, playheadUs]
+        for track in document.tracks {
+            for clip in track.clips where clip.id != excludingClipId {
+                targets.append(clip.startUs)
+                targets.append(clip.startUs + clip.durationUs)
+            }
+        }
+        var bestTarget = candidateUs
+        var bestDistance = thresholdUs
+        for target in targets {
+            let distance = abs(candidateUs - target)
+            if distance < bestDistance {
+                bestDistance = distance
+                bestTarget = target
+            }
+        }
+        let clamped = max(0, bestTarget)
+        return document.projectTimebase.snapToFrameUs(clamped)
+    }
 }

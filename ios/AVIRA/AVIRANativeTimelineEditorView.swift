@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import UniformTypeIdentifiers
+import PhotosUI
+import Photos
 import AVIRAStudioCore
 
 // Native SwiftUI timeline editor (issue #64, Phase 2 editor slice).
@@ -76,7 +78,8 @@ final class AVIRATimelineEditorModel: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var document: AVIRATimelineDocument?
+    @Published private(set) var timelineState: AVIRATimelineState?
+    var document: AVIRATimelineDocument? { timelineState?.document }
     @Published private(set) var isReadOnly = false
     @Published private(set) var playback = AVIRAPlaybackState()
     @Published private(set) var loadError: String?
@@ -86,9 +89,16 @@ final class AVIRATimelineEditorModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var noticeMessage: String?
     @Published var selectedClipID: String?
+    @Published var canUndo: Bool = false
+    @Published var canRedo: Bool = false
+    @Published var snapEnabled: Bool = true
+    @Published var timelineZoom: CGFloat = 1.0
+    @Published private(set) var selectedTrackID: String?
+    @Published private(set) var activeExportJobID: String?
+    @Published var photoSaveNotice: String?
+    @Published var showPhotoSettingsAlert: Bool = false
     @Published var exportCodec: AVIRAExportRequest.VideoCodec = .h264 {
         didSet {
-            // HEVC presets only exist at High and Highest quality.
             if exportCodec == .hevc, exportQuality == .medium || exportQuality == .compact {
                 exportQuality = .high
             }
@@ -138,10 +148,19 @@ final class AVIRATimelineEditorModel: ObservableObject {
 
     var canExport: Bool { hasMediaClips && !isExportBusy }
 
+    var canSplitSelectedClip: Bool {
+        guard let clip = selectedClip, let document else { return false }
+        let playheadUs = playback.currentTimeUs
+        let clipStart = clip.startUs
+        let clipEnd = clipStart + clip.durationUs
+        let minClipUs = max(1, Int64(document.projectTimebase.frameDurationUs.rounded()))
+        return playheadUs > clipStart + minClipUs && playheadUs < clipEnd - minClipUs
+    }
+
     // MARK: Lifecycle
 
     func open(projectID: String) async {
-        if self.projectID == projectID, document != nil { return }
+        if self.projectID == projectID, timelineState != nil { return }
         self.projectID = projectID
         loadError = nil
         do {
@@ -153,11 +172,36 @@ final class AVIRATimelineEditorModel: ObservableObject {
                 loadError = "This project is no longer available."
                 return
             }
-            document = decoded.stored.document
+            let document = decoded.stored.document
             isReadOnly = decoded.isReadOnly
-            await reloadPlayback(preservingPlayheadUs: decoded.stored.document.playheadUs)
+            timelineState = AVIRATimelineState(document: document)
+            updateUndoRedoState()
+            await reloadPlayback(preservingPlayheadUs: document.playheadUs)
+
+            if document.tracks.flatMap(\.clips).isEmpty {
+                await maybeSeedVideoFromLaunchArgument(into: document)
+            }
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    private func maybeSeedVideoFromLaunchArgument(into document: AVIRATimelineDocument) async {
+        let args = ProcessInfo.processInfo.arguments
+        guard let idx = args.firstIndex(of: "-avira-seed-video"), idx + 1 < args.count else { return }
+        let seedPath = args[idx + 1]
+        let seedURL = URL(fileURLWithPath: seedPath)
+        guard FileManager.default.fileExists(atPath: seedURL.path) else { return }
+        guard let mediaStore, !isReadOnly else { return }
+        var updated = document
+        do {
+            let file = try await mediaStore.importFile(from: seedURL, kind: .video, preferredName: seedURL.lastPathComponent)
+            let probe = try await AVIRAAssetProber.probe(url: file.url)
+            guard probe.durationUs > 0 else { return }
+            Self.append(file: file, probe: probe, clipKind: .video, to: &updated)
+            await commit(updated)
+        } catch {
+            errorMessage = "Seed video import failed: \(error.localizedDescription)"
         }
     }
 
@@ -184,12 +228,15 @@ final class AVIRATimelineEditorModel: ObservableObject {
     private func handlePlaybackError(_ error: AVIRAPlaybackError) {
         switch error {
         case .notPrepared, .seekOutsideTimeline:
-            // Transport input before media is ready or past the end: the
-            // disabled controls already communicate this state.
             break
         case .compositionFailed(let message), .itemFailed(let message):
             playbackIssue = message
         }
+    }
+
+    private func updateUndoRedoState() {
+        canUndo = !(timelineState?.undo.isEmpty ?? true)
+        canRedo = !(timelineState?.redo.isEmpty ?? true)
     }
 
     // MARK: Transport
@@ -240,12 +287,22 @@ final class AVIRATimelineEditorModel: ObservableObject {
 
     func toggleSelection(_ clipID: String) {
         selectedClipID = selectedClipID == clipID ? nil : clipID
+        if selectedClipID != nil {
+            selectedTrackID = document?.tracks.first(where: { $0.clips.contains { $0.id == clipID } })?.id
+        } else {
+            selectedTrackID = nil
+        }
+    }
+
+    func selectTrack(_ trackID: String) {
+        selectedTrackID = trackID
     }
 
     func deleteSelectedClip() async {
         guard let clipID = selectedClipID else { return }
         if await perform(.clipRemoved(clipId: clipID)) {
             selectedClipID = nil
+            selectedTrackID = nil
         }
     }
 
@@ -254,21 +311,25 @@ final class AVIRATimelineEditorModel: ObservableObject {
     /// AVIRA client. Returns true when the document changed and was saved.
     @discardableResult
     private func perform(_ action: AVIRATimelineAction) async -> Bool {
-        guard let document, let projectStore, !isReadOnly else { return false }
-        var base = document
+        guard var state = timelineState, let projectStore, !isReadOnly else { return false }
+        var base = state.document
         base.playheadUs = AVIRATimelineMath.clampedSeekTarget(
             playback.currentTimeUs,
-            durationUs: document.durationUs
+            durationUs: state.document.durationUs
         )
-        let reduced = AVIRATimelineReducer.reduce(
-            AVIRATimelineState(document: base),
-            action
-        ).document
-        guard reduced.revision > document.revision else { return false }
+        state = AVIRATimelineState(
+            document: base,
+            undo: state.undo,
+            redo: state.redo,
+            lastTextEditClipId: state.lastTextEditClipId
+        )
+        let reduced = AVIRATimelineReducer.reduce(state, action)
+        guard reduced.document.revision > state.document.revision else { return false }
         do {
-            try await projectStore.save(reduced)
-            self.document = reduced
-            await reloadPlayback(preservingPlayheadUs: reduced.playheadUs)
+            try await projectStore.save(reduced.document)
+            timelineState = reduced
+            updateUndoRedoState()
+            await reloadPlayback(preservingPlayheadUs: reduced.document.playheadUs)
             return true
         } catch {
             errorMessage = "The project could not be saved: \(error.localizedDescription)"
@@ -276,8 +337,48 @@ final class AVIRATimelineEditorModel: ObservableObject {
         }
     }
 
+    func undo() async {
+        _ = await perform(.undo)
+    }
+
+    func redo() async {
+        _ = await perform(.redo)
+    }
+
+    func splitSelectedClipAtPlayhead() async {
+        guard let clip = selectedClip, canSplitSelectedClip else { return }
+        _ = await perform(.clipSplit(clipId: clip.id, atUs: playback.currentTimeUs))
+    }
+
+    func moveSelectedClip(byDeltaUs deltaUs: Int64) async {
+        guard let clip = selectedClip, let document, deltaUs != 0 else { return }
+        var finalDelta = deltaUs
+        if snapEnabled {
+            let targetUs = clip.startUs + deltaUs
+            let snappedUs = AVIRATimelineMath.snapPositionUs(
+                targetUs,
+                excludingClipId: clip.id,
+                in: document,
+                playheadUs: playback.currentTimeUs
+            )
+            finalDelta = snappedUs - clip.startUs
+        }
+        guard finalDelta != 0 else { return }
+        _ = await perform(.clipMoved(clipId: clip.id, deltaUs: finalDelta))
+    }
+
+    func reorderSelectedClip(_ direction: AVIRATimelineAction.ReorderDirection) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipReordered(clipId: clip.id, direction: direction))
+    }
+
+    func trimSelectedClip(edge: AVIRATimelineAction.Edge, deltaUs: Int64) async {
+        guard let clip = selectedClip, deltaUs != 0 else { return }
+        _ = await perform(.clipTrimmed(clipId: clip.id, edge: edge, deltaUs: deltaUs))
+    }
+
     func importMedia(_ urls: [URL]) async {
-        guard var updated = document, let mediaStore, !isReadOnly else { return }
+        guard let mediaStore, !isReadOnly, var updated = document else { return }
         isImporting = true
         var failures: [String] = []
         var photoCount = 0
@@ -318,6 +419,41 @@ final class AVIRATimelineEditorModel: ObservableObject {
         if !failures.isEmpty {
             errorMessage = failures.joined(separator: "\n")
         }
+    }
+
+    func importPhotoPickerItem(_ item: PhotosPickerItem?) async {
+        guard let item, let mediaStore, !isReadOnly, var updated = document else { return }
+        isImporting = true
+        do {
+            let kind: AVIRAMediaKind
+            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) || $0.conforms(to: .video) }) {
+                kind = .video
+            } else if item.supportedContentTypes.contains(where: { $0.conforms(to: .audio) }) {
+                kind = .audio
+            } else if item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }) {
+                kind = .photo
+            } else {
+                kind = .other
+            }
+            let data = try await item.loadTransferable(type: Data.self)
+            guard let data else { return }
+            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(kind == .video ? "mov" : kind == .audio ? "m4a" : "jpg")")
+            try data.write(to: tempURL)
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+            let file = try await mediaStore.importFile(from: tempURL, kind: kind, preferredName: item.itemIdentifier ?? "Imported")
+            if kind == .video || kind == .audio {
+                let probe = try await AVIRAAssetProber.probe(url: file.url)
+                guard probe.durationUs > 0 else { return }
+                let clipKind: AVIRAClipKind = (kind == .video && probe.hasVideo) ? .video : .audio
+                Self.append(file: file, probe: probe, clipKind: clipKind, to: &updated)
+                await commit(updated)
+            } else if kind == .photo {
+                photoSaveNotice = "Photo saved to Assets. Still images can't be placed on the timeline yet."
+            }
+        } catch {
+            errorMessage = "Import failed: \(error.localizedDescription)"
+        }
+        isImporting = false
     }
 
     private func importFile(_ url: URL, kind: AVIRAMediaKind, into store: AVIRAMediaFileStore) async throws -> AVIRAMediaFile {
@@ -399,14 +535,21 @@ final class AVIRATimelineEditorModel: ObservableObject {
     /// Saves through the existing project store with a bumped revision, then
     /// rebuilds playback while preserving the playhead.
     func commit(_ updated: AVIRATimelineDocument) async {
-        guard let projectStore else { return }
+        guard let projectStore, var state = timelineState else { return }
         var next = updated
         next.durationUs = AVIRATimelineMath.recomputeDurationUs(of: next)
         next.playheadUs = AVIRATimelineMath.clampedSeekTarget(playback.currentTimeUs, durationUs: next.durationUs)
         next.revision += 1
+        state = AVIRATimelineState(
+            document: next,
+            undo: state.undo + [state.document],
+            redo: [],
+            lastTextEditClipId: state.lastTextEditClipId
+        )
         do {
-            try await projectStore.save(next)
-            document = next
+            try await projectStore.save(state.document)
+            timelineState = state
+            updateUndoRedoState()
             await reloadPlayback(preservingPlayheadUs: next.playheadUs)
         } catch {
             errorMessage = "The project could not be saved: \(error.localizedDescription)"
@@ -416,14 +559,26 @@ final class AVIRATimelineEditorModel: ObservableObject {
     /// Replaces the in-memory document with one reloaded from the project store
     /// (used by missing-media recovery after reconcile). Does not save.
     func applyReloadedDocument(_ reloaded: AVIRATimelineDocument) async {
-        document = reloaded
+        if var state = timelineState {
+            state = AVIRATimelineState(
+                document: reloaded,
+                undo: state.undo,
+                redo: state.redo,
+                lastTextEditClipId: state.lastTextEditClipId
+            )
+            timelineState = state
+            updateUndoRedoState()
+        } else {
+            timelineState = AVIRATimelineState(document: reloaded)
+            updateUndoRedoState()
+        }
         await reloadPlayback(preservingPlayheadUs: reloaded.playheadUs)
     }
 
     // MARK: Export
 
     func startExport() {
-        guard exportTask == nil, let document, let mediaStore else { return }
+        guard exportTask == nil, let document, let mediaStore, let projectID else { return }
         engine.pause()
         exportPhase = .preparing
         let request = AVIRAExportRequest(
@@ -434,32 +589,39 @@ final class AVIRATimelineEditorModel: ObservableObject {
         )
         let resolver = AVIRAEditorMediaResolver(mediaRootURL: mediaStore.storageRootURL, prefersProxies: false)
         let exportEngine = self.exportEngine
-        // Strong captures are intentional: the model outlives a running export
-        // and `close()` cancels it when the editor goes away.
-        let onProgress: @Sendable (Double) -> Void = { progress in
-            Task { @MainActor in
-                self.applyExportProgress(progress)
+        let onProgress: @MainActor (Double) -> Void = { progress in
+            self.applyExportProgress(progress)
+        }
+        let onFinished: @MainActor (Result<URL, Error>) -> Void = { result in
+            self.exportTask = nil
+            switch result {
+            case .success(let url):
+                self.exportPhase = .finished(url)
+                self.activeExportJobID = nil
+                AVIRADesignSystem.haptic(.medium)
+            case .failure(let error):
+                if let jobError = error as? AVIRAMediaJobError, case .cancelled = jobError {
+                    self.exportPhase = .idle
+                } else if let exportError = error as? AVIRAExportError, exportError == .cancelled {
+                    self.exportPhase = .idle
+                } else {
+                    self.exportPhase = .failed(error.localizedDescription)
+                }
+                self.activeExportJobID = nil
             }
         }
-        exportTask = Task {
-            do {
-                let url = try await Self.runExport(
-                    engine: exportEngine,
-                    document: document,
-                    resolver: resolver,
-                    request: request,
-                    onProgress: onProgress
-                )
-                self.exportPhase = .finished(url)
-                AVIRADesignSystem.haptic(.medium)
-            } catch is CancellationError {
-                self.exportPhase = .idle
-            } catch let error as AVIRAExportError {
-                self.exportPhase = error == .cancelled ? .idle : .failed(Self.message(for: error))
-            } catch {
-                self.exportPhase = .failed(error.localizedDescription)
-            }
-            self.exportTask = nil
+        Task {
+            let jobID = await AVIRAMediaJobCenter.shared.enqueueVideoExport(
+                projectID: projectID,
+                projectTitle: document.title,
+                document: document,
+                resolver: resolver,
+                request: request,
+                engine: exportEngine,
+                onProgress: onProgress,
+                onFinished: onFinished
+            )
+            self.activeExportJobID = jobID
         }
     }
 
@@ -469,6 +631,10 @@ final class AVIRATimelineEditorModel: ObservableObject {
     }
 
     func cancelExport() {
+        if let jobID = activeExportJobID {
+            AVIRAMediaJobCenter.shared.cancel(jobID: jobID)
+            activeExportJobID = nil
+        }
         exportTask?.cancel()
         let exportEngine = self.exportEngine
         Task { await exportEngine.cancelActiveExport() }
@@ -526,6 +692,65 @@ final class AVIRATimelineEditorModel: ObservableObject {
             return message
         }
     }
+
+    // MARK: Photo Library
+
+    func saveExportedVideoToPhotos(_ url: URL) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        let aviraStatus: AVIRAPhotoLibraryStatus
+        switch status {
+        case .notDetermined: aviraStatus = .notDetermined
+        case .restricted: aviraStatus = .restricted
+        case .denied: aviraStatus = .denied
+        case .authorized: aviraStatus = .authorized
+        case .limited: aviraStatus = .limited
+        @unknown default: aviraStatus = .restricted
+        }
+        let policy = AVIRAPhotoLibraryPolicy.evaluate(status: aviraStatus, for: .addOnly)
+        switch (policy.canSave, policy.needsSettingsRedirect, policy.isLimited) {
+        case (true, _, false):
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                }
+                photoSaveNotice = "Video saved to Photos."
+            } catch {
+                errorMessage = "Failed to save to Photos: \(error.localizedDescription)"
+            }
+        case (true, _, true):
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                }
+                photoSaveNotice = "Video saved to Photos (limited library access)."
+            } catch {
+                errorMessage = "Failed to save to Photos: \(error.localizedDescription)"
+            }
+        case (_, true, _):
+            showPhotoSettingsAlert = true
+        default:
+            errorMessage = policy.userMessage ?? "Cannot save to Photos."
+        }
+    }
+
+    func reopenExportedVideo(_ url: URL) async {
+        guard let mediaStore, let projectID, !isReadOnly, var updated = document else { return }
+        do {
+            let file = try await mediaStore.importFile(from: url, kind: .video, preferredName: url.lastPathComponent)
+            let probe = try await AVIRAAssetProber.probe(url: file.url)
+            guard probe.durationUs > 0 else { return }
+            Self.append(file: file, probe: probe, clipKind: .video, to: &updated)
+            await commit(updated)
+
+            if let newClip = updated.tracks.flatMap(\.clips).last(where: { $0.assetId == file.id }) {
+                selectedClipID = newClip.id
+                selectedTrackID = updated.tracks.first(where: { $0.clips.contains { $0.id == newClip.id } })?.id
+            }
+            await reloadPlayback(preservingPlayheadUs: updated.playheadUs)
+        } catch {
+            errorMessage = "Failed to reopen exported video: \(error.localizedDescription)"
+        }
+    }
 }
 
 // MARK: - Editor view
@@ -536,7 +761,10 @@ struct AVIRANativeTimelineEditorView: View {
     @StateObject private var model = AVIRATimelineEditorModel()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingImporter = false
+    @State private var showingPhotoPicker = false
+    @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var showingExport = false
     @State private var showingMissingMedia = false
 
@@ -576,7 +804,34 @@ struct AVIRANativeTimelineEditorView: View {
             }
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
-                    showingImporter = true
+                    if model.canUndo { Task { await model.undo() } }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .disabled(!model.canUndo)
+                .accessibilityLabel("Undo")
+                .accessibilityIdentifier("timeline-editor-undo")
+
+                Button {
+                    if model.canRedo { Task { await model.redo() } }
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                }
+                .disabled(!model.canRedo)
+                .accessibilityLabel("Redo")
+                .accessibilityIdentifier("timeline-editor-redo")
+
+                Menu {
+                    Button {
+                        showingImporter = true
+                    } label: {
+                        Label("Import from Files", systemImage: "folder")
+                    }
+                    Button {
+                        showingPhotoPicker = true
+                    } label: {
+                        Label("Import from Photos", systemImage: "photo.on.rectangle")
+                    }
                 } label: {
                     if model.isImporting {
                         ProgressView().tint(AVIRADesignSystem.accent)
@@ -610,6 +865,16 @@ struct AVIRANativeTimelineEditorView: View {
             case .failure(let error):
                 model.errorMessage = error.localizedDescription
             }
+        }
+        .photosPicker(isPresented: $showingPhotoPicker, selection: $photoPickerItems, matching: .any(of: [.images, .videos, .livePhotos]))
+        .onChange(of: photoPickerItems) { newItems in
+            guard !newItems.isEmpty else { return }
+            Task {
+                for item in newItems {
+                    await model.importPhotoPickerItem(item)
+                }
+            }
+            photoPickerItems = []
         }
         .sheet(isPresented: $showingExport) {
             AVIRAEditorExportSheet(model: model)
@@ -649,6 +914,24 @@ struct AVIRANativeTimelineEditorView: View {
         } message: {
             Text(model.noticeMessage ?? "")
         }
+        .alert("Photos Access", isPresented: $model.showPhotoSettingsAlert) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("AVIRA needs access to Photos to save exported videos. Enable it in Settings.")
+        }
+        .alert("Photo Saved", isPresented: Binding(
+            get: { model.photoSaveNotice != nil },
+            set: { if !$0 { model.photoSaveNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) { model.photoSaveNotice = nil }
+        } message: {
+            Text(model.photoSaveNotice ?? "")
+        }
         .task { await model.open(projectID: projectID) }
         .onChange(of: scenePhase) { newPhase in
             model.handleScenePhaseChange(newPhase)
@@ -675,7 +958,9 @@ struct AVIRANativeTimelineEditorView: View {
 
             AVIRAEditorTransportBar(model: model)
 
-            AVIRAEditorTimelineStrip(model: model, document: document)
+            timelineHeaderBar(document: document)
+
+            AVIRAEditorTimelineStrip(model: model, document: document, timelineZoom: model.timelineZoom)
 
             if let clip = model.selectedClip {
                 selectedClipBar(clip)
@@ -689,6 +974,74 @@ struct AVIRANativeTimelineEditorView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    private func timelineHeaderBar(document: AVIRATimelineDocument) -> some View {
+        HStack(spacing: 12) {
+            Toggle(isOn: $model.snapEnabled) {
+                Label("Snap", systemImage: "ruler")
+                    .font(AVIRADesignSystem.captionFont.weight(.medium))
+                    .foregroundStyle(AVIRADesignSystem.primaryText)
+            }
+            .toggleStyle(.button)
+            .tint(AVIRADesignSystem.accent)
+            .accessibilityIdentifier("timeline-editor-snap")
+
+            Divider().frame(height: 20)
+
+            Button {
+                model.timelineZoom = max(0.5, model.timelineZoom / 1.5)
+            } label: {
+                Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                    .font(AVIRADesignSystem.captionFont.weight(.medium))
+            }
+            .accessibilityLabel("Zoom out")
+            .disabled(model.timelineZoom <= 0.5)
+
+            Text("\(String(format: "%.1f", model.timelineZoom))x")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                .frame(width: 40)
+
+            Button {
+                model.timelineZoom = min(3.0, model.timelineZoom * 1.5)
+            } label: {
+                Label("Zoom In", systemImage: "plus.magnifyingglass")
+                    .font(AVIRADesignSystem.captionFont.weight(.medium))
+            }
+            .accessibilityLabel("Zoom in")
+            .disabled(model.timelineZoom >= 3.0)
+
+            Divider().frame(height: 20)
+
+            if let trackID = model.selectedTrackID,
+               let track = document.tracks.first(where: { $0.id == trackID }) {
+                HStack(spacing: 6) {
+                    Image(systemName: track.kind == .video ? "video.fill" : "waveform")
+                        .foregroundStyle(track.kind == .video ? AVIRADesignSystem.accent : AVIRADesignSystem.success)
+                    Text(track.name)
+                        .font(AVIRADesignSystem.captionFont.weight(.medium))
+                        .foregroundStyle(AVIRADesignSystem.primaryText)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule()
+                        .fill(AVIRADesignSystem.raised)
+                        .overlay(Capsule().strokeBorder(AVIRADesignSystem.border, lineWidth: 1))
+                )
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(AVIRADesignSystem.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+                )
+        )
     }
 
     private func canvas(document: AVIRATimelineDocument) -> some View {
@@ -728,7 +1081,7 @@ struct AVIRANativeTimelineEditorView: View {
     }
 
     private func selectedClipBar(_ clip: AVIRATimelineClip) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Image(systemName: clip.kind == .audio ? "waveform" : "film")
                 .foregroundStyle(AVIRADesignSystem.accent)
             VStack(alignment: .leading, spacing: 2) {
@@ -741,19 +1094,87 @@ struct AVIRANativeTimelineEditorView: View {
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
             }
             Spacer()
-            Button(role: .destructive) {
-                Task { await model.deleteSelectedClip() }
-            } label: {
-                Image(systemName: "trash")
+            HStack(spacing: 8) {
+                Button {
+                    Task { await model.splitSelectedClipAtPlayhead() }
+                } label: {
+                    Image(systemName: "scissors")
+                }
+                .disabled(!model.canSplitSelectedClip || model.isReadOnly)
+                .accessibilityLabel("Split at playhead")
+                .accessibilityIdentifier("timeline-editor-split")
+
+                Button {
+                    Task { await model.reorderSelectedClip(.earlier) }
+                } label: {
+                    Image(systemName: "arrow.up")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Move earlier")
+                .accessibilityIdentifier("timeline-editor-reorder-earlier")
+
+                Button {
+                    Task { await model.reorderSelectedClip(.later) }
+                } label: {
+                    Image(systemName: "arrow.down")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Move later")
+                .accessibilityIdentifier("timeline-editor-reorder-later")
+
+                Button {
+                    Task { await model.moveSelectedClip(byDeltaUs: -500_000) }
+                } label: {
+                    Image(systemName: "backward.frame")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Move -0.5s")
+                .accessibilityIdentifier("timeline-editor-move-left")
+
+                Button {
+                    Task { await model.moveSelectedClip(byDeltaUs: 500_000) }
+                } label: {
+                    Image(systemName: "forward.frame")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Move +0.5s")
+                .accessibilityIdentifier("timeline-editor-move-right")
+
+                Button {
+                    Task { await model.trimSelectedClip(edge: .start, deltaUs: 166_667) }
+                } label: {
+                    Image(systemName: "trim.start")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Trim start")
+                .accessibilityIdentifier("timeline-editor-trim-start")
+
+                Button {
+                    Task { await model.trimSelectedClip(edge: .end, deltaUs: 166_667) }
+                } label: {
+                    Image(systemName: "trim.end")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Trim end")
+                .accessibilityIdentifier("timeline-editor-trim-end")
+
+                Button(role: .destructive) {
+                    Task { await model.deleteSelectedClip() }
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Delete \(clip.name)")
+                .accessibilityIdentifier("timeline-editor-delete")
             }
-            .disabled(model.isReadOnly)
-            .accessibilityLabel("Delete \(clip.name)")
         }
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(AVIRADesignSystem.surface)
         )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("selected-clip-bar")
     }
 }
 
@@ -859,34 +1280,39 @@ struct AVIRAEditorTransportBar: View {
 struct AVIRAEditorTimelineStrip: View {
     @ObservedObject var model: AVIRATimelineEditorModel
     let document: AVIRATimelineDocument
+    let timelineZoom: CGFloat
 
-    private let rulerHeight: CGFloat = 22
-    private let rowHeight: CGFloat = 34
+    private let rulerHeight: CGFloat = 28
+    private let rowHeight: CGFloat = 40
     private let rowSpacing: CGFloat = 6
 
     var body: some View {
         let durationUs = max(model.playback.durationUs, AVIRATimelineMath.totalDurationUs(of: document), 1)
         let contentHeight = rulerHeight + CGFloat(document.tracks.count) * (rowHeight + rowSpacing)
-        ScrollView(.vertical, showsIndicators: false) {
-            GeometryReader { geometry in
-                let width = max(geometry.size.width, 1)
-                VStack(alignment: .leading, spacing: rowSpacing) {
-                    ruler(width: width, durationUs: durationUs)
-                    ForEach(document.tracks, id: \.id) { track in
-                        trackRow(track, width: width, durationUs: durationUs)
+        let scaledWidth = max(UIScreen.main.bounds.width * timelineZoom, durationUs > 0 ? CGFloat(durationUs) / 1_000_000 * 120 * timelineZoom : UIScreen.main.bounds.width)
+
+        ScrollView(.horizontal, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: false) {
+                GeometryReader { geometry in
+                    let width = max(scaledWidth, geometry.size.width)
+                    VStack(alignment: .leading, spacing: rowSpacing) {
+                        ruler(width: width, durationUs: durationUs)
+                        ForEach(document.tracks, id: \.id) { track in
+                            trackRow(track, width: width, durationUs: durationUs)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        Rectangle()
+                            .fill(Color.white)
+                            .frame(width: 2, height: contentHeight)
+                            .offset(x: playheadX(width: width, durationUs: durationUs) - 1)
+                            .allowsHitTesting(false)
                     }
                 }
-                .overlay(alignment: .topLeading) {
-                    Rectangle()
-                        .fill(Color.white)
-                        .frame(width: 2, height: contentHeight)
-                        .offset(x: playheadX(width: width, durationUs: durationUs) - 1)
-                        .allowsHitTesting(false)
-                }
+                .frame(width: scaledWidth, height: contentHeight)
             }
-            .frame(height: contentHeight)
         }
-        .frame(height: min(contentHeight, 200))
+        .frame(height: min(contentHeight, 220))
         .overlay {
             if !model.hasMediaClips {
                 Text("No clips yet — tap + to import video or audio.")
@@ -903,16 +1329,35 @@ struct AVIRAEditorTimelineStrip: View {
     }
 
     private func ruler(width: CGFloat, durationUs: Int64) -> some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let seconds = Int(max(1, durationUs / 1_000_000))
+        let tickInterval = max(1, seconds / 10)
+        
+        return RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(AVIRADesignSystem.raised)
             .frame(width: width, height: rulerHeight)
             .overlay(alignment: .leading) {
-                Text("SCRUB")
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(1.4)
-                    .foregroundStyle(AVIRADesignSystem.secondaryText)
-                    .padding(.leading, 8)
-                    .allowsHitTesting(false)
+                HStack(spacing: 0) {
+                    ForEach(0...seconds, id: \.self) { sec in
+                        if sec % tickInterval == 0 {
+                            VStack(spacing: 2) {
+                                Rectangle()
+                                    .fill(AVIRADesignSystem.secondaryText)
+                                    .frame(width: 1, height: sec % (tickInterval * 2) == 0 ? 16 : 8)
+                                Text(timecodeString(seconds: sec))
+                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                            }
+                            .frame(width: width / CGFloat(max(1, seconds)), alignment: .center)
+                        } else {
+                            Rectangle()
+                                .fill(AVIRADesignSystem.secondaryText.opacity(0.3))
+                                .frame(width: 1, height: 4)
+                                .frame(width: width / CGFloat(max(1, seconds)), alignment: .center)
+                        }
+                    }
+                }
+                .padding(.leading, 4)
+                .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
             .gesture(
@@ -929,30 +1374,46 @@ struct AVIRAEditorTimelineStrip: View {
             .accessibilityHint("Drag to scrub the playhead.")
     }
 
+    private func timecodeString(seconds: Int) -> String {
+        let mins = seconds / 60
+        let secs = seconds % 60
+        return String(format: "%02d:%02d", mins, secs)
+    }
+
     private func trackRow(_ track: AVIRATimelineTrack, width: CGFloat, durationUs: Int64) -> some View {
-        ZStack(alignment: .leading) {
+        let isSelected = model.selectedTrackID == track.id
+        return ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(AVIRADesignSystem.surface)
+                .fill(isSelected ? AVIRADesignSystem.accent.opacity(0.15) : AVIRADesignSystem.surface)
                 .frame(width: width, height: rowHeight)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(isSelected ? AVIRADesignSystem.accent : AVIRADesignSystem.border, lineWidth: isSelected ? 2 : 1)
+                )
             ForEach(track.clips, id: \.id) { clip in
-                clipView(clip, track: track)
+                clipView(clip, track: track, width: width, durationUs: durationUs)
                     .frame(width: clipWidth(clip, width: width, durationUs: durationUs), height: rowHeight - 6)
                     .offset(x: clipOffset(clip, width: width, durationUs: durationUs))
             }
         }
         .frame(width: width, height: rowHeight, alignment: .leading)
         .opacity(track.hidden || track.muted ? 0.5 : 1)
+        .onTapGesture {
+            model.selectTrack(track.id)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Track \(track.name), \(track.clips.count) clips")
     }
 
     private func clipWidth(_ clip: AVIRATimelineClip, width: CGFloat, durationUs: Int64) -> CGFloat {
-        max(4, width * CGFloat(Double(max(0, clip.durationUs)) / Double(durationUs)))
+        max(20, width * CGFloat(Double(max(0, clip.durationUs)) / Double(durationUs)))
     }
 
     private func clipOffset(_ clip: AVIRATimelineClip, width: CGFloat, durationUs: Int64) -> CGFloat {
         width * CGFloat(Double(max(0, clip.startUs)) / Double(durationUs))
     }
 
-    private func clipView(_ clip: AVIRATimelineClip, track: AVIRATimelineTrack) -> some View {
+    private func clipView(_ clip: AVIRATimelineClip, track: AVIRATimelineTrack, width: CGFloat, durationUs: Int64) -> some View {
         let isSelected = model.selectedClipID == clip.id
         let isActive = model.playback.activeClipIDs.contains(clip.id)
         let base: Color
@@ -961,25 +1422,92 @@ struct AVIRAEditorTimelineStrip: View {
         case .audio: base = AVIRADesignSystem.success
         case .text: base = AVIRADesignSystem.secondaryText
         }
-        return RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(base.opacity(isActive ? 0.55 : 0.32))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(isSelected ? Color.white : base.opacity(0.7), lineWidth: isSelected ? 2 : 1)
-            )
-            .overlay(alignment: .leading) {
-                Text(clip.name)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(AVIRADesignSystem.primaryText)
-                    .lineLimit(1)
-                    .padding(.horizontal, 6)
+        
+        let clipWidth = clipWidth(clip, width: width, durationUs: durationUs)
+        let showTrimHandles = isSelected && clipWidth > 40
+        
+        return ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(base.opacity(isActive ? 0.55 : 0.32))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(isSelected ? Color.white : base.opacity(0.7), lineWidth: isSelected ? 2 : 1)
+                )
+                .overlay(alignment: .leading) {
+                    Text(clip.name)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AVIRADesignSystem.primaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                }
+            
+            if showTrimHandles {
+                HStack {
+                    Rectangle()
+                        .fill(Color.white)
+                        .frame(width: 4, height: rowHeight - 6)
+                        .overlay(Rectangle().fill(AVIRADesignSystem.accent).frame(width: 2))
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                                    if model.snapEnabled {
+                                        // Visual feedback only during drag
+                                    }
+                                }
+                                .onEnded { value in
+                                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                                    if deltaUs != 0 {
+                                        Task { await model.trimSelectedClip(edge: .start, deltaUs: deltaUs) }
+                                    }
+                                }
+                        )
+                        .accessibilityLabel("Trim start handle")
+                        .accessibilityHint("Drag to trim clip start")
+                    
+                    Spacer()
+                    
+                    Rectangle()
+                        .fill(Color.white)
+                        .frame(width: 4, height: rowHeight - 6)
+                        .overlay(Rectangle().fill(AVIRADesignSystem.accent).frame(width: 2))
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                                }
+                                .onEnded { value in
+                                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                                    if deltaUs != 0 {
+                                        Task { await model.trimSelectedClip(edge: .end, deltaUs: deltaUs) }
+                                    }
+                                }
+                        )
+                        .accessibilityLabel("Trim end handle")
+                        .accessibilityHint("Drag to trim clip end")
+                }
+                .allowsHitTesting(true)
             }
-            .clipped()
-            .contentShape(Rectangle())
-            .onTapGesture { model.toggleSelection(clip.id) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(clip.kind.rawValue) clip \(clip.name)")
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        .gesture(
+            isSelected ? DragGesture(minimumDistance: 2)
+                .onChanged { value in
+                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                }
+                .onEnded { value in
+                    let deltaUs = Int64((value.translation.width / width) * Double(durationUs))
+                    if deltaUs != 0 {
+                        Task { await model.moveSelectedClip(byDeltaUs: deltaUs) }
+                    }
+                } : nil
+        )
+        .onTapGesture { model.toggleSelection(clip.id) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(clip.kind.rawValue) clip \(clip.name)")
+        .accessibilityIdentifier("timeline-clip-\(clip.id)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 }
 
@@ -1042,30 +1570,78 @@ struct AVIRAEditorExportSheet: View {
                     .foregroundStyle(AVIRADesignSystem.secondaryText)
             }
         case .preparing:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Validating timeline and storage…")
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Preparing export…")
+                }
+                Text("Phase: Preparing")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.accent)
             }
             Button("Cancel", role: .destructive) { model.cancelExport() }
         case .exporting(let progress):
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView(value: min(max(progress, 0), 1))
                     .tint(AVIRADesignSystem.accent)
-                Text("Encoding · \(Int((min(max(progress, 0), 1) * 100).rounded()))%")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                HStack {
+                    Text("Encoding · \(Int((min(max(progress, 0), 1) * 100).rounded()))%")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    Spacer()
+                    Text("Phase: Processing")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AVIRADesignSystem.accent)
+                }
             }
             Button("Cancel", role: .destructive) { model.cancelExport() }
         case .finished(let url):
-            Label(url.lastPathComponent, systemImage: "checkmark.seal.fill")
-                .foregroundStyle(AVIRADesignSystem.success)
-            ShareLink(item: url) {
-                Label("Share or save to Photos", systemImage: "square.and.arrow.up")
+            VStack(alignment: .leading, spacing: 12) {
+                Label(url.lastPathComponent, systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(AVIRADesignSystem.success)
+                Text("Phase: Completed")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.success)
+
+                HStack(spacing: 12) {
+                    ShareLink(item: url) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AVIRADesignSystem.accent)
+
+                    Button {
+                        Task { await model.saveExportedVideoToPhotos(url) }
+                    } label: {
+                        Label("Save to Photos", systemImage: "photo.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(AVIRADesignSystem.success)
+                    .accessibilityIdentifier("timeline-export-save-photos")
+
+                    Button {
+                        Task {
+                            await model.reopenExportedVideo(url)
+                            dismiss()
+                        }
+                    } label: {
+                        Label("Reopen in Timeline", systemImage: "film.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(AVIRADesignSystem.accent)
+                    .accessibilityIdentifier("timeline-export-reopen")
+                }
+
+                Button("Export again") { model.resetExport() }
             }
-            Button("Export again") { model.resetExport() }
         case .failed(let message):
-            Text(message)
-                .foregroundStyle(AVIRADesignSystem.danger)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .foregroundStyle(AVIRADesignSystem.danger)
+                Text("Phase: Failed")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.danger)
+            }
             Button("Retry") {
                 model.resetExport()
                 model.startExport()

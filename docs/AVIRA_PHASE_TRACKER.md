@@ -43,3 +43,33 @@ Status values: `done` | `in_progress` | `blocked` | `not_started`
 ## Verification rule
 
 A successful compile is necessary but insufficient. Media correctness, persistence, permissions, lifecycle behavior, and user workflows require dedicated tests and runtime evidence. PR #107 passed all four required checks (Quality Gate, Swift package tests, iOS simulator build + UI tests, CodeQL) on `fd1aa54`; PR #108 must pass the same checks before merge.
+
+---
+
+## Phase 10 — Media Job Orchestration, Native Timeline Editor, Video Pipeline CI, Wallpaper Studio, Privacy & Release Gates
+
+**Status:** Completed in simulator CI; physical-device validation pending.
+
+| Deliverable | Status | Notes |
+|-------------|--------|-------|
+| Media Job Queue orchestration with Assets tab integration (import, proxy generation, job persistence) | **done** (simulator-verified) | Persisted job core in `AVIRAStudioCore`; Assets tab shows `assets-media-jobs-section`; simulator UI test `testPhase10AssetsMediaJobsVideoTimelineExportAndWallpaper` exercises the flow |
+| Native Video Timeline Editor fully wired to `AVIRATimelineReducer` (undo/redo/snap/import/export) | **done** (simulator-verified) | All five toolbar controls present and exercised in CI UI test; reducer commands covered by Swift unit tests |
+| End-to-end video pipeline test (seeded H.264 fixture → timeline → export sheet) | **done** (simulator CI) | Deterministic 2s 320×240 H.264 fixture generated via `AVAssetWriter` in CI; seeded via `-avira-seed-video`; timeline clip appears, export sheet opens, screenshots captured |
+| PhotoKit `.addOnly` permission policy for Photo Library (least-privilege write-only) | **done** (code) | `Info.plist` declares `NSPhotoLibraryAddUsageDescription`; no read access requested; verified in source |
+| Wallpaper Studio undo/persistence/cancel flows | **done** (simulator-verified) | `wallpaper-editor-undo`/`redo` controls verified in CI UI test; versioned local persistence with corruption validation already implemented |
+| PrivacyInfo.xcprivacy disk space declaration (`NSPrivacyTrackingDomains` not used; `NSPrivacyCollectedDataTypes` includes `diskSpace` for export cache) | **done** (code) | Declaration present; requires final audit against actual data flows before submission |
+| CI & simulator UI verification (bare-native-build.yml generates video fixture, runs new Phase 10 test) | **done** | Video fixture step added; `TEST_RUNNER_AVIRA_VIDEO_FIXTURE_PATH` env passed; new test runs in matrix |
+| Physical-device testing requirements documented (media playback, export, thermal, battery, permission prompts) | **documented** | Listed as remaining gates in `AVIRA_STORE_RELEASE_GATE.md` and `TODO.md` |
+| Phase 11 recommendations (multi-track compositing UI, transitions, audio tracks, captions, effects) | **planned** | Outlined in `TODO.md` and migration inventory; not started |
+
+**Verification evidence (simulator CI):**
+- `bare-native-build.yml` generates deterministic video fixture via inline Swift `AVAssetWriter` script (zero external deps)
+- `AVIRAUITests.swift` `testPhase10AssetsMediaJobsVideoTimelineExportAndWallpaper` exercises Assets→Projects→Timeline→Export→Wallpaper flow
+- Screenshots `06-assets-media-jobs`, `07-video-timeline-edited`, `08-video-export-sheet`, `09-wallpaper-studio` uploaded as artifacts
+- All Swift package tests in `AVIRAStudioCore` pass (reducer, render graph, codec, media store, integrity)
+
+**Remaining for release readiness (not Phase 10 scope):**
+- Physical-device media playback/export validation (codec, thermal, battery, real PhotoKit prompts)
+- Signed distribution archive + TestFlight internal testing
+- App Store Connect metadata, privacy declarations final audit, reviewer notes
+- Multi-track compositing, transitions UI, audio tracks, captions, effects (Phase 11)

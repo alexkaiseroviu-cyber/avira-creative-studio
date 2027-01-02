@@ -165,4 +165,193 @@ final class AVIRATimelineReducerTests: XCTestCase {
         XCTAssertEqual(project.settings?.timebase, .fps24)
         XCTAssertEqual(project.sequences.first?.id, "seq-main")
     }
+
+    func testClipReorderedEarlierSwapsWithPreviousClip() {
+        var document = documentWithTimebase()
+        let track = document.tracks[1] // video track with clip-intro (0) and clip-broll (7_200_000)
+        let clipA = track.clips[0] // clip-intro at 0
+        let clipB = track.clips[1] // clip-broll at 7_200_000
+
+        var state = AVIRATimelineState(document: document)
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipB.id, direction: .earlier))
+
+        let updatedTrack = state.document.tracks[1]
+        let updatedClips = updatedTrack.clips.sorted { $0.startUs < $1.startUs }
+        XCTAssertEqual(updatedClips.count, 2)
+        // clipB should now be first at 0
+        XCTAssertEqual(updatedClips[0].id, clipB.id)
+        XCTAssertEqual(updatedClips[0].startUs, 0)
+        // clipA should now be second at clipB's duration
+        XCTAssertEqual(updatedClips[1].id, clipA.id)
+        XCTAssertEqual(updatedClips[1].startUs, document.projectTimebase.snapToFrameUs(clipB.durationUs))
+        XCTAssertEqual(state.document.revision, 1)
+    }
+
+    func testClipReorderedLaterSwapsWithNextClip() {
+        var document = documentWithTimebase()
+        let track = document.tracks[1] // video track with clip-intro (0) and clip-broll (7_200_000)
+        let clipA = track.clips[0] // clip-intro at 0
+        let clipB = track.clips[1] // clip-broll at 7_200_000
+
+        var state = AVIRATimelineState(document: document)
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipA.id, direction: .later))
+
+        let updatedTrack = state.document.tracks[1]
+        let updatedClips = updatedTrack.clips.sorted { $0.startUs < $1.startUs }
+        XCTAssertEqual(updatedClips.count, 2)
+        // clipB should now be first at 0
+        XCTAssertEqual(updatedClips[0].id, clipB.id)
+        XCTAssertEqual(updatedClips[0].startUs, 0)
+        // clipA should now be second at clipB's duration
+        XCTAssertEqual(updatedClips[1].id, clipA.id)
+        XCTAssertEqual(updatedClips[1].startUs, document.projectTimebase.snapToFrameUs(clipB.durationUs))
+        XCTAssertEqual(state.document.revision, 1)
+    }
+
+    func testClipReorderedEarlierAtBoundaryIsNoOp() {
+        var document = documentWithTimebase()
+        let clipA = document.tracks[1].clips[0] // clip-intro at 0 (first)
+
+        var state = AVIRATimelineState(document: document)
+        let before = state
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipA.id, direction: .earlier))
+
+        // No change, still at boundary
+        XCTAssertEqual(state, before)
+    }
+
+    func testClipReorderedLaterAtBoundaryIsNoOp() {
+        var document = documentWithTimebase()
+        let clipB = document.tracks[1].clips[1] // clip-broll at 7_200_000 (last)
+
+        var state = AVIRATimelineState(document: document)
+        let before = state
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipB.id, direction: .later))
+
+        // No change, still at boundary
+        XCTAssertEqual(state, before)
+    }
+
+    func testClipReorderedOnLockedTrackIsNoOp() {
+        var document = documentWithTimebase()
+        let locked = AVIRATimelineReducer.reduce(initial, .trackFlagsSet(trackId: "track-video", flags: AVIRATrackFlags(locked: true)))
+        let clipB = locked.document.tracks[1].clips[1]
+
+        var state = locked
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipB.id, direction: .earlier))
+
+        XCTAssertEqual(state, locked)
+    }
+
+    func testClipReorderedPreservesClipProperties() {
+        var document = documentWithTimebase()
+        // Add some properties to clip-broll
+        var clipB = document.tracks[1].clips[1]
+        clipB.scale = 1.5
+        clipB.rotation = 45
+        clipB.volume = 0.8
+        clipB.colorGrade = AVIRAClipColorGrade(exposure: 10, contrast: 5, saturation: -5, temperature: 20)
+        clipB.keyframes = [
+            AVIRAKeyframe(id: "kf1", parameter: .opacity, timeUs: 0, value: 0.5),
+            AVIRAKeyframe(id: "kf2", parameter: .opacity, timeUs: 2_000_000, value: 1)
+        ]
+        var updatedTracks = document.tracks
+        if let idx = updatedTracks.firstIndex(where: { $0.id == "track-video" }) {
+            updatedTracks[idx].clips[1] = clipB
+        }
+        document.tracks = updatedTracks
+
+        var state = AVIRATimelineState(document: document)
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: clipB.id, direction: .earlier))
+
+        let updatedTrack = state.document.tracks[1]
+        let movedClip = updatedTrack.clips.first { $0.id == clipB.id }!
+        XCTAssertEqual(movedClip.scale, 1.5)
+        XCTAssertEqual(movedClip.rotation, 45)
+        XCTAssertEqual(movedClip.volume, 0.8)
+        XCTAssertEqual(movedClip.colorGrade?.exposure, 10)
+        XCTAssertEqual(movedClip.keyframes.count, 2)
+    }
+
+    func testUndoRedoAcrossMoveReorderTrimSplitDelete() {
+        var state = AVIRATimelineState(document: documentWithTimebase())
+        let originalDuration = state.document.durationUs
+        let originalRevision = state.document.revision
+
+        // Move clip
+        state = AVIRATimelineReducer.reduce(state, .clipMoved(clipId: "clip-broll", deltaUs: 1_000_000))
+        XCTAssertEqual(state.document.revision, originalRevision + 1)
+        let afterMove = state.document.tracks[1].clips.first { $0.id == "clip-broll" }!.startUs
+
+        // Reorder clip
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: "clip-broll", direction: .earlier))
+        XCTAssertEqual(state.document.revision, originalRevision + 2)
+        let afterReorder = state.document.tracks[1].clips.first { $0.id == "clip-broll" }!.startUs
+        XCTAssertEqual(afterReorder, 0)
+
+        // Trim clip
+        state = AVIRATimelineReducer.reduce(state, .clipTrimmed(clipId: "clip-intro", edge: .end, deltaUs: -1_000_000))
+        XCTAssertEqual(state.document.revision, originalRevision + 3)
+
+        // Split clip 2 s after its current start (reorder moved it later on the track)
+        let introStart = state.document.tracks[1].clips.first { $0.id == "clip-intro" }!.startUs
+        state = AVIRATimelineReducer.reduce(state, .clipSplit(clipId: "clip-intro", atUs: introStart + 2_000_000))
+        XCTAssertEqual(state.document.tracks[1].clips.filter { $0.id.hasPrefix("clip-intro") }.count, 2)
+        XCTAssertEqual(state.document.revision, originalRevision + 4)
+
+        // Delete clip
+        state = AVIRATimelineReducer.reduce(state, .clipRemoved(clipId: "clip-broll"))
+        XCTAssertEqual(state.document.revision, originalRevision + 5)
+
+        // Undo all the way back
+        for i in (0..<5).reversed() {
+            state = AVIRATimelineReducer.reduce(state, .undo)
+            XCTAssertEqual(state.document.revision, originalRevision + i)
+        }
+        XCTAssertEqual(state.document.revision, originalRevision)
+        XCTAssertEqual(state.document.durationUs, originalDuration)
+
+        // Redo all the way forward
+        for i in 1...5 {
+            state = AVIRATimelineReducer.reduce(state, .redo)
+            XCTAssertEqual(state.document.revision, originalRevision + i)
+        }
+    }
+
+    func testDurationRecomputationAfterReorder() {
+        var document = documentWithTimebase()
+        // Add a third clip at the end
+        let clipC = AVIRATimelineClip(
+            id: "clip-c",
+            kind: .video,
+            name: "Clip C",
+            startUs: 12_000_000,
+            durationUs: 3_000_000,
+            color: "#FF0000"
+        )
+        var updatedTracks = document.tracks
+        if let idx = updatedTracks.firstIndex(where: { $0.id == "track-video" }) {
+            updatedTracks[idx].clips.append(clipC)
+        }
+        document.tracks = updatedTracks
+        document.durationUs = AVIRATimelineMath.recomputeDurationUs(of: document)
+
+        var state = AVIRATimelineState(document: document)
+        let originalDuration = state.document.durationUs
+
+        // Reorder clipC earlier
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: "clip-c", direction: .earlier))
+        state = AVIRATimelineReducer.reduce(state, .clipReordered(clipId: "clip-c", direction: .earlier))
+
+        // Duration is derived from the laid-out clips and stays within one frame
+        // of the original (reorder frame-snaps the new boundary on the 29.97 timebase).
+        XCTAssertEqual(state.document.durationUs, AVIRATimelineMath.recomputeDurationUs(of: state.document))
+        let frameUs = Int64(state.document.projectTimebase.frameDurationUs.rounded(.up))
+        XCTAssertLessThanOrEqual(abs(state.document.durationUs - originalDuration), frameUs)
+        let ordered = state.document.tracks[1].clips.sorted { $0.startUs < $1.startUs }
+        XCTAssertEqual(ordered.first?.id, "clip-c")
+        for (a, b) in zip(ordered, ordered.dropFirst()) {
+            XCTAssertLessThanOrEqual(a.startUs + a.durationUs, b.startUs, "reordered clips must not overlap")
+        }
+    }
 }

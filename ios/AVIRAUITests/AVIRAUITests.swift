@@ -217,10 +217,16 @@ final class AVIRAUITests: XCTestCase {
         let undoBtn = app.buttons["photo-editor-undo"]
         let redoBtn = app.buttons["photo-editor-redo"]
         XCTAssertTrue(undoBtn.exists && undoBtn.isEnabled, "Undo button must be enabled after edits")
+        XCTAssertTrue(undoBtn.waitForExistence(timeout: 5), "Undo button disappeared before tap")
+        for _ in 0..<10 where !undoBtn.isHittable { app.swipeDown() }
+        XCTAssertTrue(undoBtn.isHittable, "Undo button is not hittable after scrolling to top")
         undoBtn.tap()
         XCTAssertFalse(dimsLabel.label.contains("90°"), "Undo should have reverted 90° rotation; label: \(dimsLabel.label)")
 
         XCTAssertTrue(redoBtn.exists && redoBtn.isEnabled, "Redo button must be enabled after undo")
+        XCTAssertTrue(redoBtn.waitForExistence(timeout: 5), "Redo button disappeared before tap")
+        for _ in 0..<10 where !redoBtn.isHittable { app.swipeDown() }
+        XCTAssertTrue(redoBtn.isHittable, "Redo button is not hittable after scrolling to top")
         redoBtn.tap()
         XCTAssertTrue(dimsLabel.label.contains("90°"), "Redo should have restored 90° rotation; label: \(dimsLabel.label)")
 

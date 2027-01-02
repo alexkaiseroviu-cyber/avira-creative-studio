@@ -61,8 +61,13 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     private var renderTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
 
-    /// Coalesces continuous slider drags into a single undo entry.
+    /// Coalesces continuous slider drags into a single undo entry. The
+    /// baseline snapshot is recorded lazily on the first *actual* value
+    /// change of a drag, never on touch-down: a touch that only scrolls
+    /// past (or taps) a slider without changing its value must not push a
+    /// phantom undo entry that swallows the user's next Undo.
     private var isDraggingSlider = false
+    private var sliderBaselineRecorded = false
     private let sessionStore: AVIRAPhotoSessionStore
 
     init(sessionStore: AVIRAPhotoSessionStore = .defaultStore()) {
@@ -210,19 +215,26 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     func beginSliderEdit() {
         guard !isDraggingSlider else { return }
         isDraggingSlider = true
-        history.record(document.editSnapshot)
+        sliderBaselineRecorded = false
     }
 
     func endSliderEdit() {
         isDraggingSlider = false
+        sliderBaselineRecorded = false
         persistDocumentOnly()
+    }
+
+    /// Records the pre-edit snapshot exactly once per discrete edit or
+    /// slider drag — on the first real value change, not before it.
+    private func recordEditBaselineIfNeeded() {
+        if isDraggingSlider && sliderBaselineRecorded { return }
+        history.record(document.editSnapshot)
+        if isDraggingSlider { sliderBaselineRecorded = true }
     }
 
     func setAdjustment(_ key: AVIRAPhotoAdjustmentKey, to value: Int) {
         guard document.adjustments[key] != value else { return }
-        if !isDraggingSlider {
-            history.record(document.editSnapshot)
-        }
+        recordEditBaselineIfNeeded()
         document.setAdjustment(key, to: value)
         scheduleRender()
         if !isDraggingSlider {
@@ -259,9 +271,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     func setZoom(_ value: Double) {
         let clamped = max(1.0, min(2.5, value))
         guard abs(document.crop.zoom - clamped) > 0.001 else { return }
-        if !isDraggingSlider {
-            history.record(document.editSnapshot)
-        }
+        recordEditBaselineIfNeeded()
         document.setCropZoom(clamped)
         scheduleRender()
         if !isDraggingSlider {

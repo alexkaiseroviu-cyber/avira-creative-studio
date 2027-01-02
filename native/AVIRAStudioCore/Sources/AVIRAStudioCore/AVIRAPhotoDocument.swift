@@ -9,6 +9,26 @@ public enum AVIRAPhotoAdjustmentKey: String, Codable, CaseIterable, Sendable {
     case contrast
     case saturation
     case warmth
+    case tint
+    case highlights
+    case shadows
+    case vibrance
+    case sharpness
+    case clarity
+}
+
+public enum AVIRAPhotoAdjustmentGroup: String, CaseIterable, Sendable {
+    case light
+    case color
+    case detail
+
+    public var keys: [AVIRAPhotoAdjustmentKey] {
+        switch self {
+        case .light: return [.exposure, .brightness, .contrast, .highlights, .shadows]
+        case .color: return [.saturation, .vibrance, .warmth, .tint]
+        case .detail: return [.sharpness, .clarity]
+        }
+    }
 }
 
 public enum AVIRAPhotoPreset: String, Codable, CaseIterable, Sendable {
@@ -95,13 +115,37 @@ public struct AVIRAPhotoAdjustments: Codable, Equatable, Sendable {
     public var contrast: Int
     public var saturation: Int
     public var warmth: Int
+    public var tint: Int
+    public var highlights: Int
+    public var shadows: Int
+    public var vibrance: Int
+    public var sharpness: Int
+    public var clarity: Int
 
-    public init(exposure: Int = 0, brightness: Int = 0, contrast: Int = 0, saturation: Int = 0, warmth: Int = 0) {
+    public init(
+        exposure: Int = 0,
+        brightness: Int = 0,
+        contrast: Int = 0,
+        saturation: Int = 0,
+        warmth: Int = 0,
+        tint: Int = 0,
+        highlights: Int = 0,
+        shadows: Int = 0,
+        vibrance: Int = 0,
+        sharpness: Int = 0,
+        clarity: Int = 0
+    ) {
         self.exposure = exposure
         self.brightness = brightness
         self.contrast = contrast
         self.saturation = saturation
         self.warmth = warmth
+        self.tint = tint
+        self.highlights = highlights
+        self.shadows = shadows
+        self.vibrance = vibrance
+        self.sharpness = sharpness
+        self.clarity = clarity
     }
 
     public static let `default` = AVIRAPhotoAdjustments()
@@ -119,6 +163,12 @@ public struct AVIRAPhotoAdjustments: Codable, Equatable, Sendable {
         case .contrast: contrast = clamped
         case .saturation: saturation = clamped
         case .warmth: warmth = clamped
+        case .tint: tint = clamped
+        case .highlights: highlights = clamped
+        case .shadows: shadows = clamped
+        case .vibrance: vibrance = clamped
+        case .sharpness: sharpness = clamped
+        case .clarity: clarity = clamped
         }
     }
 
@@ -130,6 +180,12 @@ public struct AVIRAPhotoAdjustments: Codable, Equatable, Sendable {
             case .contrast: return contrast
             case .saturation: return saturation
             case .warmth: return warmth
+            case .tint: return tint
+            case .highlights: return highlights
+            case .shadows: return shadows
+            case .vibrance: return vibrance
+            case .sharpness: return sharpness
+            case .clarity: return clarity
             }
         }
         set { set(key, to: newValue) }
@@ -138,6 +194,289 @@ public struct AVIRAPhotoAdjustments: Codable, Equatable, Sendable {
     public var isIdentity: Bool {
         self == Self.default
     }
+
+    enum CodingKeys: String, CodingKey {
+        case exposure, brightness, contrast, saturation, warmth
+        case tint, highlights, shadows, vibrance, sharpness, clarity
+    }
+
+    /// Tolerant decoding: documents saved before an adjustment existed decode
+    /// with that adjustment at neutral.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exposure = try c.decodeIfPresent(Int.self, forKey: .exposure) ?? 0
+        brightness = try c.decodeIfPresent(Int.self, forKey: .brightness) ?? 0
+        contrast = try c.decodeIfPresent(Int.self, forKey: .contrast) ?? 0
+        saturation = try c.decodeIfPresent(Int.self, forKey: .saturation) ?? 0
+        warmth = try c.decodeIfPresent(Int.self, forKey: .warmth) ?? 0
+        tint = try c.decodeIfPresent(Int.self, forKey: .tint) ?? 0
+        highlights = try c.decodeIfPresent(Int.self, forKey: .highlights) ?? 0
+        shadows = try c.decodeIfPresent(Int.self, forKey: .shadows) ?? 0
+        vibrance = try c.decodeIfPresent(Int.self, forKey: .vibrance) ?? 0
+        sharpness = try c.decodeIfPresent(Int.self, forKey: .sharpness) ?? 0
+        clarity = try c.decodeIfPresent(Int.self, forKey: .clarity) ?? 0
+    }
+}
+
+// MARK: - Creative effects stack
+
+/// One entry of the photo editor's ordered creative-effect stack. Effects are
+/// non-destructive: the source image is never modified, and the stack is
+/// stored on the document so it survives dismissal, app restarts, and export.
+public enum AVIRAPhotoEffectKind: String, Codable, CaseIterable, Sendable {
+    case vignette
+    case filmGrain
+    case bloom
+    case glow
+    case gaussianBlur
+    case chromaticAberration
+    case halation
+    case monochrome
+
+    /// Human-readable display name used by the editors.
+    public var label: String {
+        switch self {
+        case .vignette: return "Vignette"
+        case .filmGrain: return "Film Grain"
+        case .bloom: return "Bloom"
+        case .glow: return "Glow"
+        case .gaussianBlur: return "Gaussian Blur"
+        case .chromaticAberration: return "Chromatic Aberration"
+        case .halation: return "Halation"
+        case .monochrome: return "Monochrome"
+        }
+    }
+}
+
+public struct AVIRAPhotoEffect: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var kind: AVIRAPhotoEffectKind
+    /// 0...100. 0 renders the effect at its threshold (no visible change).
+    public var intensity: Int
+    /// Disabled effects are bypassed, not removed.
+    public var isEnabled: Bool
+
+    public init(
+        id: String = "effect-\(UUID().uuidString.lowercased())",
+        kind: AVIRAPhotoEffectKind,
+        intensity: Int = 50,
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.kind = kind
+        self.intensity = AVIRAPhotoAdjustments.clamped(max(0, intensity))
+        self.isEnabled = isEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? "effect-\(UUID().uuidString.lowercased())"
+        kind = try c.decode(AVIRAPhotoEffectKind.self, forKey: .kind)
+        intensity = AVIRAPhotoAdjustments.clamped(max(0, try c.decodeIfPresent(Int.self, forKey: .intensity) ?? 50))
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+    }
+}
+
+/// Distinguishable, deliberate filter looks — not a wall of near-identical
+/// presets. Each entry is a full recipe (adjustments + effect stack) applied
+/// non-destructively and editable afterwards.
+public enum AVIRAFilterCategory: String, Codable, CaseIterable, Sendable {
+    case cinematic
+    case film
+    case portrait
+    case landscape
+    case street
+    case blackAndWhite = "blackAndWhite"
+    case vintage
+    case modern
+    case editorial
+    case creative
+
+    public var label: String {
+        switch self {
+        case .cinematic: return "Cinematic"
+        case .film: return "Film"
+        case .portrait: return "Portrait"
+        case .landscape: return "Landscape"
+        case .street: return "Street"
+        case .blackAndWhite: return "Black & White"
+        case .vintage: return "Vintage"
+        case .modern: return "Modern"
+        case .editorial: return "Editorial"
+        case .creative: return "Creative"
+        }
+    }
+}
+
+public struct AVIRAFilterPreset: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let category: AVIRAFilterCategory
+    public let adjustments: AVIRAPhotoAdjustments
+    public let effects: [AVIRAPhotoEffect]
+    public let intensity: Int
+
+    public init(
+        id: String,
+        name: String,
+        category: AVIRAFilterCategory,
+        adjustments: AVIRAPhotoAdjustments,
+        effects: [AVIRAPhotoEffect] = [],
+        intensity: Int = 100
+    ) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.adjustments = adjustments
+        self.effects = effects
+        self.intensity = AVIRAPhotoAdjustments.clamped(max(0, intensity))
+    }
+}
+
+/// The AVIRA filter library. Presets are versioned by the document storing
+/// the resulting parameter values (not a mutable reference), so a saved
+/// project always reproduces the same look even if this library changes.
+public enum AVIRAFilterLibrary {
+
+    public static func presets(in category: AVIRAFilterCategory) -> [AVIRAFilterPreset] {
+        all.filter { $0.category == category }
+    }
+
+    public static func preset(id: String) -> AVIRAFilterPreset? {
+        all.first { $0.id == id }
+    }
+
+    public static let all: [AVIRAFilterPreset] = [
+        // Cinematic
+        AVIRAFilterPreset(
+            id: "cinema-teal-noir", name: "Teal Noir", category: .cinematic,
+            adjustments: AVIRAPhotoAdjustments(exposure: -4, contrast: 18, saturation: -8, warmth: -14, shadows: 12),
+            effects: [AVIRAPhotoEffect(kind: .vignette, intensity: 38)]
+        ),
+        AVIRAFilterPreset(
+            id: "cinema-anamorphic", name: "Anamorphic", category: .cinematic,
+            adjustments: AVIRAPhotoAdjustments(exposure: -2, contrast: 12, saturation: 6, warmth: -6, highlights: -18),
+            effects: [AVIRAPhotoEffect(kind: .halation, intensity: 30)]
+        ),
+        AVIRAFilterPreset(
+            id: "cinema-nocturne", name: "Nocturne", category: .cinematic,
+            adjustments: AVIRAPhotoAdjustments(exposure: -10, brightness: 4, contrast: 16, saturation: -16, warmth: -20),
+            effects: [AVIRAPhotoEffect(kind: .vignette, intensity: 55)]
+        ),
+
+        // Film
+        AVIRAFilterPreset(
+            id: "film-portra", name: "Portra", category: .film,
+            adjustments: AVIRAPhotoAdjustments(exposure: 3, contrast: -4, saturation: 8, warmth: 14, highlights: -10, shadows: 8),
+            effects: [AVIRAPhotoEffect(kind: .filmGrain, intensity: 26)]
+        ),
+        AVIRAFilterPreset(
+            id: "film-silver-halide", name: "Silver Halide", category: .film,
+            adjustments: AVIRAPhotoAdjustments(contrast: 14, saturation: -100, sharpness: 10),
+            effects: [AVIRAPhotoEffect(kind: .filmGrain, intensity: 40)]
+        ),
+        AVIRAFilterPreset(
+            id: "film-cross-process", name: "Cross Process", category: .film,
+            adjustments: AVIRAPhotoAdjustments(contrast: 20, saturation: 22, warmth: 12, tint: -18),
+            effects: [AVIRAPhotoEffect(kind: .chromaticAberration, intensity: 24)]
+        ),
+
+        // Portrait
+        AVIRAFilterPreset(
+            id: "portrait-soft-glow", name: "Soft Glow", category: .portrait,
+            adjustments: AVIRAPhotoAdjustments(exposure: 5, contrast: -6, saturation: 4, warmth: 8, shadows: 12),
+            effects: [AVIRAPhotoEffect(kind: .glow, intensity: 30)]
+        ),
+        AVIRAFilterPreset(
+            id: "portrait-clarity", name: "Clarity", category: .portrait,
+            adjustments: AVIRAPhotoAdjustments(contrast: 6, vibrance: 8, clarity: 24),
+            effects: [AVIRAPhotoEffect(kind: .bloom, intensity: 14)]
+        ),
+
+        // Landscape
+        AVIRAFilterPreset(
+            id: "landscape-peak", name: "Peak Blue", category: .landscape,
+            adjustments: AVIRAPhotoAdjustments(exposure: 2, contrast: 14, saturation: 16, warmth: -10, highlights: -14, clarity: 18),
+            effects: []
+        ),
+        AVIRAFilterPreset(
+            id: "landscape-fog", name: "Valley Fog", category: .landscape,
+            adjustments: AVIRAPhotoAdjustments(exposure: 4, contrast: -10, saturation: -12, warmth: 4, shadows: 16),
+            effects: [AVIRAPhotoEffect(kind: .gaussianBlur, intensity: 12)]
+        ),
+
+        // Street
+        AVIRAFilterPreset(
+            id: "street-grit", name: "Grit", category: .street,
+            adjustments: AVIRAPhotoAdjustments(contrast: 22, saturation: -18, shadows: -8, sharpness: 20),
+            effects: [AVIRAPhotoEffect(kind: .filmGrain, intensity: 34), AVIRAPhotoEffect(kind: .vignette, intensity: 30)]
+        ),
+        AVIRAFilterPreset(
+            id: "street-neon", name: "Neon Night", category: .street,
+            adjustments: AVIRAPhotoAdjustments(exposure: -6, contrast: 16, saturation: 24, warmth: -14, tint: 10),
+            effects: [AVIRAPhotoEffect(kind: .bloom, intensity: 34)]
+        ),
+
+        // Black & White
+        AVIRAFilterPreset(
+            id: "bw-documentary", name: "Documentary", category: .blackAndWhite,
+            adjustments: AVIRAPhotoAdjustments(contrast: 18, saturation: -100, clarity: 16),
+            effects: [AVIRAPhotoEffect(kind: .monochrome, intensity: 100)]
+        ),
+        AVIRAFilterPreset(
+            id: "bw-high-contrast", name: "High Contrast", category: .blackAndWhite,
+            adjustments: AVIRAPhotoAdjustments(contrast: 34, saturation: -100, highlights: -12, shadows: -12),
+            effects: [AVIRAPhotoEffect(kind: .monochrome, intensity: 100), AVIRAPhotoEffect(kind: .filmGrain, intensity: 20)]
+        ),
+
+        // Vintage
+        AVIRAFilterPreset(
+            id: "vintage-faded", name: "Faded", category: .vintage,
+            adjustments: AVIRAPhotoAdjustments(exposure: 3, contrast: -14, saturation: -20, warmth: 16, shadows: 18),
+            effects: [AVIRAPhotoEffect(kind: .filmGrain, intensity: 30), AVIRAPhotoEffect(kind: .vignette, intensity: 40)]
+        ),
+        AVIRAFilterPreset(
+            id: "vintage-light-leak", name: "Light Leak", category: .vintage,
+            adjustments: AVIRAPhotoAdjustments(exposure: 5, contrast: -6, saturation: 6, warmth: 24),
+            effects: [AVIRAPhotoEffect(kind: .halation, intensity: 45), AVIRAPhotoEffect(kind: .filmGrain, intensity: 24)]
+        ),
+
+        // Modern
+        AVIRAFilterPreset(
+            id: "modern-clean", name: "Clean", category: .modern,
+            adjustments: AVIRAPhotoAdjustments(exposure: 2, contrast: 6, saturation: 6, sharpness: 8, clarity: 12),
+            effects: []
+        ),
+        AVIRAFilterPreset(
+            id: "modern-cool-matte", name: "Cool Matte", category: .modern,
+            adjustments: AVIRAPhotoAdjustments(contrast: -6, saturation: -8, warmth: -16, highlights: -8, shadows: 14),
+            effects: []
+        ),
+
+        // Editorial
+        AVIRAFilterPreset(
+            id: "editorial-studio", name: "Studio", category: .editorial,
+            adjustments: AVIRAPhotoAdjustments(contrast: 12, saturation: -6, highlights: -16, shadows: -6, clarity: 14),
+            effects: [AVIRAPhotoEffect(kind: .vignette, intensity: 24)]
+        ),
+        AVIRAFilterPreset(
+            id: "editorial-cover", name: "Cover", category: .editorial,
+            adjustments: AVIRAPhotoAdjustments(exposure: 1, contrast: 10, saturation: 4, highlights: -10, sharpness: 14, clarity: 20),
+            effects: []
+        ),
+
+        // Creative
+        AVIRAFilterPreset(
+            id: "creative-dream", name: "Dream", category: .creative,
+            adjustments: AVIRAPhotoAdjustments(exposure: 4, contrast: -8, saturation: 10, warmth: 6),
+            effects: [AVIRAPhotoEffect(kind: .glow, intensity: 48), AVIRAPhotoEffect(kind: .bloom, intensity: 24)]
+        ),
+        AVIRAFilterPreset(
+            id: "creative-prism", name: "Prism", category: .creative,
+            adjustments: AVIRAPhotoAdjustments(contrast: 8, saturation: 12),
+            effects: [AVIRAPhotoEffect(kind: .chromaticAberration, intensity: 52)]
+        ),
+    ]
 }
 
 public struct AVIRAPhotoCrop: Codable, Equatable, Sendable {
@@ -181,7 +520,19 @@ public struct AVIRAPhotoDocument: Codable, Equatable, Sendable {
     public var adjustments: AVIRAPhotoAdjustments
     public var crop: AVIRAPhotoCrop
     public var activePreset: AVIRAPhotoPreset
+    /// Ordered creative-effect stack (non-destructive).
+    public var effects: [AVIRAPhotoEffect]
+    /// The filter-library preset currently applied, with its intensity.
+    /// nil once the user manually diverges via Reset; the parameter values
+    /// above are the source of truth for rendering.
+    public var activeFilterPresetID: String?
+    public var filterIntensity: Int
     public var revision: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, sourceUri, adjustments, crop, activePreset, revision
+        case effects, activeFilterPresetID, filterIntensity
+    }
 
     public init(
         id: String = "photo-\(UUID().uuidString)",
@@ -190,6 +541,9 @@ public struct AVIRAPhotoDocument: Codable, Equatable, Sendable {
         adjustments: AVIRAPhotoAdjustments = .default,
         crop: AVIRAPhotoCrop = .default,
         activePreset: AVIRAPhotoPreset = .original,
+        effects: [AVIRAPhotoEffect] = [],
+        activeFilterPresetID: String? = nil,
+        filterIntensity: Int = 100,
         revision: Int = 0
     ) {
         self.id = id
@@ -198,7 +552,26 @@ public struct AVIRAPhotoDocument: Codable, Equatable, Sendable {
         self.adjustments = adjustments
         self.crop = crop
         self.activePreset = activePreset
+        self.effects = effects
+        self.activeFilterPresetID = activeFilterPresetID
+        self.filterIntensity = AVIRAPhotoAdjustments.clamped(max(0, filterIntensity))
         self.revision = revision
+    }
+
+    /// Tolerant decoding: sessions saved before effects existed restore with
+    /// an empty stack.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Untitled photo"
+        sourceUri = try c.decodeIfPresent(String.self, forKey: .sourceUri)
+        adjustments = try c.decodeIfPresent(AVIRAPhotoAdjustments.self, forKey: .adjustments) ?? .default
+        crop = try c.decodeIfPresent(AVIRAPhotoCrop.self, forKey: .crop) ?? .default
+        activePreset = try c.decodeIfPresent(AVIRAPhotoPreset.self, forKey: .activePreset) ?? .original
+        effects = try c.decodeIfPresent([AVIRAPhotoEffect].self, forKey: .effects) ?? []
+        activeFilterPresetID = try c.decodeIfPresent(String.self, forKey: .activeFilterPresetID)
+        filterIntensity = AVIRAPhotoAdjustments.clamped(max(0, try c.decodeIfPresent(Int.self, forKey: .filterIntensity) ?? 100))
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
     }
 
     public mutating func selectSource(_ uri: String) {
@@ -240,7 +613,78 @@ public struct AVIRAPhotoDocument: Codable, Equatable, Sendable {
         adjustments = .default
         crop = .default
         activePreset = .original
+        effects = []
+        activeFilterPresetID = nil
+        filterIntensity = 100
         bumpRevision()
+    }
+
+    // MARK: Effects stack
+
+    public mutating func addEffect(_ kind: AVIRAPhotoEffectKind, intensity: Int = 50) {
+        effects.append(AVIRAPhotoEffect(kind: kind, intensity: intensity))
+        bumpRevision()
+    }
+
+    public mutating func removeEffect(id: String) {
+        effects.removeAll { $0.id == id }
+        bumpRevision()
+    }
+
+    public mutating func setEffectIntensity(id: String, to value: Int) {
+        effects = effects.map { effect in
+            guard effect.id == id else { return effect }
+            var updated = effect
+            updated.intensity = AVIRAPhotoAdjustments.clamped(max(0, value))
+            return updated
+        }
+        bumpRevision()
+    }
+
+    public mutating func setEffectEnabled(id: String, isEnabled: Bool) {
+        effects = effects.map { effect in
+            guard effect.id == id else { return effect }
+            var updated = effect
+            updated.isEnabled = isEnabled
+            return updated
+        }
+        bumpRevision()
+    }
+
+    /// Reorders by moving the effect `deltaSteps` positions (−1 earlier, +1 later).
+    public mutating func moveEffect(id: String, deltaSteps: Int) {
+        guard deltaSteps != 0, let index = effects.firstIndex(where: { $0.id == id }) else { return }
+        let target = min(effects.count - 1, max(0, index + deltaSteps))
+        guard target != index else { return }
+        effects.swapAt(index, target)
+        bumpRevision()
+    }
+
+    // MARK: Filter library
+
+    /// Applies a library preset as a recipe: the resulting adjustments and
+    /// effect stack are stored on the document (not a reference), so the look
+    /// stays editable and reproducible. `intensity` blends the preset toward
+    /// neutral: 100 applies it fully, lower values scale every parameter.
+    public mutating func applyFilterPreset(_ preset: AVIRAFilterPreset, intensity: Int = 100) {
+        let clamped = AVIRAPhotoAdjustments.clamped(max(0, intensity))
+        let scale = Double(clamped) / 100.0
+        adjustments = preset.adjustments.scaled(by: scale)
+        effects = preset.effects.map { effect in
+            var scaled = effect
+            scaled.intensity = AVIRAPhotoAdjustments.clamped(Int((Double(effect.intensity) * scale).rounded()))
+            return scaled
+        }
+        activeFilterPresetID = preset.id
+        filterIntensity = clamped
+        activePreset = .original
+        bumpRevision()
+    }
+
+    /// Re-blends the currently active filter preset to a new intensity.
+    public mutating func setFilterIntensity(to value: Int) {
+        guard let id = activeFilterPresetID, let preset = AVIRAFilterLibrary.preset(id: id) else { return }
+        applyFilterPreset(preset, intensity: value)
     }
 
     public enum RotationDirection {
@@ -256,7 +700,8 @@ public struct AVIRAPhotoDocument: Codable, Equatable, Sendable {
 // MARK: - Render parameter mapping
 
 /// Maps the document's adjustment model to Core Image filter parameters.
-/// Mirrors `mapPhotoAdjustments` in features/photo/render.ts.
+/// Mirrors `mapPhotoAdjustments` in features/photo/render.ts (original five)
+/// and extends it with the Phase 12 keys.
 public struct AVIRAPhotoRenderParams: Equatable, Sendable {
     /// Exposure in EV stops, -1.5...1.5.
     public var exposureEv: Double
@@ -266,15 +711,45 @@ public struct AVIRAPhotoRenderParams: Equatable, Sendable {
     public var contrast: Double
     /// Saturation multiplier, 0...2 (1 = unchanged, 0 = monochrome).
     public var saturation: Double
-    /// White-balance shift relative to neutral, in arbitrary units.
+    /// White-balance temperature shift relative to neutral, in Kelvin units.
     public var temperatureDelta: Double
+    /// Green–magenta tint shift, in Kelvin-equivalent units.
+    public var tintDelta: Double
+    /// Highlight recovery/lift, -100...100 raw slider value.
+    public var highlights: Int
+    /// Shadow lift/crush, -100...100 raw slider value.
+    public var shadows: Int
+    /// Vibrance shift, -100...100 raw slider value.
+    public var vibrance: Int
+    /// Luminance sharpening, 0...2 (0 = unchanged; negatives soften).
+    public var sharpness: Double
+    /// Local-contrast (clarity) intensity, 0...2 (0 = unchanged; negatives soften).
+    public var clarity: Double
 
-    public init(exposureEv: Double, brightness: Double, contrast: Double, saturation: Double, temperatureDelta: Double) {
+    public init(
+        exposureEv: Double,
+        brightness: Double,
+        contrast: Double,
+        saturation: Double,
+        temperatureDelta: Double,
+        tintDelta: Double = 0,
+        highlights: Int = 0,
+        shadows: Int = 0,
+        vibrance: Int = 0,
+        sharpness: Double = 0,
+        clarity: Double = 0
+    ) {
         self.exposureEv = exposureEv
         self.brightness = brightness
         self.contrast = contrast
         self.saturation = saturation
         self.temperatureDelta = temperatureDelta
+        self.tintDelta = tintDelta
+        self.highlights = highlights
+        self.shadows = shadows
+        self.vibrance = vibrance
+        self.sharpness = sharpness
+        self.clarity = clarity
     }
 
     public static func from(adjustments: AVIRAPhotoAdjustments) -> AVIRAPhotoRenderParams {
@@ -283,12 +758,32 @@ public struct AVIRAPhotoRenderParams: Equatable, Sendable {
             brightness: (Double(adjustments.brightness) / 100.0) * 0.4,
             contrast: 1.0 + (Double(adjustments.contrast) / 100.0) * 0.5,
             saturation: max(0.0, min(2.0, 1.0 + Double(adjustments.saturation) / 100.0)),
-            temperatureDelta: Double(adjustments.warmth) * 20.0
+            temperatureDelta: Double(adjustments.warmth) * 20.0,
+            tintDelta: Double(adjustments.tint) * 20.0,
+            highlights: adjustments.highlights,
+            shadows: adjustments.shadows,
+            vibrance: adjustments.vibrance,
+            sharpness: Double(max(0, adjustments.sharpness)) / 100.0 * 2.0,
+            clarity: Double(max(0, adjustments.clarity)) / 100.0 * 2.0
         )
     }
 
     public var isIdentity: Bool {
-        exposureEv == 0 && brightness == 0 && contrast == 1 && saturation == 1 && temperatureDelta == 0
+        exposureEv == 0 && brightness == 0 && contrast == 1 && saturation == 1
+            && temperatureDelta == 0 && tintDelta == 0
+            && highlights == 0 && shadows == 0 && vibrance == 0
+            && sharpness == 0 && clarity == 0
+    }
+}
+
+public extension AVIRAPhotoAdjustments {
+    /// Scales every adjustment toward neutral by `scale` (0 = neutral, 1 = full).
+    func scaled(by scale: Double) -> AVIRAPhotoAdjustments {
+        var result = AVIRAPhotoAdjustments()
+        for key in AVIRAPhotoAdjustmentKey.allCases {
+            result[key] = Int((Double(self[key]) * scale).rounded())
+        }
+        return result
     }
 }
 
@@ -358,21 +853,52 @@ public struct AVIRAPhotoEditSnapshot: Codable, Equatable, Sendable {
     public var adjustments: AVIRAPhotoAdjustments
     public var crop: AVIRAPhotoCrop
     public var activePreset: AVIRAPhotoPreset
+    public var effects: [AVIRAPhotoEffect]
+    public var activeFilterPresetID: String?
+    public var filterIntensity: Int
+
+    enum CodingKeys: String, CodingKey {
+        case adjustments, crop, activePreset
+        case effects, activeFilterPresetID, filterIntensity
+    }
 
     public init(
         adjustments: AVIRAPhotoAdjustments,
         crop: AVIRAPhotoCrop,
-        activePreset: AVIRAPhotoPreset
+        activePreset: AVIRAPhotoPreset,
+        effects: [AVIRAPhotoEffect] = [],
+        activeFilterPresetID: String? = nil,
+        filterIntensity: Int = 100
     ) {
         self.adjustments = adjustments
         self.crop = crop
         self.activePreset = activePreset
+        self.effects = effects
+        self.activeFilterPresetID = activeFilterPresetID
+        self.filterIntensity = filterIntensity
+    }
+
+    /// Tolerant decoding: snapshots saved before effects existed restore with
+    /// an empty stack.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        adjustments = try c.decodeIfPresent(AVIRAPhotoAdjustments.self, forKey: .adjustments) ?? .default
+        crop = try c.decodeIfPresent(AVIRAPhotoCrop.self, forKey: .crop) ?? .default
+        activePreset = try c.decodeIfPresent(AVIRAPhotoPreset.self, forKey: .activePreset) ?? .original
+        effects = try c.decodeIfPresent([AVIRAPhotoEffect].self, forKey: .effects) ?? []
+        activeFilterPresetID = try c.decodeIfPresent(String.self, forKey: .activeFilterPresetID)
+        filterIntensity = try c.decodeIfPresent(Int.self, forKey: .filterIntensity) ?? 100
     }
 
     public init(document: AVIRAPhotoDocument) {
-        self.adjustments = document.adjustments
-        self.crop = document.crop
-        self.activePreset = document.activePreset
+        self.init(
+            adjustments: document.adjustments,
+            crop: document.crop,
+            activePreset: document.activePreset,
+            effects: document.effects,
+            activeFilterPresetID: document.activeFilterPresetID,
+            filterIntensity: document.filterIntensity
+        )
     }
 }
 
@@ -385,6 +911,9 @@ public extension AVIRAPhotoDocument {
         adjustments = snapshot.adjustments
         crop = snapshot.crop
         activePreset = snapshot.activePreset
+        effects = snapshot.effects
+        activeFilterPresetID = snapshot.activeFilterPresetID
+        filterIntensity = snapshot.filterIntensity
     }
 }
 

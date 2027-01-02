@@ -172,9 +172,15 @@ public enum AVIRAPhotoRenderEngine {
             output = output.cropped(to: cropRect)
         }
 
-        // 3. Adjustment filter chain
+        // 3. Adjustment filter chain (tone + color + detail)
         if !params.isIdentity {
             output = applyAdjustments(output, params: params)
+        }
+
+        // 4. Ordered creative-effect stack. Order in the document array is
+        // application order; disabled and zero-intensity effects are bypassed.
+        for effect in document.effects where effect.isEnabled && effect.intensity > 0 {
+            output = applyEffect(output, effect: effect)
         }
 
         guard let cgImage = sharedContext.createCGImage(output, from: output.extent) else {
@@ -331,18 +337,248 @@ public enum AVIRAPhotoRenderEngine {
             }
         }
 
-        // Warmth (temperature shift around 6500K neutral)
-        if abs(params.temperatureDelta) > 1.0 {
-            let clamped = max(-3000.0, min(3000.0, params.temperatureDelta))
+        // Warmth (temperature shift around 6500K neutral) and tint
+        // (green–magenta shift) via CITemperatureAndTint.
+        if abs(params.temperatureDelta) > 1.0 || abs(params.tintDelta) > 1.0 {
+            let clampedTemperature = max(-3000.0, min(3000.0, params.temperatureDelta))
+            let clampedTint = max(-3000.0, min(3000.0, params.tintDelta))
             if let filter = CIFilter(name: "CITemperatureAndTint") {
                 filter.setValue(output, forKey: kCIInputImageKey)
                 filter.setValue(CIVector(x: 6500.0, y: 0.0), forKey: "inputNeutral")
-                filter.setValue(CIVector(x: 6500.0 - clamped, y: 0.0), forKey: "inputTargetNeutral")
+                filter.setValue(CIVector(x: 6500.0 - clampedTemperature, y: clampedTint), forKey: "inputTargetNeutral")
+                output = filter.outputImage ?? output
+            }
+        }
+
+        // Highlights recovery (positive) and lift (negative, extrapolated
+        // past the filter's nominal 0...1 UI range), shadows lift/crush both
+        // directions via inputShadowAmount.
+        if params.highlights != 0 || params.shadows != 0 {
+            if let filter = CIFilter(name: "CIHighlightShadowAdjust") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                if params.highlights != 0 {
+                    filter.setValue(1.0 - (Double(params.highlights) / 100.0) * 0.85, forKey: "inputHighlightAmount")
+                }
+                if params.shadows != 0 {
+                    filter.setValue(Double(params.shadows) / 100.0, forKey: "inputShadowAmount")
+                }
+                output = filter.outputImage ?? output
+            }
+        }
+
+        // Vibrance: saturation weighted toward less-saturated colors.
+        if params.vibrance != 0 {
+            if let filter = CIFilter(name: "CIVibrance") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(Double(params.vibrance) / 100.0, forKey: "inputAmount")
+                output = filter.outputImage ?? output
+            }
+        }
+
+        // Sharpness (small radius) and clarity (large radius, local contrast).
+        if params.sharpness > 0.001 || params.clarity > 0.001 {
+            if params.sharpness > 0.001, let filter = CIFilter(name: "CISharpenLuminance") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(params.sharpness, forKey: "inputSharpness")
+                filter.setValue(1.0, forKey: "inputRadius")
+                output = filter.outputImage ?? output
+            }
+            if params.clarity > 0.001, let filter = CIFilter(name: "CIUnsharpMask") {
+                filter.setValue(output, forKey: kCIInputImageKey)
+                filter.setValue(params.clarity, forKey: "inputIntensity")
+                filter.setValue(20.0, forKey: "inputRadius")
+                filter.setValue(0.2, forKey: "inputThreshold")
                 output = filter.outputImage ?? output
             }
         }
 
         return output
+    }
+
+    // MARK: - Creative effects
+
+    /// Renders one creative effect at its documented intensity (0...100).
+    private static func applyEffect(_ input: CIImage, effect: AVIRAPhotoEffect) -> CIImage {
+        let strength = Double(effect.intensity) / 100.0
+        let extent = input.extent
+        let diagonal = Double(hypot(extent.width, extent.height))
+        switch effect.kind {
+        case .vignette:
+            if let filter = CIFilter(name: "CIVignette") {
+                filter.setValue(input, forKey: kCIInputImageKey)
+                filter.setValue(strength * 2.0, forKey: "inputIntensity")
+                filter.setValue(max(1.0, diagonal * 0.35), forKey: "inputRadius")
+                return filter.outputImage ?? input
+            }
+            return input
+
+        case .filmGrain:
+            if let grain = grainImage(for: input, contrast: 0.45) {
+                return blend(input, over: grain, weight: strength)
+            }
+            return input
+
+        case .bloom:
+            if let filter = CIFilter(name: "CIBloom") {
+                filter.setValue(input, forKey: kCIInputImageKey)
+                filter.setValue(strength * 1.0, forKey: "inputIntensity")
+                filter.setValue(max(1.0, diagonal * 0.02 * strength), forKey: "inputRadius")
+                return filter.outputImage ?? input
+            }
+            return input
+
+        case .glow:
+            // Soft halation: larger radius, lower intensity than bloom.
+            if let filter = CIFilter(name: "CIBloom") {
+                filter.setValue(input, forKey: kCIInputImageKey)
+                filter.setValue(strength * 0.6, forKey: "inputIntensity")
+                filter.setValue(max(2.0, diagonal * 0.06 * strength), forKey: "inputRadius")
+                return filter.outputImage ?? input
+            }
+            return input
+
+        case .gaussianBlur:
+            return blend(input, over: blurred(input, radius: strength * diagonal * 0.02), weight: strength)
+
+        case .chromaticAberration:
+            return chromaticAberration(input, strength: strength)
+
+        case .halation:
+            return halation(input, strength: strength, diagonal: diagonal)
+
+        case .monochrome:
+            var mono = input
+            if let filter = CIFilter(name: "CIPhotoEffectMono") {
+                filter.setValue(input, forKey: kCIInputImageKey)
+                mono = filter.outputImage ?? mono
+            }
+            return blend(input, over: mono, weight: strength)
+        }
+    }
+
+    /// Crossfades `top` over `base` at `weight` (0 = base, 1 = top).
+    private static func blend(_ base: CIImage, over top: CIImage, weight: Double) -> CIImage {
+        guard weight < 0.999 else { return top }
+        guard weight > 0.001 else { return base }
+        if let filter = CIFilter(name: "CIDissolveTransition") {
+            filter.setValue(base, forKey: "inputImage")
+            filter.setValue(top, forKey: "inputTargetImage")
+            filter.setValue(NSNumber(value: weight), forKey: "inputTime")
+            return filter.outputImage ?? base
+        }
+        return base
+    }
+
+    private static func blurred(_ input: CIImage, radius: Double) -> CIImage {
+        guard radius > 0.25 else { return input }
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return input }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(radius, forKey: kCIInputRadiusKey)
+        var output = filter.outputImage ?? input
+        output = output.cropped(to: input.extent)
+        return output
+    }
+
+    /// Deterministic luminance grain via Core Image's random generator,
+    /// contrast-shaped and soft-light blended by the caller's weight.
+    private static func grainImage(for input: CIImage, contrast: Double) -> CIImage? {
+        guard let random = CIFilter(name: "CIRandomGenerator"),
+              let mono = CIFilter(name: "CIColorControls") else { return nil }
+        guard let noise = random.outputImage?.cropped(to: input.extent) else { return nil }
+        mono.setValue(noise, forKey: kCIInputImageKey)
+        mono.setValue(1.0, forKey: kCIInputSaturationKey)
+        mono.setValue(contrast, forKey: kCIInputContrastKey)
+        return mono.outputImage
+    }
+
+    /// Radial channel separation around the frame center: red sampled slightly
+    /// larger, blue slightly smaller, then screen-composited.
+    private static func chromaticAberration(_ input: CIImage, strength: Double) -> CIImage {
+        let extent = input.extent
+        let center = CGPoint(x: extent.midX, y: extent.midY)
+        let offset = max(1.0, Double(extent.width) * 0.01 * strength)
+
+        let channels: [(colorKey: String, scale: Double)] = [
+            ("inputRVector", 1.0 + offset / max(1.0, Double(extent.width))),
+            ("inputGVector", 1.0),
+            ("inputBVector", 1.0 - offset / max(1.0, Double(extent.width))),
+        ]
+        var result = CIImage.empty()
+        var first = true
+        for channel in channels {
+            var extraction: CIImage = input
+            // Keep only this channel, zero the others.
+            let vector: CIVector
+            switch channel.colorKey {
+            case "inputRVector": vector = CIVector(x: 1, y: 0, z: 0, w: 0)
+            case "inputGVector": vector = CIVector(x: 0, y: 1, z: 0, w: 0)
+            default: vector = CIVector(x: 0, y: 0, z: 1, w: 0)
+            }
+            if let matrix = CIFilter(name: "CIColorMatrix") {
+                matrix.setValue(extraction, forKey: kCIInputImageKey)
+                matrix.setValue(vector, forKey: channel.colorKey)
+                // Null out the other channels so addition does not double them.
+                matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+                if channel.colorKey != "inputRVector" { matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputRVector") }
+                if channel.colorKey != "inputGVector" { matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputGVector") }
+                if channel.colorKey != "inputBVector" { matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBVector") }
+                extraction = matrix.outputImage ?? extraction
+            }
+            var transformed = extraction
+            let scale = CGFloat(channel.scale)
+            if abs(channel.scale - 1.0) > 0.0001 {
+                let aroundCenter = CGAffineTransform(translationX: center.x, y: center.y)
+                    .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                    .concatenating(CGAffineTransform(translationX: -center.x, y: -center.y))
+                transformed = transformed.transformed(by: aroundCenter).cropped(to: extent)
+            }
+            if first {
+                result = transformed
+                first = false
+            } else {
+                if let add = CIFilter(name: "CIAdditionCompositing") {
+                    add.setValue(result, forKey: kCIInputImageKey)
+                    add.setValue(transformed, forKey: kCIInputBackgroundImageKey)
+                    result = add.outputImage ?? result
+                }
+            }
+        }
+        guard !first else { return input }
+        return result.cropped(to: extent)
+    }
+
+    /// Halation: highlights isolated, blurred, tinted warm red-orange, and
+    /// screen-blended over the original at the requested strength.
+    private static func halation(_ input: CIImage, strength: Double, diagonal: Double) -> CIImage {
+        guard let toneCurve = CIFilter(name: "CIToneCurve"),
+              let gaussian = CIFilter(name: "CIGaussianBlur"),
+              let colorMatrix = CIFilter(name: "CIColorMatrix"),
+              let screen = CIFilter(name: "CIScreenBlendMode") else {
+            return input
+        }
+        // Isolate the brightest tones.
+        toneCurve.setValue(input, forKey: kCIInputImageKey)
+        toneCurve.setValue(CIVector(x: 0.0, y: 0.0), forKey: "inputPoint0")
+        toneCurve.setValue(CIVector(x: 0.5, y: 0.25), forKey: "inputPoint1")
+        toneCurve.setValue(CIVector(x: 0.75, y: 0.55), forKey: "inputPoint2")
+        toneCurve.setValue(CIVector(x: 0.9, y: 0.85), forKey: "inputPoint3")
+        toneCurve.setValue(CIVector(x: 1.0, y: 1.0), forKey: "inputPoint4")
+        guard let highlights = toneCurve.outputImage else { return input }
+
+        gaussian.setValue(highlights, forKey: kCIInputImageKey)
+        gaussian.setValue(max(4.0, diagonal * 0.03), forKey: kCIInputRadiusKey)
+        var glow = gaussian.outputImage ?? highlights
+        glow = glow.cropped(to: input.extent)
+
+        colorMatrix.setValue(glow, forKey: kCIInputImageKey)
+        colorMatrix.setValue(CIVector(x: 1.0, y: 0.35, z: 0.15, w: 0), forKey: "inputRVector")
+        colorMatrix.setValue(CIVector(x: 0.0, y: 0.1, z: 0.05, w: 0), forKey: "inputGVector")
+        colorMatrix.setValue(CIVector(x: 0.0, y: 0.0, z: 0.0, w: 0), forKey: "inputBVector")
+        guard let warm = colorMatrix.outputImage else { return input }
+
+        screen.setValue(input, forKey: kCIInputImageKey)
+        screen.setValue(blend(CIImage.empty(), over: warm, weight: strength), forKey: kCIInputBackgroundImageKey)
+        return screen.outputImage ?? input
     }
 
     private static func rotate(_ input: CIImage, degrees: Int) -> CIImage {

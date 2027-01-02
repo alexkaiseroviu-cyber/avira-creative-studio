@@ -179,4 +179,28 @@ final class AVIRAMediaFileStoreTests: XCTestCase {
             XCTAssertEqual(error as? AVIRAMediaFileStoreError, .mediaTypeMismatch)
         }
     }
+
+    func testImportPersistsDisplayNameAcrossListAndInspect() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: source)
+        }
+        try Data([1, 2, 3, 4]).write(to: source)
+        let store = try AVIRAMediaFileStore(rootURL: root)
+        _ = try await store.importFile(from: source, kind: .video, preferredName: "Interview Take 01.mov", identifier: "video_name")
+
+        let listed = try await store.list()
+        XCTAssertEqual(listed.first?.name, "Interview Take 01.mov")
+
+        let inspected = try await store.inspect(identifier: "video_name", kind: .video, fileExtension: "mov")
+        XCTAssertEqual(inspected.name, "Interview Take 01.mov")
+
+        try await store.delete(identifier: "video_name", kind: .video, fileExtension: "mov")
+        let metadataURL = root.appendingPathComponent("metadata", isDirectory: true)
+            .appendingPathComponent("video_name")
+            .appendingPathExtension("name")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: metadataURL.path))
+    }
 }

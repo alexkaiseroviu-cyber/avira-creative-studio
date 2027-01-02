@@ -377,6 +377,67 @@ final class AVIRATimelineEditorModel: ObservableObject {
         _ = await perform(.clipTrimmed(clipId: clip.id, edge: edge, deltaUs: deltaUs))
     }
 
+    // MARK: Phase 12 — color grade, transitions, effects, keyframes
+
+    /// Applies a color-grade patch to the selected clip through the shared
+    /// reducer (frame-snapped, revision-bumped, undoable).
+    func setGrade(_ patch: AVIRAClipColorGradePatch) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipGradeSet(clipId: clip.id, grade: patch))
+    }
+
+    func clearGrade() async {
+        guard let clip = selectedClip else { return }
+        let cleared = AVIRAClipColorGradePatch(exposure: 0, contrast: 0, saturation: 0, temperature: 0)
+        _ = await perform(.clipGradeSet(clipId: clip.id, grade: cleared))
+    }
+
+    func setTransition(edge: AVIRATimelineAction.TransitionEdge, _ transition: AVIRAClipTransition?) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipTransitionSet(clipId: clip.id, edge: edge, transition: transition))
+    }
+
+    func upsertEffect(_ effect: AVIRAClipEffect) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipEffectUpsert(clipId: clip.id, effect: effect))
+    }
+
+    func removeEffect(id: String) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipEffectRemoved(clipId: clip.id, effectId: id))
+    }
+
+    func moveEffect(id: String, deltaSteps: Int) async {
+        guard let clip = selectedClip, deltaSteps != 0 else { return }
+        _ = await perform(.clipEffectMoved(clipId: clip.id, effectId: id, deltaSteps: deltaSteps))
+    }
+
+    /// Adds a keyframe for `parameter` at the playhead, value taken from the
+    /// clip's current static property (or the given explicit value).
+    func addKeyframe(parameter: AVIRAKeyframeParameter, value: Double? = nil) async {
+        guard let clip = selectedClip, let document else { return }
+        let localTimeUs = max(0, min(playback.currentTimeUs - clip.startUs, clip.durationUs))
+        let resolved = value ?? AVIRAKeyframeEvaluation.baseValue(for: clip, parameter: parameter)
+        let keyframe = AVIRAKeyframe(
+            id: "kf-\(UUID().uuidString.lowercased())",
+            parameter: parameter,
+            timeUs: document.projectTimebase.snapToFrameUs(localTimeUs),
+            value: resolved
+        )
+        _ = await perform(.keyframeAdded(clipId: clip.id, keyframe: keyframe))
+    }
+
+    func removeKeyframe(id: String) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.keyframeRemoved(clipId: clip.id, keyframeId: id))
+    }
+
+    /// Static transform properties of the selected clip (scale/rotation/volume).
+    func setClipProperties(scale: Double? = nil, rotation: Double? = nil, volume: Double? = nil) async {
+        guard let clip = selectedClip else { return }
+        _ = await perform(.clipPropertiesSet(clipId: clip.id, scale: scale, rotation: rotation, volume: volume))
+    }
+
     func importMedia(_ urls: [URL]) async {
         guard let mediaStore, !isReadOnly, var updated = document else { return }
         isImporting = true
@@ -767,6 +828,7 @@ struct AVIRANativeTimelineEditorView: View {
     @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var showingExport = false
     @State private var showingMissingMedia = false
+    @State private var showingInspector = false
 
     init(projectID: String) {
         self.projectID = projectID
@@ -876,6 +938,9 @@ struct AVIRANativeTimelineEditorView: View {
         }
         .sheet(isPresented: $showingExport) {
             AVIRAEditorExportSheet(model: model)
+        }
+        .sheet(isPresented: $showingInspector) {
+            AVIRAClipInspectorView(model: model)
         }
         .sheet(isPresented: $showingMissingMedia) {
             NavigationStack {
@@ -1101,6 +1166,15 @@ struct AVIRANativeTimelineEditorView: View {
             Spacer()
             HStack(spacing: 8) {
                 Button {
+                    showingInspector = true
+                } label: {
+                    Image(systemName: AVIRASymbol.actionEditControls.symbolName)
+                }
+                .disabled(model.isReadOnly)
+                .accessibilityLabel("Clip adjustments")
+                .accessibilityIdentifier("timeline-editor-inspect")
+
+                Button {
                     Task { await model.splitSelectedClipAtPlayhead() }
                 } label: {
                     Image(systemName: AVIRASymbol.timelineSplit.symbolName)
@@ -1180,6 +1254,360 @@ struct AVIRANativeTimelineEditorView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selected-clip-bar")
+    }
+}
+
+// MARK: - Clip inspector (Phase 12)
+
+/// Per-clip creative controls: color grade, ordered effect stack, transitions,
+/// and keyframes. Every change routes through the shared
+/// `AVIRATimelineReducer`, so undo/redo, persistence, revision bumps, and
+/// preview/export rendering stay consistent with the rest of the editor.
+struct AVIRAClipInspectorView: View {
+    @ObservedObject var model: AVIRATimelineEditorModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let clip = model.selectedClip {
+                    gradeSection(clip)
+                    effectsSection(clip)
+                    transitionSection(clip)
+                    keyframeSection(clip)
+                } else {
+                    Text("Select a clip on the timeline first.")
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AVIRADesignSystem.background)
+            .navigationTitle("Clip Adjustments")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: Color grade
+
+    @ViewBuilder
+    private func gradeSection(_ clip: AVIRATimelineClip) -> some View {
+        Section("Color Grade") {
+            gradeSlider("Exposure", value: grade?.exposure ?? 0) { newValue in
+                Task { await model.setGrade(AVIRAClipColorGradePatch(exposure: newValue)) }
+            }
+            gradeSlider("Contrast", value: grade?.contrast ?? 0) { newValue in
+                Task { await model.setGrade(AVIRAClipColorGradePatch(contrast: newValue)) }
+            }
+            gradeSlider("Saturation", value: grade?.saturation ?? 0) { newValue in
+                Task { await model.setGrade(AVIRAClipColorGradePatch(saturation: newValue)) }
+            }
+            gradeSlider("Temperature", value: grade?.temperature ?? 0) { newValue in
+                Task { await model.setGrade(AVIRAClipColorGradePatch(temperature: newValue)) }
+            }
+            if clip.colorGrade != nil {
+                Button("Reset Grade", role: .destructive) {
+                    Task { await model.clearGrade() }
+                }
+            }
+        }
+    }
+
+    private var grade: AVIRAClipColorGrade? { model.selectedClip?.colorGrade }
+
+    private func gradeSlider(_ title: String, value: Double, onCommit: @escaping (Double) -> Void) -> some View {
+        GradeSliderRow(
+            title: title,
+            value: value,
+            onCommit: onCommit
+        )
+    }
+
+    // MARK: Effects
+
+    @ViewBuilder
+    private func effectsSection(_ clip: AVIRATimelineClip) -> some View {
+        Section("Effects") {
+            let stack = clip.effects ?? []
+            if stack.isEmpty {
+                Text("No effects on this clip.")
+                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+            }
+            ForEach(Array(stack.enumerated()), id: \.element.id) { index, effect in
+                ClipEffectRow(
+                    effect: effect,
+                    isFirst: index == 0,
+                    isLast: index == stack.count - 1,
+                    onToggle: { enabled in
+                        var updated = effect
+                        updated.isEnabled = enabled
+                        Task { await model.upsertEffect(updated) }
+                    },
+                    onIntensity: { intensity in
+                        var updated = effect
+                        updated.intensity = intensity
+                        Task { await model.upsertEffect(updated) }
+                    },
+                    onMove: { steps in
+                        Task { await model.moveEffect(id: effect.id, deltaSteps: steps) }
+                    },
+                    onRemove: {
+                        Task { await model.removeEffect(id: effect.id) }
+                    }
+                )
+            }
+            Menu("Add Effect") {
+                ForEach(AVIRAClipEffectKind.allCases, id: \.self) { kind in
+                    Button(kind.rawValue.capitalized) {
+                        let effect = AVIRAClipEffect(kind: kind, intensity: 0.5)
+                        Task { await model.upsertEffect(effect) }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Transitions
+
+    @ViewBuilder
+    private func transitionSection(_ clip: AVIRATimelineClip) -> some View {
+        Section("Transitions") {
+            TransitionRow(
+                title: "Incoming",
+                transition: clip.transitionIn
+            ) { transition in
+                Task { await model.setTransition(edge: .incoming, transition) }
+            }
+            TransitionRow(
+                title: "Outgoing",
+                transition: clip.transitionOut
+            ) { transition in
+                Task { await model.setTransition(edge: .outgoing, transition) }
+            }
+        }
+    }
+
+    // MARK: Keyframes
+
+    @ViewBuilder
+    private func keyframeSection(_ clip: AVIRATimelineClip) -> some View {
+        Section("Keyframes") {
+            if clip.keyframes.isEmpty {
+                Text("No keyframes. Add one at the playhead to animate this clip.")
+                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+            }
+            ForEach(clip.keyframes, id: \.id) { keyframe in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(keyframe.parameter.rawValue)
+                            .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                            .foregroundStyle(AVIRADesignSystem.primaryText)
+                        Text("\(AVIRATimelineMath.timecodeString(microseconds: keyframe.timeUs)) · \(String(format: "%.2f", keyframe.value))")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        Task { await model.removeKeyframe(id: keyframe.id) }
+                    } label: {
+                        Image(systemName: AVIRASymbol.actionDelete.symbolName)
+                    }
+                    .accessibilityLabel("Delete \(keyframe.parameter.rawValue) keyframe")
+                }
+            }
+            HStack(spacing: 10) {
+                Button("Opacity") { Task { await model.addKeyframe(parameter: .opacity) } }
+                Button("Scale") { Task { await model.addKeyframe(parameter: .scale) } }
+                Button("Rotation") { Task { await model.addKeyframe(parameter: .rotation) } }
+            }
+            .font(AVIRADesignSystem.captionFont.weight(.medium))
+            .foregroundStyle(AVIRADesignSystem.accent)
+        }
+    }
+}
+
+/// One entry of a clip's effect stack: enable toggle, drag-committed
+/// intensity, stack reordering, and removal.
+private struct ClipEffectRow: View {
+    let effect: AVIRAClipEffect
+    let isFirst: Bool
+    let isLast: Bool
+    let onToggle: (Bool) -> Void
+    let onIntensity: (Double) -> Void
+    let onMove: (Int) -> Void
+    let onRemove: () -> Void
+
+    @State private var dragIntensity: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(effect.kind.rawValue.capitalized)
+                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                    .foregroundStyle(effect.isEnabled ? AVIRADesignSystem.primaryText : AVIRADesignSystem.secondaryText)
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { effect.isEnabled },
+                    set: { onToggle($0) }
+                ))
+                .labelsHidden()
+                .tint(AVIRADesignSystem.accent)
+            }
+            HStack {
+                Slider(
+                    value: Binding(
+                        get: { dragIntensity ?? effect.intensity },
+                        set: { dragIntensity = $0 }
+                    ),
+                    in: 0...1
+                ) { editing in
+                    if !editing, let committed = dragIntensity {
+                        dragIntensity = nil
+                        onIntensity(committed)
+                    }
+                }
+                .tint(AVIRADesignSystem.accent)
+                .disabled(!effect.isEnabled)
+                Text("\(Int(((dragIntensity ?? effect.intensity) * 100).rounded()))%")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    .frame(width: 40)
+                    .monospacedDigit()
+            }
+            HStack(spacing: 12) {
+                Button {
+                    onMove(-1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .disabled(isFirst)
+                .accessibilityLabel("Move \(effect.kind.rawValue) earlier in the stack")
+                Button {
+                    onMove(1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .disabled(isLast)
+                .accessibilityLabel("Move \(effect.kind.rawValue) later in the stack")
+                Spacer()
+                Button("Remove", role: .destructive) {
+                    onRemove()
+                }
+                .font(AVIRADesignSystem.captionFont)
+            }
+        }
+    }
+}
+
+/// Commits a grade slider only when the drag ends, so a drag is one undo
+/// entry and one playback reload instead of one per step.
+private struct GradeSliderRow: View {
+    let title: String
+    let value: Double
+    let onCommit: (Double) -> Void
+    @State private var dragValue: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                    .foregroundStyle(AVIRADesignSystem.primaryText)
+                Spacer()
+                Text("\(Int((dragValue ?? value).rounded()))")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(AVIRADesignSystem.accent)
+                    .monospacedDigit()
+            }
+            Slider(
+                value: Binding(
+                    get: { dragValue ?? value },
+                    set: { dragValue = $0 }
+                ),
+                in: -100...100
+            ) { editing in
+                if !editing, let committed = dragValue {
+                    dragValue = nil
+                    onCommit(committed)
+                }
+            }
+            .tint(AVIRADesignSystem.accent)
+        }
+    }
+}
+
+/// Transition type picker + duration for one edge of the selected clip.
+private struct TransitionRow: View {
+    let title: String
+    let transition: AVIRAClipTransition?
+    let onChange: (AVIRAClipTransition?) -> Void
+
+    private static let types = [
+        "crossDissolve", "dipToBlack", "dipToWhite",
+        "wipeLeft", "wipeRight", "wipeUp", "wipeDown", "zoom", "blur",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                    .foregroundStyle(AVIRADesignSystem.primaryText)
+                Spacer()
+                if transition != nil {
+                    Button("Remove", role: .destructive) {
+                        onChange(nil)
+                    }
+                    .font(AVIRADesignSystem.captionFont)
+                }
+            }
+            Picker(title, selection: Binding(
+                get: { transition?.type ?? "none" },
+                set: { newValue in
+                    guard newValue != "none" else {
+                        onChange(nil)
+                        return
+                    }
+                    onChange(AVIRAClipTransition(
+                        type: newValue,
+                        durationUs: transition?.durationUs ?? 500_000,
+                        easing: transition?.easing
+                    ))
+                }
+            )) {
+                Text("None").tag("none")
+                ForEach(Self.types, id: \.self) { type in
+                    Text(type.replacingOccurrences(of: "D", with: " D").capitalized).tag(type)
+                }
+            }
+            if let transition {
+                HStack {
+                    Slider(
+                        value: Binding(
+                            get: { Double(transition.durationUs) },
+                            set: { newValue in
+                                onChange(AVIRAClipTransition(
+                                    type: transition.type,
+                                    durationUs: Int64(newValue.rounded()),
+                                    easing: transition.easing
+                                ))
+                            }
+                        ),
+                        in: 100_000...2_000_000
+                    )
+                    .tint(AVIRADesignSystem.accent)
+                    Text("\(String(format: "%.1f", Double(transition.durationUs) / 1_000_000))s")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                        .frame(width: 40)
+                }
+            }
+        }
     }
 }
 

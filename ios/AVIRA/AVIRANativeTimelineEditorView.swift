@@ -243,12 +243,37 @@ final class AVIRATimelineEditorModel: ObservableObject {
     }
 
     func deleteSelectedClip() async {
-        guard var updated = document, let clipID = selectedClipID, !isReadOnly else { return }
-        for index in updated.tracks.indices {
-            updated.tracks[index].clips.removeAll { $0.id == clipID }
+        guard let clipID = selectedClipID else { return }
+        if await perform(.clipRemoved(clipId: clipID)) {
+            selectedClipID = nil
         }
-        selectedClipID = nil
-        await commit(updated)
+    }
+
+    /// Applies a timeline action through the shared Swift reducer so frame
+    /// snapping, duration derivation, and revision bumps match every other
+    /// AVIRA client. Returns true when the document changed and was saved.
+    @discardableResult
+    private func perform(_ action: AVIRATimelineAction) async -> Bool {
+        guard let document, let projectStore, !isReadOnly else { return false }
+        var base = document
+        base.playheadUs = AVIRATimelineMath.clampedSeekTarget(
+            playback.currentTimeUs,
+            durationUs: document.durationUs
+        )
+        let reduced = AVIRATimelineReducer.reduce(
+            AVIRATimelineState(document: base),
+            action
+        ).document
+        guard reduced.revision > document.revision else { return false }
+        do {
+            try await projectStore.save(reduced)
+            self.document = reduced
+            await reloadPlayback(preservingPlayheadUs: reduced.playheadUs)
+            return true
+        } catch {
+            errorMessage = "The project could not be saved: \(error.localizedDescription)"
+            return false
+        }
     }
 
     func importMedia(_ urls: [URL]) async {
@@ -376,7 +401,7 @@ final class AVIRATimelineEditorModel: ObservableObject {
     func commit(_ updated: AVIRATimelineDocument) async {
         guard let projectStore else { return }
         var next = updated
-        next.durationUs = AVIRATimelineMath.totalDurationUs(of: next)
+        next.durationUs = AVIRATimelineMath.recomputeDurationUs(of: next)
         next.playheadUs = AVIRATimelineMath.clampedSeekTarget(playback.currentTimeUs, durationUs: next.durationUs)
         next.revision += 1
         do {

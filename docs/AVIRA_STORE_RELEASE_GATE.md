@@ -84,14 +84,14 @@ Attach or link the following to the release record:
 ## 8. Current known state — not release-ready
 
 The following were verified from the repository during this review:
-- Android Gradle configuration currently declares targetSdkVersion = 36, meeting the published Google Play API 36 threshold as of 2026-12-07. Re-check the policy immediately before submission.
+- Android application code has been retired (PR #81); the store gate’s Google Play sections remain for historical reference only and are not an active release track.
+- The native SwiftUI application (`AVIRAShellView`) is the default iOS entry point in `SceneDelegate` since PR #107; the legacy React Native shell is opt-in via `-AVIRALegacyReactNative` / `AVIRALegacyReactNativeEnabled`.
 - An iOS PrivacyInfo.xcprivacy file exists, but its API reasons and declarations still require a complete dependency/data-flow audit.
-- ios/AVIRA/Info.plist currently contains an empty NSLocationWhenInUseUsageDescription; determine whether location is actually used, then remove the unused permission or provide an accurate purpose string.
-- android/app/build.gradle currently configures the Release build type to use the debug signing configuration. This is a release blocker; production signing must be configured securely before an AAB is eligible for submission.
-- Expo packages and Expo scripts/configuration are still present in the root package manifest. The bare-native migration is not complete.
-- Scroll containers remain in the photo editor, video editor, wallpaper editor, feedback settings, and VECTRA screen. The app-wide zero-scroll requirement is not met.
-- Android debug APK success does not establish a signed production AAB or Play readiness. An iOS simulator build does not establish a signed distribution archive or App Store readiness.
-- Physical-device testing, TestFlight, Play internal/closed testing, store metadata, final privacy declarations, and release credentials are not yet verified.
+- ios/AVIRA/Info.plist declares camera, microphone, photo-library read, and photo-library add usage descriptions; no location usage description is declared. Re-verify at submission that each purpose string still matches the shipped feature set.
+- Expo packages and Expo scripts/configuration are still present in the root package manifest for the retained legacy RN code. The full bare-native dependency removal (slice 8) is not complete.
+- Scroll containers remain in parts of the shell/editor surfaces; the app-wide zero-scroll requirement is not met.
+- An iOS simulator build and simulator UI tests do not establish a signed distribution archive, physical-device media behavior, or App Store readiness.
+- Physical-device testing, TestFlight, store metadata, final privacy declarations, and release credentials are not yet verified.
 
 **Status: BLOCKED — development and migration continue. No production release approval.**
 

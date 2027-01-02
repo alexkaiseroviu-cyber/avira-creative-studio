@@ -6,11 +6,11 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 
 ## Application shell and navigation
 
-- Entry: `index.js` registers the React Native root; `app/_layout.tsx` provides providers (theme, feedback, navigation). `SceneDelegate.swift` still boots React Native by default.
+- Entry: native SwiftUI shell (`AVIRAShellView`) is the default shipped entry point in `SceneDelegate.swift` since PR #107 (merged). Passing `-AVIRALegacyReactNative` or setting `AVIRALegacyReactNativeEnabled` still boots the legacy React Native root (`index.js` / `app/_layout.tsx`) for comparison only.
 - `navigation/app-navigator.tsx` is a custom stack navigator with a tab bar (horizontal on narrow, vertical sidebar at width >= 760 or landscape >= 620) and hardware back handling.
 - Routing: `lib/navigation/router.tsx` exposes `push`, `replace`, `back`, `useFocusEffect`, deep-link entry, and per-route params (projectId, assetUri, assetKind, assetName).
 - Route table (13 screens): 5 tabs + 8 stack screens, below.
-- Native SwiftUI shell (Home / Projects / Create / Assets / Profile) exists as an opt-in path in PR #83 and is not yet the shipped entry point.
+- Native SwiftUI shell (Home / Projects / Create / Assets / Profile) is the shipped default on main since PR #107; the legacy React Native shell remains opt-in.
 
 ## Screens and user workflows
 
@@ -53,7 +53,7 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 - `modules/avira-media-core/ios/`: RCT bridge, AVFoundation composition player, picker, photo render, export, probe, waveform.
 - `native/avira-media-core/`: platform-neutral C++ media core (rational timing and Bézier easing; keep).
 - `native/AVIRAStudioCore/`: Swift package with sources and tests (the Swift-side home for migrated logic).
-- `ios/AVIRA.xcodeproj`: bare React Native host app; bundle identifier, URL scheme, signing, assets. The SwiftUI app will live in this project; the RN shell is removed only after rule 8 verification.
+- `ios/AVIRA.xcodeproj`: bare React Native host app; bundle identifier, URL scheme, signing, assets. The SwiftUI app is the default entry in this project (PR #107); the RN shell is legacy opt-in and is removed only after rule 8 verification.
 
 ## Design system to preserve (Kinetic-Prism)
 
@@ -69,13 +69,13 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 
 ## Replacement plan (vertical slices)
 
-1. App shell: SwiftUI `App` entry, tab root (5 tabs), stack navigation, deep links, theme, haptics. **Implemented in PR #83 (opt-in launch argument); integrated on this branch, not yet merged to main.**
-2. Data layer in Swift: project local repository, timeline/project models, migrations, reducer, render-graph compiler, reusing `AVIRAStudioCore` and C++ core. **PR #105; integrated on this branch.**
-3. Create + video editor read path: project form, timeline rendering against the compiled spec, composition playback via AVIRACompositionPlayerView (or SwiftUI re-hosting). **Implemented in PR #83 (native SwiftUI editor + AVFoundation playback); integrated here.**
-4. Assets: PhotoKit import, proxy pipeline, media library persistence. **Proxy pipeline and file-store import implemented in PR #83; PhotoKit import remains.**
-5. Export path: export support matrix port, AVFoundation export, progress and cancellation. **Implemented in PR #83; device validation remains.**
-6. Photo and wallpaper editors: Core Image render pipeline, PhotoKit save. Draft work exists in PR #95.
-7. OAuth callback via ASWebAuthenticationSession; feedback settings. Draft work exists in PR #96.
+1. App shell: SwiftUI `App` entry, tab root (5 tabs), stack navigation, deep links, theme, haptics. **Done — PR #107 merged; default launch entry.**
+2. Data layer in Swift: project local repository, timeline/project models, migrations, reducer, render-graph compiler, reusing `AVIRAStudioCore` and C++ core. **PR #108 open (reconciles PR #105 onto main); CI verification in progress.**
+3. Create + video editor read path: project form, timeline rendering against the compiled spec, composition playback via AVIRACompositionPlayerView (or SwiftUI re-hosting). **Implemented in PR #107 (native SwiftUI editor + AVFoundation playback); simulator UI test verifies create → open editor.**
+4. Assets: PhotoKit import, proxy pipeline, media library persistence. **Proxy pipeline and file-store import implemented; PR #108 adds persisted media job core. PhotoKit import remains.**
+5. Export path: export support matrix port, AVFoundation export, progress and cancellation. **Implemented in PR #107; photo export is simulator-verified, video export round-trip and device validation remain.**
+6. Photo and wallpaper editors: Core Image render pipeline, PhotoKit save. **Implemented in PR #107; photo editor is simulator-verified end to end.**
+7. OAuth callback via ASWebAuthenticationSession; feedback settings. **Implemented in PR #107 (callback parser, Keychain storage, feedback settings).**
 8. Only then (rule 8): remove Expo/EAS/React Native/Metro dependencies and the RN shell, keeping Quality Gate green.
 
 Each slice ships with Swift tests and CI verification; no slice removes the RN shell by itself.

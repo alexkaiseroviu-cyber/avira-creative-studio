@@ -45,35 +45,12 @@ private final class AVIRANativeProjectsViewModel: ObservableObject {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedTitle.isEmpty else { throw AVIRAProjectError.invalidDocument }
 
-        let videoTrack = AVIRATimelineTrack(
-            id: UUID().uuidString.lowercased(),
-            name: "Video 1",
-            kind: .video
-        )
-        let audioTrack = AVIRATimelineTrack(
-            id: UUID().uuidString.lowercased(),
-            name: "Audio 1",
-            kind: .audio
-        )
-        let settings = AVIRAProjectSettings(
+        let document = try AVIRAProjectFactory.createVideoProject(
+            title: normalizedTitle,
             canvas: canvas,
             frameRate: frameRate,
-            timebase: try AVIRATimebase(num: frameRate, den: 1),
-            workingColorSpace: "rec709",
-            audioSampleRate: 48_000,
-            audioChannels: 2
-        )
-        let document = AVIRATimelineDocument(
-            id: UUID().uuidString.lowercased(),
-            title: normalizedTitle,
-            durationUs: 1_000_000,
-            playheadUs: 0,
-            tracks: [videoTrack, audioTrack],
-            assets: [],
-            markers: [],
-            selection: AVIRATimelineSelection(),
-            revision: 0,
-            settings: settings
+            durationSeconds: 1,
+            id: UUID().uuidString.lowercased()
         )
         try await store.save(document)
         await reload()

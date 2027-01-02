@@ -8,18 +8,24 @@ A.V.I.R.A. has its official product identity, cinematic launch experience, VECTR
 
 ## Phase 2 — Native media playback and delivery
 
-**Status: In progress**
+**Status: In progress — native pipeline implemented and under CI verification**
 
 **Outcome:** imported media plays through the timeline transport and projects can be handed to a native production pipeline without bypassing the TypeScript-owned timeline document.
 
-Milestones:
+Implemented in the native slice (see [docs/NATIVE_MEDIA_PIPELINE.md](docs/NATIVE_MEDIA_PIPELINE.md)):
 
-1. Synchronize imported video and audio playback with editor play/pause state.
-2. Add accurate clip activation and source-range mapping during playback.
-3. Add native proxy generation with progress, cancellation, and recoverable errors.
-4. Complete immutable native export-request construction.
-5. Implement the native iOS encoder handoff and structured result handling.
-6. Validate offline playback, large local assets, cancellation, and low-memory behavior.
+1. Native playback engine: timeline-driven AVFoundation composition playback with play/pause, precise seeking, scrubbing, status events, end-of-timeline behavior, interruption handling, and full lifecycle/observer cleanup.
+2. Clip activation and source-range mapping validated during composition, with explicit diagnostics for overlaps, invalid ranges, and unsupported features.
+3. Native proxy generation with real progress, cancellation, retry, persistent metadata, cache budgeting, and automatic fallback to originals.
+4. Immutable, validated native export-request construction (dimensions, frame rate, codec, quality, ranges, destination, storage).
+5. Native export through AVAssetExportSession with real progress, cancellation, retry, concurrent-export protection, output validation, and atomic finalization.
+6. Editor integration: import, playback transport, timeline strip, clip management, proxies, and export wired into the native SwiftUI editor; project persistence through the existing store.
+
+Remaining before Phase 2 completion:
+
+- Physical-device playback/export validation (CI covers macOS pipeline tests and iOS simulator compile).
+- Still images, text clips, transitions, color grades, and keyframes remain explicitly unrendered by the native pipeline (reported, not silent).
+- Photos-library (PhotoKit) import and still-image timeline placement.
 
 ## Phase 3 — Professional timeline editing
 
@@ -59,4 +65,4 @@ Milestones include cloud project sync, conflict resolution, cross-device restore
 
 **Outcome:** A.V.I.R.A. is ready for controlled public distribution.
 
-Milestones include real iOS device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, and production release validation.
+Milestones include real iPhone and iPad device testing, performance and thermal profiling, accessibility, localization, crash reporting, privacy review, signing, store metadata, TestFlight, App Store submission, and production release validation.

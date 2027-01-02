@@ -16,7 +16,6 @@ export const AVIRA_FONT_FAMILY = Platform.select({
 
 export const AVIRA_MONO_FAMILY = Platform.select({
   ios: "Menlo",
-  android: "monospace",
   default: "ui-monospace",
 }) ?? AVIRA_PLATFORM_MONO;
 

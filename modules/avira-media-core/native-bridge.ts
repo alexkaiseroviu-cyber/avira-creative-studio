@@ -10,7 +10,8 @@ type NativeMediaCoreModule = {
 /**
  * Bare React Native resolver for AVIRAMediaCore.
  * The native package is registered through React Native autolinking on iOS
- * and Android. Web intentionally has no native media implementation.
+ * (A.V.I.R.A. is an iOS-only app). Web intentionally has no native media
+ * implementation.
  */
 export function getAviraMediaCore<T>(): T | null {
   if (Platform.OS === "web") return null;

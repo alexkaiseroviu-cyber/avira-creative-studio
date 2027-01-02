@@ -18,4 +18,7 @@ export default defineConfig({
       ),
     },
   },
+  test: {
+    setupFiles: [fileURLToPath(new URL("./tests/setup/async-storage.ts", import.meta.url))],
+  },
 });

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "AVIRAStudioCore",
-    platforms: [.iOS(.v16)],
+    platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
         .library(name: "AVIRAStudioCore", targets: ["AVIRAStudioCore"])
     ],

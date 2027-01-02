@@ -38,8 +38,14 @@ yarn-error.*
 
 app-example
 
-# generated native folders
-/ios
+# iOS native project: ios/ is hand-maintained source (bare app + SwiftUI
+# shell), so only build products and per-user Xcode state are ignored.
+# Ignoring all of /ios previously kept new Swift files out of git.
+/ios/Pods/
+/ios/build/
+/ios/DerivedData/
+/ios/**/xcuserdata/
+/ios/*.xcworkspace/xcuserdata/
 
 # IDE
 .vscode/

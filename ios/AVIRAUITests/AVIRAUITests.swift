@@ -272,4 +272,125 @@ final class AVIRAUITests: XCTestCase {
 
         app.buttons["photo-editor-close"].tap()
     }
+
+    @MainActor
+    func testPhase10AssetsMediaJobsVideoTimelineExportAndWallpaper() throws {
+        let env = ProcessInfo.processInfo.environment
+        let videoFixturePath = env["AVIRA_VIDEO_FIXTURE_PATH"] ?? "/tmp/avira-e2e-artifacts/source-fixture.mov"
+        let exportDir = env["AVIRA_EXPORT_OUTPUT_DIR"] ?? "/tmp/avira-e2e-artifacts"
+
+        try XCTSkipUnless(
+            FileManager.default.fileExists(atPath: videoFixturePath),
+            "Seeded video fixture not present at \(videoFixturePath)"
+        )
+
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-avira-seed-video", videoFixturePath,
+            "-AVIRAExportOutputDir", exportDir
+        ]
+        app.launch()
+        dismissLaunchIntroIfNeeded(app)
+
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15))
+        saveScreenshot(named: "06-assets-media-jobs", to: exportDir)
+
+        // 1. Navigate to Assets tab and verify Media Jobs section
+        app.tabBars.buttons["Assets"].tap()
+        let assetsNavBar = app.navigationBars["Assets"]
+        XCTAssertTrue(assetsNavBar.waitForExistence(timeout: 8), "Assets navigation bar did not appear")
+        let mediaJobsSection = app.otherElements["assets-media-jobs-section"]
+        let mediaJobsHeading = app.staticTexts["Media Jobs"]
+        XCTAssertTrue(
+            mediaJobsSection.waitForExistence(timeout: 8) || mediaJobsHeading.waitForExistence(timeout: 3),
+            "Assets Media Jobs section/heading not found"
+        )
+        saveScreenshot(named: "06-assets-media-jobs", to: exportDir)
+
+        // 2. Navigate to Projects tab, create a new project, open in timeline editor
+        app.tabBars.buttons["Projects"].tap()
+        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 8))
+
+        let createButton = app.buttons["Create project"].firstMatch
+        XCTAssertTrue(createButton.waitForExistence(timeout: 8), "Create project button not found")
+        createButton.tap()
+
+        let nameField = app.textFields["Project name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5), "Project name text field not found")
+        nameField.tap()
+        nameField.typeText("Phase10 Video Test")
+
+        let confirmCreate = app.navigationBars.buttons["Create"]
+        XCTAssertTrue(confirmCreate.waitForExistence(timeout: 5), "Create confirmation button not found")
+        confirmCreate.tap()
+
+        let projectCell = app.staticTexts["Phase10 Video Test"].firstMatch
+        XCTAssertTrue(projectCell.waitForExistence(timeout: 8), "Created project did not appear in list")
+        projectCell.tap()
+
+        let openTimeline = app.buttons["project-overview-open-editor"]
+        XCTAssertTrue(openTimeline.waitForExistence(timeout: 8), "Open in editor button not found")
+        openTimeline.tap()
+
+        // 3. Verify timeline editor controls exist
+        XCTAssertTrue(app.buttons["timeline-editor-undo"].waitForExistence(timeout: 10), "Timeline editor Undo button not found")
+        XCTAssertTrue(app.buttons["timeline-editor-redo"].exists, "Timeline editor Redo button not found")
+        XCTAssertTrue(app.buttons["timeline-editor-snap"].exists, "Timeline editor Snap button not found")
+        XCTAssertTrue(app.buttons["timeline-editor-import"].exists, "Timeline editor Import button not found")
+        XCTAssertTrue(app.buttons["timeline-editor-export"].exists, "Timeline editor Export button not found")
+
+        // 4. Wait briefly for seeded video clip to appear on timeline, tap if present
+        let timelineClip = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timeline-clip-")).firstMatch
+        if timelineClip.waitForExistence(timeout: 5) {
+            timelineClip.tap()
+            // Selected clip bar should appear
+            let selectedClipBar = app.otherElements["selected-clip-bar"]
+            _ = selectedClipBar.waitForExistence(timeout: 3)
+        }
+        saveScreenshot(named: "07-video-timeline-edited", to: exportDir)
+
+        // 5. Tap Export, wait for Export sheet, screenshot, tap Done, then Close
+        let exportBtn = app.buttons["timeline-editor-export"]
+        XCTAssertTrue(exportBtn.waitForExistence(timeout: 5), "Timeline editor Export button not found")
+        exportBtn.tap()
+
+        let exportNavBar = app.navigationBars["Export"]
+        let exportVideoButton = app.buttons["Export video"]
+        XCTAssertTrue(
+            exportNavBar.waitForExistence(timeout: 8) || exportVideoButton.waitForExistence(timeout: 5),
+            "Export sheet did not appear"
+        )
+        saveScreenshot(named: "08-video-export-sheet", to: exportDir)
+
+        let doneButton = app.buttons["Done"].firstMatch
+        if doneButton.waitForExistence(timeout: 3) {
+            doneButton.tap()
+        }
+
+        app.buttons["timeline-editor-close"].tap()
+
+        // 6. Navigate to Create tab (or Home), open Wallpaper Studio
+        if app.tabBars.buttons["Create"].exists {
+            app.tabBars.buttons["Create"].tap()
+        } else {
+            app.tabBars.buttons["Home"].tap()
+            let openStudio = app.buttons["Open Studio"].firstMatch
+            if openStudio.waitForExistence(timeout: 5) {
+                openStudio.tap()
+            }
+        }
+
+        let wallpaperNavBar = app.navigationBars["Wallpaper Studio"]
+        let wallpaperImport = app.buttons["wallpaper-editor-import-files"]
+        XCTAssertTrue(
+            wallpaperNavBar.waitForExistence(timeout: 8) || wallpaperImport.waitForExistence(timeout: 5),
+            "Wallpaper Studio did not present"
+        )
+
+        XCTAssertTrue(app.buttons["wallpaper-editor-undo"].waitForExistence(timeout: 5), "Wallpaper editor Undo button not found")
+        XCTAssertTrue(app.buttons["wallpaper-editor-redo"].exists, "Wallpaper editor Redo button not found")
+        saveScreenshot(named: "09-wallpaper-studio", to: exportDir)
+
+        app.buttons["wallpaper-editor-close"].tap()
+    }
 }

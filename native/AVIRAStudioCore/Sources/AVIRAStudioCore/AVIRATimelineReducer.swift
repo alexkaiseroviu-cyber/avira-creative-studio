@@ -30,11 +30,13 @@ public enum AVIRATimelineAction: Equatable, Sendable {
     case clipTransitionSet(clipId: String, edge: TransitionEdge, transition: AVIRAClipTransition?)
     case keyframeMoved(clipId: String, keyframeId: String, timeUs: Int64)
     case trackFlagsSet(trackId: String, flags: AVIRATrackFlags)
+    case clipReordered(clipId: String, direction: ReorderDirection)
     case undo
     case redo
 
     public enum Edge: String, Equatable, Sendable { case start, end }
     public enum TransitionEdge: String, Equatable, Sendable { case incoming, outgoing }
+    public enum ReorderDirection: String, Equatable, Sendable { case earlier, later }
 }
 
 public struct AVIRAClipColorGradePatch: Equatable, Sendable {
@@ -307,6 +309,39 @@ public enum AVIRATimelineReducer {
                 return updated
             }
             return withRevision(state, next)
+
+        case .clipReordered(let clipId, let direction):
+            guard let track = findClipTrack(document, clipId: clipId), !track.locked else { return state }
+            let sorted = AVIRATimelineMath.sortedClips(on: track)
+            guard let idx = sorted.firstIndex(where: { $0.id == clipId }) else { return state }
+            let neighborIdx = direction == .earlier ? idx - 1 : idx + 1
+            guard neighborIdx >= 0 && neighborIdx < sorted.count else { return state }
+            let timebase = document.projectTimebase
+            var next = document
+            next.tracks = document.tracks.map { candidate in
+                guard candidate.id == track.id else { return candidate }
+                var updated = candidate
+                var clips = updated.clips
+                let firstIdx = clips.firstIndex(where: { $0.id == sorted[idx].id })!
+                let secondIdx = clips.firstIndex(where: { $0.id == sorted[neighborIdx].id })!
+                let first = clips[firstIdx]
+                let second = clips[secondIdx]
+                let earlierIdx = min(firstIdx, secondIdx)
+                let laterIdx = max(firstIdx, secondIdx)
+                let earlierClip = direction == .earlier ? first : second
+                let laterClip = direction == .earlier ? second : first
+                let earlierStartUs = earlierClip.startUs
+                var newFirst = earlierClip
+                var newSecond = laterClip
+                newFirst.startUs = earlierStartUs
+                newSecond.startUs = timebase.snapToFrameUs(max(0, earlierStartUs + newFirst.durationUs))
+                clips[earlierIdx] = newFirst
+                clips[laterIdx] = newSecond
+                updated.clips = clips
+                return updated
+            }
+            next.selection.clipIds = [clipId]
+            return withRevision(state, withDerivedDuration(next))
 
         case .undo:
             guard let previous = state.undo.last else { return state }

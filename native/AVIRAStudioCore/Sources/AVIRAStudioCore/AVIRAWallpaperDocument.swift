@@ -189,3 +189,111 @@ public func aviraPlanWallpaperRender(
         belowPanelResolution: outputWidth < target.width || outputHeight < target.height
     )
 }
+
+// MARK: - Undo/Redo History
+
+public struct AVIRAWallpaperHistory: Equatable, Sendable {
+    public private(set) var past: [AVIRAWallpaperDocument] = []
+    public private(set) var future: [AVIRAWallpaperDocument] = []
+    public let maxDepth: Int
+
+    public var canUndo: Bool { !past.isEmpty }
+    public var canRedo: Bool { !future.isEmpty }
+
+    public init(maxDepth: Int = 40) {
+        self.maxDepth = max(1, maxDepth)
+    }
+
+    public mutating func record(previous: AVIRAWallpaperDocument) {
+        past.append(previous)
+        if past.count > maxDepth {
+            past.removeFirst(past.count - maxDepth)
+        }
+        future.removeAll()
+    }
+
+    public mutating func undo(current: AVIRAWallpaperDocument) -> AVIRAWallpaperDocument? {
+        guard let previous = past.popLast() else { return nil }
+        future.append(current)
+        if future.count > maxDepth {
+            future.removeFirst(future.count - maxDepth)
+        }
+        return previous
+    }
+
+    public mutating func redo(current: AVIRAWallpaperDocument) -> AVIRAWallpaperDocument? {
+        guard let next = future.popLast() else { return nil }
+        past.append(current)
+        if past.count > maxDepth {
+            past.removeFirst(past.count - maxDepth)
+        }
+        return next
+    }
+
+    public mutating func clear() {
+        past.removeAll()
+        future.removeAll()
+    }
+}
+
+// MARK: - Session Store
+
+public struct AVIRAWallpaperSessionStore: Sendable {
+    private let directoryURL: URL
+    private let fileManager: FileManager
+
+    private static let documentFileName = "wallpaper-document.json"
+    private static let sourceDataFileName = "wallpaper-source.bin"
+
+    public init(
+        directoryURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        self.fileManager = fileManager
+        if let directoryURL {
+            self.directoryURL = directoryURL
+        } else {
+            let appSupport = try? fileManager.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            let aviraDir = appSupport?.appendingPathComponent("AVIRA", isDirectory: true) ?? fileManager.temporaryDirectory.appendingPathComponent("AVIRA", isDirectory: true)
+            self.directoryURL = aviraDir.appendingPathComponent("wallpaper-session", isDirectory: true)
+        }
+        try? fileManager.createDirectory(at: self.directoryURL, withIntermediateDirectories: true)
+    }
+
+    public func save(document: AVIRAWallpaperDocument, sourceData: Data? = nil) throws {
+        try saveDocument(document)
+        if let sourceData {
+            try sourceData.write(to: directoryURL.appendingPathComponent(Self.sourceDataFileName), options: .atomic)
+        }
+    }
+
+    public func saveDocument(_ document: AVIRAWallpaperDocument) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(document)
+        let url = directoryURL.appendingPathComponent(Self.documentFileName)
+        try data.write(to: url, options: .atomic)
+    }
+
+    public func load() -> (document: AVIRAWallpaperDocument, sourceData: Data?)? {
+        let docURL = directoryURL.appendingPathComponent(Self.documentFileName)
+        guard fileManager.fileExists(atPath: docURL.path),
+              let data = try? Data(contentsOf: docURL),
+              let document = try? JSONDecoder().decode(AVIRAWallpaperDocument.self, from: data) else {
+            return nil
+        }
+        let sourceURL = directoryURL.appendingPathComponent(Self.sourceDataFileName)
+        let sourceData = try? Data(contentsOf: sourceURL)
+        return (document, sourceData)
+    }
+
+    public func clear() {
+        try? fileManager.removeItem(at: directoryURL.appendingPathComponent(Self.documentFileName))
+        try? fileManager.removeItem(at: directoryURL.appendingPathComponent(Self.sourceDataFileName))
+    }
+}

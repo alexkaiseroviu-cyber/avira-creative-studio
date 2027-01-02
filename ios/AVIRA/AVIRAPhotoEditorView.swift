@@ -50,6 +50,7 @@ final class AVIRAPhotoEditorModel: ObservableObject {
     @Published var lastExport: AVIRAPhotoExportVerification?
     @Published var errorMessage: String?
     @Published var noticeMessage: String?
+    @Published var showPhotoSettingsAlert = false
     @Published private(set) var history = AVIRAPhotoEditHistory(maxDepth: 50)
 
     /// Downscaled source image used for responsive live preview rendering.
@@ -404,11 +405,24 @@ final class AVIRAPhotoEditorModel: ObservableObject {
         isSavingToPhotos = true
         errorMessage = nil
         noticeMessage = nil
+        showPhotoSettingsAlert = false
 
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
+        let aviraStatus: AVIRAPhotoLibraryStatus
+        switch status {
+        case .notDetermined: aviraStatus = .notDetermined
+        case .authorized: aviraStatus = .authorized
+        case .limited: aviraStatus = .limited
+        case .denied: aviraStatus = .denied
+        case .restricted: aviraStatus = .restricted
+        @unknown default: aviraStatus = .denied
+        }
+
+        let decision = AVIRAPhotoLibraryPolicy.evaluate(status: aviraStatus, for: .addOnly)
+        guard decision.canSave else {
             isSavingToPhotos = false
-            errorMessage = "Photo Library access is denied. Enable Photos access in Settings or use Export Image."
+            errorMessage = decision.userMessage
+            showPhotoSettingsAlert = decision.needsSettingsRedirect
             return
         }
 
@@ -419,7 +433,11 @@ final class AVIRAPhotoEditorModel: ObservableObject {
             }.value
             try await Self.writeToPhotoLibrary(data)
             AVIRADesignSystem.haptic(.medium)
-            noticeMessage = "Saved full-resolution photo to your library."
+            var msg = "Saved full-resolution photo to your library."
+            if decision.isLimited {
+                msg += " (Limited photo library access: saved to selected items.)"
+            }
+            noticeMessage = msg
         } catch {
             errorMessage = "Save failed: \(error.localizedDescription)"
         }
@@ -573,6 +591,17 @@ struct AVIRAPhotoEditorView: View {
             allowsMultipleSelection: false
         ) { result in
             handleFileImport(result)
+        }
+        .alert("Photo Library Access Required", isPresented: $model.showPhotoSettingsAlert) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .accessibilityIdentifier("photo-editor-open-settings")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("AVIRA needs permission to save photos to your photo library. Open Settings to grant access.")
         }
     }
 

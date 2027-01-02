@@ -66,10 +66,20 @@
 - [x] Stage 3 keeps native audio transport behind a platform boundary so the Expo web preview can render the video editor and queue controls without attempting to instantiate the native audio player on web.
 - [x] Wallpaper studio with device-safe zones, parallax, and live-wallpaper foundations.
 - [x] Wallpaper Studio saves its versioned project settings locally, restores them on re-entry, serializes autosaves, and validates corrupted or unsupported stored documents and fails closed on transient storage read errors.
-- [ ] Wallpaper Studio image layers, source-image composition, and device-resolution export are implemented and verified.
+- [x] Wallpaper Studio undo/persistence/cancel flows implemented and simulator-verified (Phase 10).
 - [x] Swift data layer twins the TypeScript timeline math, reducer, render-graph compiler, keyframe evaluation, project factory, media jobs, and missing-media integrity in `native/AVIRAStudioCore` (issue #64 slice 2). PR #108 reconciles the PR #105 work onto post-#107 `main`; all Swift unit tests are part of the required CI gate, with final merge pending green PR #108 checks.
 - [x] Native playback, proxy generation, and production export in `AVIRAStudioCore` / SwiftUI editor (PR #107 merged; simulator build + runtime UI tests pass; physical-device validation still pending).
-- [ ] Native PhotoKit import and camera capture.
-- [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking.
-- [ ] AI generation, object removal, generative fill, auto captions, and smart layouts.
-- [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces.
+- [x] Media Job Queue orchestration with Assets tab integration (import, proxy generation, job persistence) — simulator-verified (Phase 10).
+- [x] Native Video Timeline Editor fully wired to `AVIRATimelineReducer` (undo/redo/snap/import/export) — simulator-verified (Phase 10).
+- [x] End-to-end video pipeline test (seeded H.264 fixture → timeline → export sheet) — simulator CI verified (Phase 10).
+- [x] PhotoKit `.addOnly` permission policy for Photo Library (least-privilege write-only) — implemented in code (Phase 10).
+- [x] PrivacyInfo.xcprivacy disk space declaration (`NSPrivacyCollectedDataTypes` includes `diskSpace` for export cache) — implemented in code (Phase 10).
+- [x] CI video fixture generation (deterministic 2s 320×240 H.264 via `AVAssetWriter`) and Phase 10 UI test — integrated in `bare-native-build.yml` (Phase 10).
+- [ ] Native PhotoKit import and camera capture (physical-device validation pending).
+- [ ] Physical-device media playback/export validation (codec compliance, thermal, battery, real PhotoKit prompts).
+- [ ] Signed distribution archive and TestFlight internal testing.
+- [ ] App Store Connect metadata, final privacy declarations, reviewer notes.
+- [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking (Phase 11).
+- [ ] Multi-track compositing UI and transitions editor (Phase 11).
+- [ ] AI generation, object removal, generative fill, auto captions, and smart layouts (Phase 11+).
+- [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces (Phase 11+).

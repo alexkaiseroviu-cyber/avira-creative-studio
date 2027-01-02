@@ -191,4 +191,230 @@ final class AVIRAWallpaperDocumentTests: XCTestCase {
             XCTAssertEqual(decoded, device)
         }
     }
+
+    // MARK: - History (Undo/Redo)
+
+    func testHistoryRecordAndUndo() {
+        var history = AVIRAWallpaperHistory(maxDepth: 10)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet) // revision 1
+
+        history.record(previous: doc)
+        XCTAssertTrue(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+
+        doc.toggleParallax() // revision 2
+        let undone = history.undo(current: doc)
+        XCTAssertNotNil(undone)
+        XCTAssertEqual(undone?.device, .tablet)
+        XCTAssertFalse(undone?.parallaxEnabled ?? true)
+        XCTAssertTrue(history.canRedo)
+        XCTAssertFalse(history.canUndo)
+    }
+
+    func testHistoryRedo() {
+        var history = AVIRAWallpaperHistory(maxDepth: 10)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet) // revision 1
+
+        history.record(previous: doc)
+        doc.toggleParallax() // revision 2
+        let undone = history.undo(current: doc)!
+        XCTAssertFalse(undone.parallaxEnabled)
+
+        let redone = history.redo(current: undone)
+        XCTAssertNotNil(redone)
+        XCTAssertTrue(redone?.parallaxEnabled ?? false)
+        XCTAssertFalse(history.canRedo)
+    }
+
+    func testHistoryMaxDepth() {
+        var history = AVIRAWallpaperHistory(maxDepth: 3)
+        var doc = AVIRAWallpaperDocument()
+
+        for i in 0..<5 {
+            let prev = doc
+            doc.revision = i + 1
+            history.record(previous: prev)
+        }
+        XCTAssertEqual(history.past.count, 3)
+        XCTAssertEqual(history.past.last?.revision, 5)
+    }
+
+    func testHistoryClear() {
+        var history = AVIRAWallpaperHistory()
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+        history.record(previous: doc)
+        XCTAssertTrue(history.canUndo)
+        history.clear()
+        XCTAssertFalse(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+    }
+
+    func testHistoryUndoRedoMultipleSteps() {
+        var history = AVIRAWallpaperHistory(maxDepth: 10)
+        var doc = AVIRAWallpaperDocument()
+
+        // Step 1
+        history.record(previous: doc)
+        doc.setDevice(.tablet)
+        // Step 2
+        history.record(previous: doc)
+        doc.toggleParallax()
+        // Step 3
+        history.record(previous: doc)
+        doc.toggleSafeZones()
+
+        // Undo 3 times
+        var undone = history.undo(current: doc)!
+        XCTAssertTrue(undone.parallaxEnabled)
+        XCTAssertTrue(undone.showSafeZones)
+
+        undone = history.undo(current: undone)!
+        XCTAssertTrue(undone.parallaxEnabled)
+        XCTAssertFalse(undone.showSafeZones)
+
+        undone = history.undo(current: undone)!
+        XCTAssertFalse(undone.parallaxEnabled)
+        XCTAssertTrue(undone.showSafeZones)
+
+        XCTAssertFalse(history.canUndo)
+        XCTAssertTrue(history.canRedo)
+
+        // Redo 3 times
+        var redone = history.redo(current: undone)!
+        XCTAssertTrue(redone.parallaxEnabled)
+        XCTAssertFalse(redone.showSafeZones)
+
+        redone = history.redo(current: redone)!
+        XCTAssertTrue(redone.parallaxEnabled)
+        XCTAssertTrue(redone.showSafeZones)
+
+        redone = history.redo(current: redone)!
+        XCTAssertEqual(redone.device, .iphone)
+        XCTAssertFalse(redone.parallaxEnabled)
+        XCTAssertTrue(redone.showSafeZones)
+
+        XCTAssertFalse(history.canRedo)
+    }
+
+    func testNewRecordAfterUndoClearsRedo() {
+        var history = AVIRAWallpaperHistory()
+        var doc = AVIRAWallpaperDocument()
+        history.record(previous: doc)
+        doc.setDevice(.tablet)
+        history.record(previous: doc)
+        doc.toggleParallax()
+
+        let _ = history.undo(current: doc)
+        XCTAssertTrue(history.canRedo)
+
+        doc = AVIRAWallpaperDocument() // new branch
+        doc.toggleSafeZones()
+        history.record(previous: doc)
+        XCTAssertFalse(history.canRedo)
+    }
+
+    // MARK: - Session Store
+
+    func testSessionStoreSaveAndLoadDocument() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+        doc.toggleParallax()
+        doc.selectSource("file:///tmp/source.jpg")
+
+        try store.save(document: doc)
+        let loaded = store.load()
+        XCTAssertNotNil(loaded)
+        XCTAssertEqual(loaded?.document, doc)
+        XCTAssertNil(loaded?.sourceData)
+    }
+
+    func testSessionStoreSaveAndLoadWithSourceData() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+        let sourceData = "fake image data".data(using: .utf8)!
+
+        try store.save(document: doc, sourceData: sourceData)
+        let loaded = store.load()
+        XCTAssertNotNil(loaded)
+        XCTAssertEqual(loaded?.document, doc)
+        XCTAssertEqual(loaded?.sourceData, sourceData)
+    }
+
+    func testSessionStoreSaveDocumentOnly() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+
+        try store.saveDocument(doc)
+        let loaded = store.load()
+        XCTAssertNotNil(loaded)
+        XCTAssertEqual(loaded?.document, doc)
+    }
+
+    func testSessionStoreLoadMissingReturnsNil() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        let loaded = store.load()
+        XCTAssertNil(loaded)
+    }
+
+    func testSessionStoreClear() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+        let sourceData = "fake image data".data(using: .utf8)!
+
+        try store.save(document: doc, sourceData: sourceData)
+        XCTAssertNotNil(store.load())
+
+        store.clear()
+        XCTAssertNil(store.load())
+    }
+
+    func testSessionStoreAtomicWrites() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wallpaper-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = AVIRAWallpaperSessionStore(directoryURL: tempDir)
+        var doc = AVIRAWallpaperDocument()
+        doc.setDevice(.tablet)
+
+        try store.save(document: doc)
+        let docURL = tempDir.appendingPathComponent("wallpaper-document.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: docURL.path))
+
+        let data = try Data(contentsOf: docURL)
+        let decoded = try JSONDecoder().decode(AVIRAWallpaperDocument.self, from: data)
+        XCTAssertEqual(decoded, doc)
+    }
 }

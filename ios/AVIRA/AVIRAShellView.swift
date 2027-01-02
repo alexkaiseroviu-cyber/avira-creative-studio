@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
 import AVIRAStudioCore
 
 // MARK: - Tabs
@@ -31,6 +32,145 @@ enum AVIRAShellTab: String, CaseIterable, Identifiable {
         case .assets: return "photo.on.rectangle"
         case .profile: return "person.crop.circle"
         }
+    }
+}
+
+// MARK: - Media Job Center
+
+@MainActor
+final class AVIRAMediaJobCenter: ObservableObject {
+    static let shared = AVIRAMediaJobCenter()
+
+    @Published private(set) var jobs: [AVIRAMediaJobSnapshot] = []
+
+    private let queue = AVIRAMediaJobQueue()
+    private let fileStore = AVIRAMediaJobFileStore()
+
+    private init() {
+        queue.onChange = { [weak self] snapshots in
+            Task { @MainActor in
+                self?.jobs = snapshots
+                try? self?.fileStore.save(snapshots)
+            }
+        }
+        Task {
+            let restorable = fileStore.loadRestorable()
+            await queue.restore(restorable)
+        }
+    }
+
+    func enqueueProxy(for file: AVIRAMediaFile, store: AVIRAMediaFileStore) {
+        let dedupeKey = "proxy:\(file.id)"
+        let descriptor = AVIRAMediaJobDescriptor(
+            assetID: file.id,
+            name: file.name,
+            dedupeKey: dedupeKey
+        )
+        _ = queue.enqueue(kind: .proxy, descriptor: descriptor) { [weak self] context in
+            guard let self else { return }
+            await context.setPhase(.preparing)
+            await context.setPhase(.processing)
+
+            let proxyEngine = AVIRAProxyEngine(cacheDirectory: store.storageRootURL.appendingPathComponent("proxies", isDirectory: true))
+            let preset = AVIRAProxyPreset.light
+
+            context.registerCleanup {
+                let proxyURL = proxyEngine.cacheDirectory.appendingPathComponent("\(file.id)-\(preset.rawValue).mp4")
+                try? FileManager.default.removeItem(at: proxyURL)
+                let sidecarURL = proxyURL.deletingPathExtension().appendingPathExtension("json")
+                try? FileManager.default.removeItem(at: sidecarURL)
+            }
+
+            do {
+                let record = try await proxyEngine.generate(
+                    assetID: file.id,
+                    sourceURL: file.url,
+                    preset: preset,
+                    onProgress: { p in await context.report(p) }
+                )
+                await context.report(1.0)
+                _ = record
+            } catch is CancellationError {
+                throw AVIRAMediaJobError.cancelled
+            } catch let error as AVIRAProxyError {
+                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
+            } catch {
+                throw AVIRAMediaJobError.failed(code: .nativeProxyFailed, message: error.localizedDescription)
+            }
+        }
+    }
+
+    func enqueueVideoExport(
+        projectID: String,
+        projectTitle: String,
+        document: AVIRATimelineDocument,
+        resolver: AVIRAEditorMediaResolver,
+        request: AVIRAExportRequest,
+        engine: AVIRAExportEngine,
+        onProgress: @escaping @MainActor (Double) -> Void,
+        onFinished: @escaping @MainActor (Result<URL, Error>) -> Void
+    ) async -> String {
+        let dedupeKey = "export:\(projectID)"
+        let fileExtension = request.codec == .hevc ? "mov" : "mp4"
+        let outputURL = request.destinationDirectory.appendingPathComponent("\(request.fileName).\(fileExtension)")
+        let descriptor = AVIRAMediaJobDescriptor(
+            projectID: projectID,
+            name: projectTitle,
+            dedupeKey: dedupeKey,
+            outputPath: outputURL.path
+        )
+        let snapshot = queue.enqueue(kind: .export, descriptor: descriptor) { [weak self] context in
+            guard let self else { return }
+            await context.setPhase(.preparing)
+            await context.setPhase(.processing)
+
+            context.registerCleanup {
+                try? FileManager.default.removeItem(at: outputURL)
+            }
+
+            do {
+                let plan = try await engine.makePlan(document: document, resolver: resolver, request: request)
+                try Task.checkCancellation()
+                await context.report(0)
+
+                let url = try await engine.export(plan: plan, onProgress: { progress in
+                    Task { @MainActor in onProgress(progress) }
+                    Task { await context.report(progress) }
+                })
+                await context.report(1.0)
+                await MainActor.run { onFinished(.success(url)) }
+            } catch is CancellationError {
+                await MainActor.run { onFinished(.failure(AVIRAMediaJobError.cancelled)) }
+                throw AVIRAMediaJobError.cancelled
+            } catch let error as AVIRAExportError {
+                await MainActor.run { onFinished(.failure(error)) }
+                throw AVIRAMediaJobError.failed(code: .nativeExportFailed, message: error.localizedDescription)
+            } catch {
+                await MainActor.run { onFinished(.failure(error)) }
+                throw AVIRAMediaJobError.failed(code: .unknown, message: error.localizedDescription)
+            }
+        }
+        return snapshot.id
+    }
+
+    func cancel(jobID: String) {
+        queue.cancel(id: jobID)
+    }
+
+    func retry(job: AVIRAMediaJobSnapshot) {
+        guard job.kind == .proxy, let assetID = job.descriptor.assetID else {
+            queue.retry(id: job.id, run: { _ in })
+            return
+        }
+        Task { [weak self] in
+            guard let self, let store = try? AVIRAMediaFileStore() else { return }
+            guard let file = try? await store.load(identifier: assetID, kind: .video) else { return }
+            self.enqueueProxy(for: file, store: store)
+        }
+    }
+
+    func pruneCompleted() {
+        queue.pruneCompleted()
     }
 }
 
@@ -588,72 +728,46 @@ final class AVIRAShellAssetsModel: ObservableObject {
 
 struct AVIRAShellAssetsView: View {
     @StateObject private var model = AVIRAShellAssetsModel()
+    @ObservedObject private var jobCenter = AVIRAMediaJobCenter.shared
     @State private var showingImporter = false
+    @State private var showingPhotoPicker = false
+    @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var fileToDelete: AVIRAMediaFile?
+    @State private var jobToCancel: AVIRAMediaJobSnapshot?
+    @State private var jobToRetry: AVIRAMediaJobSnapshot?
+    @State private var showingClearCompleted = false
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AVIRADesignSystem.background.ignoresSafeArea()
-                if model.files.isEmpty {
-                    VStack(spacing: 16) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 42, weight: .light))
-                            .foregroundStyle(AVIRADesignSystem.accent)
-                        Text("Your media, ready to create.")
-                            .font(AVIRADesignSystem.sectionFont)
-                            .foregroundStyle(AVIRADesignSystem.primaryText)
-                        Text("Import photos, videos, and audio. AVIRA stores a durable app-managed copy.")
-                            .font(AVIRADesignSystem.captionFont)
-                            .foregroundStyle(AVIRADesignSystem.secondaryText)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 300)
-                        AVIRAPrimaryButton(title: "Import media") { showingImporter = true }
-                            .frame(maxWidth: 240)
-                    }
-                    .padding(28)
-                } else {
-                    List {
-                        Section {
-                            ForEach(model.files, id: \.id) { file in
-                                HStack(spacing: 12) {
-                                    Image(systemName: Self.icon(for: file.kind))
-                                        .foregroundStyle(AVIRADesignSystem.accent)
-                                        .frame(width: 36, height: 36)
-                                        .background(AVIRADesignSystem.background, in: RoundedRectangle(cornerRadius: 9))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(file.name)
-                                            .font(AVIRADesignSystem.bodyFont.weight(.semibold))
-                                            .foregroundStyle(AVIRADesignSystem.primaryText)
-                                            .lineLimit(1)
-                                        Text("\(file.kind.rawValue.uppercased()) · \(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))")
-                                            .font(AVIRADesignSystem.captionFont)
-                                            .foregroundStyle(AVIRADesignSystem.secondaryText)
-                                    }
-                                    Spacer()
-                                    Button(role: .destructive) { fileToDelete = file } label: {
-                                        Image(systemName: "trash")
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel("Delete \(file.name)")
-                                }
-                                .padding(.vertical, 4)
-                                .listRowBackground(AVIRADesignSystem.surface)
-                            }
-                        } header: {
-                            Text("APP-MANAGED MEDIA · \(model.files.count)")
-                                .font(AVIRADesignSystem.captionFont)
-                                .tracking(1.3)
+                ScrollView {
+                    VStack(spacing: 20) {
+                        mediaJobsSection
+
+                        if model.files.isEmpty {
+                            emptyAssetsView
+                        } else {
+                            assetsListView
                         }
                     }
-                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
                 }
             }
             .navigationTitle("Assets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showingImporter = true } label: {
+                    Menu {
+                        Button { showingImporter = true } label: {
+                            Label("Import from Files", systemImage: "folder")
+                        }
+                        Button { showingPhotoPicker = true } label: {
+                            Label("Import from Photos", systemImage: "photo.on.rectangle")
+                        }
+                    } label: {
                         Image(systemName: "plus")
                             .foregroundStyle(AVIRADesignSystem.accent)
                     }
@@ -665,6 +779,12 @@ struct AVIRAShellAssetsView: View {
                 case .success(let urls): Task { await model.importFiles(urls) }
                 case .failure(let error): model.errorMessage = error.localizedDescription
                 }
+            }
+            .photosPicker(isPresented: $showingPhotoPicker, selection: $photoPickerItems, matching: .any(of: [.images, .videos, .livePhotos]))
+            .onChange(of: photoPickerItems) { _, newItems in
+                guard !newItems.isEmpty else { return }
+                Task { await importPhotoPickerItems(newItems) }
+                photoPickerItems = []
             }
             .confirmationDialog(
                 "Delete this media file?",
@@ -683,6 +803,52 @@ struct AVIRAShellAssetsView: View {
             } message: {
                 Text("Only AVIRA's app-managed copy is deleted. The original remains unchanged.")
             }
+            .confirmationDialog(
+                "Cancel this job?",
+                isPresented: Binding(
+                    get: { jobToCancel != nil },
+                    set: { if !$0 { jobToCancel = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Cancel Job", role: .destructive) {
+                    guard let job = jobToCancel else { return }
+                    jobCenter.cancel(jobID: job.id)
+                    jobToCancel = nil
+                }
+                Button("Cancel", role: .cancel) { jobToCancel = nil }
+            } message: {
+                Text("The job will be cancelled and cleaned up.")
+            }
+            .confirmationDialog(
+                "Retry this job?",
+                isPresented: Binding(
+                    get: { jobToRetry != nil },
+                    set: { if !$0 { jobToRetry = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Retry Job") {
+                    guard let job = jobToRetry else { return }
+                    jobCenter.retry(job: job)
+                    jobToRetry = nil
+                }
+                Button("Cancel", role: .cancel) { jobToRetry = nil }
+            } message: {
+                Text("The job will be queued again.")
+            }
+            .confirmationDialog(
+                "Clear all completed jobs?",
+                isPresented: $showingClearCompleted,
+                titleVisibility: .visible
+            ) {
+                Button("Clear Completed", role: .destructive) {
+                    jobCenter.pruneCompleted()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("Completed, cancelled, and failed jobs will be removed from the list.")
+            }
             .alert("Assets", isPresented: Binding(
                 get: { model.errorMessage != nil },
                 set: { if !$0 { model.errorMessage = nil } }
@@ -696,12 +862,316 @@ struct AVIRAShellAssetsView: View {
         }
     }
 
+    private var mediaJobsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                AVIRASectionHeader(title: "Media Jobs")
+                Spacer()
+                if jobCenter.jobs.contains(where: { $0.state.isTerminal }) {
+                    Button("Clear Completed") { showingClearCompleted = true }
+                        .font(AVIRADesignSystem.captionFont)
+                        .foregroundStyle(AVIRADesignSystem.accent)
+                }
+            }
+            .accessibilityIdentifier("assets-media-jobs-section")
+
+            let activeJobs = jobCenter.jobs.filter { $0.state.isActive }
+            let recentTerminalJobs = jobCenter.jobs.filter { $0.state.isTerminal }.prefix(5)
+
+            if jobCenter.jobs.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 32, weight: .light))
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    Text("No media jobs")
+                        .font(AVIRADesignSystem.bodyFont)
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    Text("Proxy generation and exports will appear here.")
+                        .font(AVIRADesignSystem.captionFont)
+                        .foregroundStyle(AVIRADesignSystem.secondaryText.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(AVIRADesignSystem.surface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+                        )
+                )
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(activeJobs) { job in
+                        MediaJobRow(job: job, onCancel: { jobToCancel = job })
+                    }
+                    ForEach(recentTerminalJobs) { job in
+                        MediaJobRow(job: job, onRetry: job.state == .failed && job.kind == .proxy ? { jobToRetry = job } : nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyAssetsView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(AVIRADesignSystem.accent)
+            Text("Your media, ready to create.")
+                .font(AVIRADesignSystem.sectionFont)
+                .foregroundStyle(AVIRADesignSystem.primaryText)
+            Text("Import photos, videos, and audio. AVIRA stores a durable app-managed copy.")
+                .font(AVIRADesignSystem.captionFont)
+                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 300)
+            HStack(spacing: 12) {
+                AVIRAPrimaryButton(title: "Import from Files") { showingImporter = true }
+                AVIRAPrimaryButton(title: "Import from Photos") { showingPhotoPicker = true }
+            }
+            .frame(maxWidth: 300)
+        }
+        .padding(28)
+    }
+
+    private var assetsListView: some View {
+        List {
+            Section {
+                ForEach(model.files, id: \.id) { file in
+                    HStack(spacing: 12) {
+                        Image(systemName: Self.icon(for: file.kind))
+                            .foregroundStyle(AVIRADesignSystem.accent)
+                            .frame(width: 36, height: 36)
+                            .background(AVIRADesignSystem.background, in: RoundedRectangle(cornerRadius: 9))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(file.name)
+                                .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                                .foregroundStyle(AVIRADesignSystem.primaryText)
+                                .lineLimit(1)
+                            Text("\(file.kind.rawValue.uppercased()) · \(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))")
+                                .font(AVIRADesignSystem.captionFont)
+                                .foregroundStyle(AVIRADesignSystem.secondaryText)
+                        }
+                        Spacer()
+                        if file.kind == .video {
+                            Button("Proxy") {
+                                if let store = try? AVIRAMediaFileStore() {
+                                    AVIRAMediaJobCenter.shared.enqueueProxy(for: file, store: store)
+                                } else {
+                                    model.errorMessage = "Failed to access media store."
+                                }
+                            }
+                            .font(AVIRADesignSystem.captionFont.weight(.medium))
+                            .foregroundStyle(AVIRADesignSystem.accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(AVIRADesignSystem.accent.opacity(0.15))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(AVIRADesignSystem.accent.opacity(0.4), lineWidth: 1)
+                                    )
+                            )
+                            .accessibilityLabel("Generate proxy for \(file.name)")
+                        }
+                        Button(role: .destructive) { fileToDelete = file } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Delete \(file.name)")
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(AVIRADesignSystem.surface)
+                }
+            } header: {
+                Text("APP-MANAGED MEDIA · \(model.files.count)")
+                    .font(AVIRADesignSystem.captionFont)
+                    .tracking(1.3)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .frame(minHeight: 300)
+    }
+
+    private func importPhotoPickerItems(_ items: [PhotosPickerItem]) async {
+        guard let store = try? AVIRAMediaFileStore() else { return }
+        var failures: [String] = []
+        for item in items {
+            do {
+                let kind: AVIRAMediaKind
+                if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) || $0.conforms(to: .video) }) {
+                    kind = .video
+                } else if item.supportedContentTypes.contains(where: { $0.conforms(to: .audio) }) {
+                    kind = .audio
+                } else if item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }) {
+                    kind = .photo
+                } else {
+                    kind = .other
+                }
+                let data = try await item.loadTransferable(type: Data.self)
+                guard let data else { continue }
+                let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(kind == .video ? "mov" : kind == .audio ? "m4a" : "jpg")")
+                try data.write(to: tempURL)
+                defer { try? FileManager.default.removeItem(at: tempURL) }
+                _ = try await store.importFile(from: tempURL, kind: kind, preferredName: item.itemIdentifier ?? "Imported")
+                AVIRADesignSystem.haptic(.light)
+            } catch {
+                failures.append("\(item.itemIdentifier ?? "Item"): \(error.localizedDescription)")
+            }
+        }
+        await model.reload()
+        if !failures.isEmpty { model.errorMessage = failures.joined(separator: "\n") }
+    }
+
     private static func icon(for kind: AVIRAMediaKind) -> String {
         switch kind {
         case .photo: return "photo"
         case .video: return "video"
         case .audio: return "waveform"
         case .other: return "doc"
+        }
+    }
+}
+
+private struct MediaJobRow: View {
+    let job: AVIRAMediaJobSnapshot
+    let onCancel: (() -> Void)?
+    let onRetry: (() -> Void)?
+
+    init(job: AVIRAMediaJobSnapshot, onCancel: (() -> Void)? = nil, onRetry: (() -> Void)? = nil) {
+        self.job = job
+        self.onCancel = onCancel
+        self.onRetry = onRetry
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: kindSymbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(kindColor)
+                    .frame(width: 28, height: 28)
+                    .background(kindColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(job.descriptor.name ?? job.kind.rawValue.capitalized)
+                        .font(AVIRADesignSystem.bodyFont.weight(.semibold))
+                        .foregroundStyle(AVIRADesignSystem.primaryText)
+                        .lineLimit(1)
+                    Text(job.kind.rawValue.capitalized)
+                        .font(AVIRADesignSystem.captionFont)
+                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                }
+                Spacer()
+                statusPill
+            }
+
+            if job.state.isActive {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: job.progress)
+                        .tint(AVIRADesignSystem.accent)
+                    HStack {
+                        Text("\(Int(job.progress * 100))%")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AVIRADesignSystem.secondaryText)
+                        Spacer()
+                        if let onCancel {
+                            Button("Cancel") { onCancel() }
+                                .font(AVIRADesignSystem.captionFont.weight(.medium))
+                                .foregroundStyle(AVIRADesignSystem.danger)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(AVIRADesignSystem.danger.opacity(0.15))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .strokeBorder(AVIRADesignSystem.danger.opacity(0.4), lineWidth: 1)
+                                        )
+                                )
+                        }
+                    }
+                }
+            } else if let error = job.error {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(AVIRADesignSystem.danger)
+                    Text(error)
+                        .font(AVIRADesignSystem.captionFont)
+                        .foregroundStyle(AVIRADesignSystem.danger)
+                        .lineLimit(2)
+                    Spacer()
+                    if let onRetry {
+                        Button("Retry") { onRetry() }
+                            .font(AVIRADesignSystem.captionFont.weight(.medium))
+                            .foregroundStyle(AVIRADesignSystem.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(AVIRADesignSystem.accent.opacity(0.15))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(AVIRADesignSystem.accent.opacity(0.4), lineWidth: 1)
+                                    )
+                            )
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(AVIRADesignSystem.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(AVIRADesignSystem.border, lineWidth: 1)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(job.kind.rawValue.capitalized) job, \(job.descriptor.name ?? "unnamed"), \(job.state.rawValue.capitalized)")
+    }
+
+    private var kindSymbol: String {
+        switch job.kind {
+        case .preview: return "eye"
+        case .export: return "square.and.arrow.up"
+        case .proxy: return "film.stack"
+        }
+    }
+
+    private var kindColor: Color {
+        switch job.kind {
+        case .preview: return AVIRADesignSystem.accent
+        case .export: return AVIRADesignSystem.success
+        case .proxy: return AVIRADesignSystem.accent
+        }
+    }
+
+    private var statusPill: some View {
+        Text(job.state.rawValue.capitalized)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(statusColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                Capsule()
+                    .fill(statusColor.opacity(0.2))
+                    .overlay(Capsule().strokeBorder(statusColor.opacity(0.5), lineWidth: 1))
+            )
+    }
+
+    private var statusColor: Color {
+        switch job.state {
+        case .queued: return AVIRADesignSystem.secondaryText
+        case .preparing: return AVIRADesignSystem.accent
+        case .processing: return AVIRADesignSystem.accent
+        case .running: return AVIRADesignSystem.accent
+        case .completed: return AVIRADesignSystem.success
+        case .cancelled: return AVIRADesignSystem.danger
+        case .failed: return AVIRADesignSystem.danger
         }
     }
 }

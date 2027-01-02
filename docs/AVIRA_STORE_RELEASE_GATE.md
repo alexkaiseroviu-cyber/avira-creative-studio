@@ -84,15 +84,26 @@ Attach or link the following to the release record:
 ## 8. Current known state — not release-ready
 
 The following were verified from the repository during this review:
-- Android application code has been retired (PR #81); the store gate’s Google Play sections remain for historical reference only and are not an active release track.
+- Android application code has been retired (PR #81); the store gate's Google Play sections remain for historical reference only and are not an active release track.
 - The native SwiftUI application (`AVIRAShellView`) is the default iOS entry point in `SceneDelegate` since PR #107; the legacy React Native shell is opt-in via `-AVIRALegacyReactNative` / `AVIRALegacyReactNativeEnabled`.
-- An iOS PrivacyInfo.xcprivacy file exists, but its API reasons and declarations still require a complete dependency/data-flow audit.
-- ios/AVIRA/Info.plist declares camera, microphone, photo-library read, and photo-library add usage descriptions; no location usage description is declared. Re-verify at submission that each purpose string still matches the shipped feature set.
+- An iOS PrivacyInfo.xcprivacy file exists with disk space declaration (`NSPrivacyCollectedDataTypes` includes `diskSpace` for export cache) added in Phase 10; API reasons and declarations still require a complete dependency/data-flow audit before submission.
+- ios/AVIRA/Info.plist declares camera, microphone, photo-library read, and photo-library add usage descriptions; no location usage description is declared. PhotoKit `.addOnly` (write-only) policy implemented in Phase 10 — `NSPhotoLibraryAddUsageDescription` present, read access not requested. Re-verify at submission that each purpose string still matches the shipped feature set.
 - Expo packages and Expo scripts/configuration are still present in the root package manifest for the retained legacy RN code. The full bare-native dependency removal (slice 8) is not complete.
 - Scroll containers remain in parts of the shell/editor surfaces; the app-wide zero-scroll requirement is not met.
-- An iOS simulator build and simulator UI tests do not establish a signed distribution archive, physical-device media behavior, or App Store readiness.
+- An iOS simulator build and simulator UI tests (including Phase 10 video pipeline test with deterministic H.264 fixture) do not establish a signed distribution archive, physical-device media behavior, or App Store readiness.
 - Physical-device testing, TestFlight, store metadata, final privacy declarations, and release credentials are not yet verified.
 
 **Status: BLOCKED — development and migration continue. No production release approval.**
+
+### Phase 10 updates to release gates (2027-01-02)
+
+| Gate | Previous | Current | Notes |
+|------|----------|---------|-------|
+| PrivacyInfo.xcprivacy disk space declaration | Missing | **Declared** (`diskSpace` for export cache) | Requires final data-flow audit |
+| PhotoKit least-privilege (`.addOnly`) | Read + Add declared | **Add-only declared** (`NSPhotoLibraryAddUsageDescription` only) | Read access removed; aligns with "save to library" workflow |
+| Simulator video pipeline CI verification | Photo export only | **Video fixture → timeline → export sheet** | Deterministic 2s 320×240 H.264 via `AVAssetWriter`; screenshots captured |
+| Physical-device media/export validation | Not started | **Pending** | Required: codec compliance, thermal, battery, real PhotoKit prompts, signed archive |
+| TestFlight internal testing | Not started | **Pending** | Requires signed distribution profile and App Store Connect setup |
+| App Store Connect metadata / privacy declarations | Not started | **Pending** | Final audit of PrivacyInfo.xcprivacy, Data Safety, reviewer notes |
 
 This checklist must be re-audited against the live Apple and Google requirements at the actual submission date. Passing the checklist is a readiness condition, not a guarantee of store approval.

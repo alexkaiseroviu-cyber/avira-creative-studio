@@ -119,9 +119,118 @@ jobs:
           print(f"Generated {out} ({len(png)} bytes, {width}x{height})")
           PY
           xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" /tmp/avira-e2e-artifacts/source-fixture.png
+      - name: Generate deterministic H.264 video fixture (AVAssetWriter)
+        run: |
+          set -euo pipefail
+          swift - <<'SWIFT'
+          import Foundation
+          import AVFoundation
+          import CoreMedia
+          import CoreVideo
+
+          let outputURL = URL(fileURLWithPath: "/tmp/avira-e2e-artifacts/source-fixture.mov")
+          let width = 320
+          let height = 240
+          let durationSeconds = 2.0
+          let fps = 30
+          let frameCount = Int(durationSeconds * Double(fps))
+
+          let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
+          let videoSettings: [String: Any] = [
+              AVVideoCodecKey: AVVideoCodecType.h264,
+              AVVideoWidthKey: width,
+              AVVideoHeightKey: height,
+              AVVideoCompressionPropertiesKey: [
+                  AVVideoAverageBitRateKey: 500_000,
+                  AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel,
+                  AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC
+              ]
+          ]
+          let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+          writerInput.expectsMediaDataInRealTime = false
+          writer.add(writerInput)
+
+          let pixelBufferAttributes: [String: Any] = [
+              kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB,
+              kCVPixelBufferWidthKey as String: width,
+              kCVPixelBufferHeightKey as String: height,
+              kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+          ]
+          let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: writerInput, sourcePixelBufferAttributes: pixelBufferAttributes)
+
+          writer.startWriting()
+          writer.startSession(atSourceTime: .zero)
+
+          let frameDuration = CMTime(value: 1, timescale: Int32(fps))
+          var frameTime = CMTime.zero
+
+          let colorSpace = CGColorSpaceCreateDeviceRGB()
+          let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
+
+          for frameIndex in 0..<frameCount {
+              while !writerInput.isReadyForMoreMediaData {
+                  Thread.sleep(forTimeInterval: 0.001)
+              }
+
+              var pixelBuffer: CVPixelBuffer?
+              let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32ARGB, pixelBufferAttributes as CFDictionary, &pixelBuffer)
+              guard status == kCVReturnSuccess, let pb = pixelBuffer else {
+                  fatalError("Failed to create pixel buffer")
+              }
+
+              CVPixelBufferLockBaseAddress(pb, [])
+              let baseAddress = CVPixelBufferGetBaseAddress(pb)!
+              let bytesPerRow = CVPixelBufferGetBytesPerRow(pb)
+
+              let context = CGContext(
+                  data: baseAddress,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: bytesPerRow,
+                  space: colorSpace,
+                  bitmapInfo: bitmapInfo.rawValue
+              )!
+
+              // Deterministic pattern: rotating color bars + frame counter
+              let hue = CGFloat(frameIndex) / CGFloat(frameCount)
+              let color = UIColor(hue: hue, saturation: 0.8, brightness: 0.9, alpha: 1.0)
+              context.setFillColor(color.cgColor)
+              context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+              // Draw a moving indicator bar
+              let barWidth = 20
+              let barX = (frameIndex * (width - barWidth)) / max(1, frameCount - 1)
+              context.setFillColor(UIColor.white.cgColor)
+              context.fill(CGRect(x: barX, y: 0, width: barWidth, height: height))
+
+              // Draw frame number
+              let attrs: [NSAttributedString.Key: Any] = [
+                  .font: UIFont.monospacedDigitSystemFont(ofSize: 18, weight: .bold),
+                  .foregroundColor: UIColor.black
+              ]
+              let text = "Frame \(frameIndex + 1)/\(frameCount)" as NSString
+              text.draw(at: CGPoint(x: 10, y: 10), withAttributes: attrs)
+
+              CVPixelBufferUnlockBaseAddress(pb, [])
+
+              adaptor.append(pb, withPresentationTime: frameTime)
+              frameTime = CMTimeAdd(frameTime, frameDuration)
+          }
+
+          writerInput.markAsFinished()
+          writer.finishWriting {
+              let fileSize = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int) ?? 0
+              print("Generated \(outputURL.path) (\(fileSize) bytes, \(width)x\(height), \(durationSeconds)s @ \(fps)fps H.264)")
+          }
+
+          // Keep process alive until finishWriting completes
+          RunLoop.current.run(until: Date(timeIntervalSinceNow: 5))
+          SWIFT
       - name: Build and run iOS simulator runtime UI tests
         env:
           TEST_RUNNER_AVIRA_PHOTO_FIXTURE_PATH: /tmp/avira-e2e-artifacts/source-fixture.png
+          TEST_RUNNER_AVIRA_VIDEO_FIXTURE_PATH: /tmp/avira-e2e-artifacts/source-fixture.mov
           TEST_RUNNER_AVIRA_EXPORT_OUTPUT_DIR: /tmp/avira-e2e-artifacts
         run: >-
           xcodebuild

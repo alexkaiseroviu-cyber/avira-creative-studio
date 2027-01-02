@@ -172,4 +172,218 @@ final class AVIRAMediaJobTests: XCTestCase {
         XCTAssertEqual(snapshot?.state, .failed)
         XCTAssertEqual(snapshot?.errorCode, .nativeProxyFailed)
     }
+
+    func testStateIsActiveForNonTerminalStates() {
+        XCTAssertTrue(AVIRAMediaJobState.queued.isActive)
+        XCTAssertTrue(AVIRAMediaJobState.preparing.isActive)
+        XCTAssertTrue(AVIRAMediaJobState.processing.isActive)
+        XCTAssertTrue(AVIRAMediaJobState.running.isActive)
+        XCTAssertFalse(AVIRAMediaJobState.completed.isActive)
+        XCTAssertFalse(AVIRAMediaJobState.cancelled.isActive)
+        XCTAssertFalse(AVIRAMediaJobState.failed.isActive)
+    }
+
+    func testDescriptorNewFieldsAreOptionalAndDefaultsToNil() {
+        let descriptor = AVIRAMediaJobDescriptor(assetID: "asset_1", preset: "light", name: "Test")
+        XCTAssertNil(descriptor.projectID)
+        XCTAssertNil(descriptor.dedupeKey)
+        XCTAssertNil(descriptor.outputPath)
+
+        let fullDescriptor = AVIRAMediaJobDescriptor(
+            assetID: "asset_1",
+            preset: "light",
+            name: "Test",
+            projectID: "proj_1",
+            dedupeKey: "dedupe_1",
+            outputPath: "/tmp/output.mov"
+        )
+        XCTAssertEqual(fullDescriptor.projectID, "proj_1")
+        XCTAssertEqual(fullDescriptor.dedupeKey, "dedupe_1")
+        XCTAssertEqual(fullDescriptor.outputPath, "/tmp/output.mov")
+    }
+
+    func testRestorableConvertsPreparingAndProcessingToFailed() throws {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let jobs = [
+            AVIRAMediaJobSnapshot(id: "job-preparing", kind: .proxy, state: .preparing, progress: 0.2, updatedAt: date),
+            AVIRAMediaJobSnapshot(id: "job-processing", kind: .proxy, state: .processing, progress: 0.5, updatedAt: date),
+            AVIRAMediaJobSnapshot(id: "job-running", kind: .proxy, state: .running, progress: 0.6, updatedAt: date),
+        ]
+        let restored = AVIRAPersistedMediaJobs.restorable(jobs)
+        XCTAssertEqual(Set(restored.map(\.id)), Set(["job-preparing", "job-processing", "job-running"]))
+        for job in restored {
+            XCTAssertEqual(job.state, .failed)
+            XCTAssertEqual(job.progress, 0)
+            XCTAssertEqual(job.error, AVIRAPersistedMediaJobs.interruptionMessage)
+            XCTAssertEqual(job.errorCode, .unknown)
+        }
+    }
+
+    func testPreparePhaseTransitionViaSetPhase() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let phaseReached = AtomicFlag()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.setPhase(.preparing)
+            try await Task.sleep(nanoseconds: 10_000_000)
+            let snap = await queue.snapshot(id: context.jobID)
+            if snap?.state == .preparing { phaseReached.set() }
+            context.setPhase(.processing)
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await queue.waitForCompletion(id: job.id)
+        XCTAssertTrue(phaseReached.value)
+        let finalSnap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(finalSnap?.state, .completed)
+    }
+
+    func testProgressAutoTransitionsFromPreparingToProcessing() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.report(0.1)
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await queue.waitForCompletion(id: job.id)
+        let snapshots = await queue.snapshots()
+        let completed = snapshots.first { $0.id == job.id }
+        XCTAssertEqual(completed?.state, .completed)
+    }
+
+    func testDuplicatePreventionViaDedupeKey() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let descriptor = AVIRAMediaJobDescriptor(dedupeKey: "unique-key")
+        let first = await queue.enqueue(kind: .proxy, descriptor: descriptor) { _ in
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let second = await queue.enqueue(kind: .proxy, descriptor: descriptor) { _ in
+            XCTFail("Duplicate job should not have been enqueued")
+        }
+        XCTAssertEqual(first.id, second.id)
+        let snapshots = await queue.snapshots()
+        XCTAssertEqual(snapshots.filter { $0.descriptor.dedupeKey == "unique-key" }.count, 1)
+    }
+
+    func testDuplicatePreventionOnlyForNonTerminalJobs() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let descriptor = AVIRAMediaJobDescriptor(dedupeKey: "unique-key")
+        let first = await queue.enqueue(kind: .proxy, descriptor: descriptor) { _ in }
+        try await queue.waitForCompletion(id: first.id)
+        let second = await queue.enqueue(kind: .proxy, descriptor: descriptor) { _ in }
+        XCTAssertNotEqual(first.id, second.id)
+    }
+
+    func testRetryFailedJob() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let job = await queue.enqueue(kind: .proxy) { _ in
+            throw NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Fail"])
+        }
+        try await queue.waitForCompletion(id: job.id)
+        var snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .failed)
+
+        let retryRan = AtomicFlag()
+        let retried = await queue.retry(id: job.id) { _ in
+            retryRan.set()
+        }
+        XCTAssertTrue(retried)
+        try await queue.waitForCompletion(id: job.id)
+        snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .completed)
+        XCTAssertTrue(retryRan.value)
+    }
+
+    func testRetryCancelledJob() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            while !(await context.isCancelled()) {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            throw AVIRAMediaJobError.cancelled
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await queue.cancel(id: job.id)
+        var snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .cancelled)
+
+        let retryRan = AtomicFlag()
+        let retried = await queue.retry(id: job.id) { _ in
+            retryRan.set()
+        }
+        XCTAssertTrue(retried)
+        try await queue.waitForCompletion(id: job.id)
+        snap = await queue.snapshot(id: job.id)
+        XCTAssertEqual(snap?.state, .completed)
+        XCTAssertTrue(retryRan.value)
+    }
+
+    func testRetryDoesNotWorkForCompletedJob() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let job = await queue.enqueue(kind: .proxy) { _ in }
+        try await queue.waitForCompletion(id: job.id)
+        let retried = await queue.retry(id: job.id) { _ in }
+        XCTAssertFalse(retried)
+    }
+
+    func testCancelRunsCleanupHandlers() async throws {
+        let queue = AVIRAMediaJobQueue()
+        let tempDir = FileManager.default.temporaryDirectory
+        let tempFile = tempDir.appendingPathComponent("cleanup-test-\(UUID().uuidString).tmp")
+        try "test".write(to: tempFile, atomically: true, encoding: .utf8)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempFile.path))
+
+        let cleanupRan = AtomicFlag()
+        let job = await queue.enqueue(kind: .proxy) { context in
+            context.registerCleanup {
+                try? FileManager.default.removeItem(at: tempFile)
+                cleanupRan.set()
+            }
+            while !(await context.isCancelled()) {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            throw AVIRAMediaJobError.cancelled
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await queue.cancel(id: job.id)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(cleanupRan.value)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempFile.path))
+    }
+
+    func testFileStorePersistenceAndRestartRecovery() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+        let storeURL = tempDir.appendingPathComponent("media-jobs-\(UUID().uuidString).json")
+        let store = AVIRAMediaJobFileStore(fileURL: storeURL)
+
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let jobs = [
+            AVIRAMediaJobSnapshot(id: "job-1", kind: .proxy, state: .queued, progress: 0, descriptor: AVIRAMediaJobDescriptor(assetID: "a"), updatedAt: date),
+            AVIRAMediaJobSnapshot(id: "job-2", kind: .export, state: .running, progress: 0.5, descriptor: AVIRAMediaJobDescriptor(name: "export"), updatedAt: date),
+            AVIRAMediaJobSnapshot(id: "job-3", kind: .preview, state: .completed, progress: 1, updatedAt: date),
+        ]
+
+        try store.save(jobs)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.count, 3)
+        XCTAssertEqual(Set(loaded.map(\.id)), Set(["job-1", "job-2", "job-3"]))
+
+        let restorable = store.loadRestorable()
+        XCTAssertEqual(Set(restorable.map(\.id)), Set(["job-1", "job-2"]))
+        let interrupted = try XCTUnwrap(restorable.first { $0.id == "job-2" })
+        XCTAssertEqual(interrupted.state, .failed)
+        XCTAssertEqual(interrupted.progress, 0)
+        XCTAssertEqual(interrupted.error, AVIRAPersistedMediaJobs.interruptionMessage)
+    }
+
+    func testFileStoreAtomicWrites() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+        let storeURL = tempDir.appendingPathComponent("media-jobs-\(UUID().uuidString).json")
+        let store = AVIRAMediaJobFileStore(fileURL: storeURL)
+
+        let jobs = [
+            AVIRAMediaJobSnapshot(id: "job-1", kind: .proxy, state: .queued, progress: 0, descriptor: AVIRAMediaJobDescriptor(assetID: "a")),
+        ]
+        try store.save(jobs)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: storeURL.path))
+        let loaded = store.load()
+        XCTAssertEqual(loaded.count, 1)
+    }
 }

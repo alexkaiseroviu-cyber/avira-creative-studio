@@ -97,3 +97,27 @@ A successful compile is necessary but insufficient. Media correctness, persisten
 **Remaining (not Phase 11 scope):**
 - Physical-device rendering of the icon system
 - Legacy RN icon infrastructure retirement (see the standard's "Legacy icon dependencies remaining" section; blocked on issue #64 rule 8)
+
+---
+
+## Phase 12 — Professional Creative Effects, Color Grading, Transitions & Motion Engine
+
+**Status:** Implemented; rendered in preview and export; verified by package tests and the CI simulator export test (frame-level render proof). Physical-device verification pending.
+
+| Deliverable | Status | Notes |
+|------|--------|-------|
+| Native video renderer for effects/grades/keyframes/transitions (`AVIRATransitionCompositor`, custom Core Image `AVVideoCompositing`) | **done** | One renderer attached to both the AVPlayerItem and the AVAssetExportSession — preview/export parity by construction |
+| Per-clip color grade rendered (exposure/contrast/saturation/temperature) | **done** | Previously diagnostic-only `colorGradeNotRendered`; diagnostic removed |
+| Timeline transitions rendered (cross dissolve, fades, dips, wipes, zoom, blur + easing) | **done** | Previously diagnostic-only `transitionsNotRendered`; outgoing source extended into the window; unsupported types fall back explicitly |
+| Keyframes rendered: opacity, scale, rotation, position (Core Image per frame), volume (audio mix ramps) | **done** | Previously diagnostic-only `keyframesNotRendered` |
+| Per-clip effect stack (vignette, film grain, gaussian blur, sharpen, bloom) with order/enable/bypass/remove | **done** | New optional schema field, backward-compatible decode; reducer actions added |
+| Audio: volume keyframes and transition cross-fades via `AVMutableAudioMix` | **done** | Mix attached to player item and export session |
+| Photo adjustments extended (tint, highlights, shadows, vibrance, sharpness, clarity) | **done** | Rendered in preview and full-resolution export via the same engine |
+| Photo creative effects stack (vignette, film grain, bloom, glow, gaussian blur, chromatic aberration, halation, monochrome) | **done** | Ordered, intensity-rated, enable/bypass, reorder, remove |
+| Filter library (21 presets / 10 categories, intensity-blended, editable) | **done** | Presets stored as recipes; distinctness enforced by test |
+| Photo editor effects workspace + looks library UI | **done** | Grouped Light/Colour/Detail adjustments, effect rows, category picker, before/after via undo; Pro Darkroom identity preserved |
+| Timeline clip inspector (grade sliders, transition picker + duration, effect stack, keyframes) | **done** | All edits route through `AVIRATimelineReducer` (undo/redo/persistence/revision) |
+| Frame-level render proof test (export → decode frames → transition/grade changed pixels) | **done** | `AVIRAPhase12ExportTests`; runs in the CI simulator job |
+| Effects & rendering standard document | **done** | `docs/AVIRA_EFFECTS_RENDERING_STANDARD.md` |
+| RGB curves / tone curves / HSL / selective color / split toning / LUT | **not implemented** | Explicitly documented; no placeholder controls |
+| Wallpaper effects, masking/compositing layers, object tracking | **not implemented** | Next slices; documented in the standard |

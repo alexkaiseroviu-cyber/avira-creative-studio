@@ -80,7 +80,9 @@
 - [ ] Signed distribution archive and TestFlight internal testing.
 - [ ] App Store Connect metadata, final privacy declarations, reviewer notes.
 - [x] SF Symbols iconography standard: centralized semantic catalog (`AVIRASymbol`), reusable `AVIRASymbolView`, availability fallbacks, brand mark restored to original vector artwork (no SF Symbol logo), runtime symbol diagnostics + CI tests — Phase 11 (simulator-verified; physical-device rendering pending).
-- [ ] Audio tracks, captions, transitions, effects, keyframes across all parameters, and motion tracking (Phase 12).
-- [ ] Multi-track compositing UI and transitions editor (Phase 12).
-- [ ] AI generation, object removal, generative fill, auto captions, and smart layouts (Phase 12+).
-- [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces (Phase 12+).
+- [x] Professional video effects engine: native Core Image compositor rendering per-clip color grades, effect stacks, keyframes (opacity/scale/rotation/position/volume) and transitions (dissolve, fades, dips, wipes, zoom, blur + easing) in both preview and export, with frame-level render-proof CI test — Phase 12 (simulator CI; physical-device pending).
+- [x] Professional photo effects engine: 6 new rendered adjustments (tint, highlights, shadows, vibrance, sharpness, clarity), 8-renderable-effect creative stack, 21-preset/10-category filter library with intensity blending — preview/export parity — Phase 12.
+- [ ] RGB curves, tone curves, HSL adjustments, selective color, split toning, LUT import (Phase 13).
+- [ ] Wallpaper Studio effects (blur, tonal treatments, lighting), masking/adjustment layers, multi-track compositing UI, transitions editor (Phase 13).
+- [ ] AI generation, object removal, generative fill, auto captions, and smart layouts (Phase 13+).
+- [ ] Cloud project sync, collaboration, asset catalog, subscriptions, and team workspaces (Phase 13+).

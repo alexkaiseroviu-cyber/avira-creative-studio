@@ -52,7 +52,7 @@ Android application code is retired (PR #81). Shared TypeScript contracts remain
 
 - `modules/avira-media-core/ios/`: RCT bridge, AVFoundation composition player, picker, photo render, export, probe, waveform.
 - `native/avira-media-core/`: platform-neutral C++ media core (rational timing and Bézier easing; keep).
-- `native/AVIRAStudioCore/`: Swift package with sources and tests (the Swift-side home for migrated logic).
+- `native/AVIRAStudioCore/`: Swift package with sources and tests (the Swift-side home for migrated logic). Since Phase 12 it also owns the native effects rendering pipeline: `AVIRATransitionCompositor` (custom Core Image `AVVideoCompositing` rendering transitions, per-clip color grades, effect stacks and keyframes identically for playback and export), `AVIRAVideoEffectsEngine` (transition planning + per-frame math), the extended photo render engine, and the filter library. See `docs/AVIRA_EFFECTS_RENDERING_STANDARD.md` for the support matrix; still-image clips, text clips and extra video tracks remain explicitly-diagnosed non-rendered features.
 - `ios/AVIRA.xcodeproj`: bare React Native host app; bundle identifier, URL scheme, signing, assets. The SwiftUI app is the default entry in this project (PR #107); the RN shell is legacy opt-in and is removed only after rule 8 verification.
 
 ## Design system to preserve (Kinetic-Prism)

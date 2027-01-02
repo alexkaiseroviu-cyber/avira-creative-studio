@@ -180,18 +180,29 @@ public actor AVIRAMediaJobQueue {
         private let lock = NSLock()
         private var handlers: [@Sendable () async -> Void] = []
 
-        func append(_ handler: @escaping @Sendable () async -> Void) {
+        /// nil: still running, handler stored. non-nil: job already ended
+        /// unsuccessfully, caller must run the returned handler.
+        private var closedForCleanup = false
+        private var closedKeepingFiles = false
+
+        func appendOrTakeIfClosed(_ handler: @escaping @Sendable () async -> Void) -> (@Sendable () async -> Void)? {
             lock.lock()
+            defer { lock.unlock() }
+            if closedForCleanup { return handler }
+            if closedKeepingFiles { return nil }
             handlers.append(handler)
-            lock.unlock()
+            return nil
         }
 
-        func takeAll() -> [@Sendable () async -> Void] {
+        /// Ends registration. When runHandlers is true the pending handlers are
+        /// returned for execution; otherwise they are discarded (success).
+        func close(runHandlers: Bool) -> [@Sendable () async -> Void] {
             lock.lock()
+            defer { lock.unlock() }
+            if runHandlers { closedForCleanup = true } else { closedKeepingFiles = true }
             let result = handlers
             handlers = []
-            lock.unlock()
-            return result
+            return runHandlers ? result : []
         }
     }
 
@@ -201,7 +212,7 @@ public actor AVIRAMediaJobQueue {
         var task: Task<Void, Never>?
         var waiters: [CheckedContinuation<Void, Error>] = []
         var isRestored: Bool
-        let cleanupBox = CleanupBox()
+        var cleanupBox = CleanupBox()
     }
 
     private var entries: [String: Entry] = [:]
@@ -283,6 +294,7 @@ public actor AVIRAMediaJobQueue {
         entry.snapshot.error = nil
         entry.snapshot.errorCode = nil
         entry.snapshot.updatedAt = Date()
+        entry.cleanupBox = CleanupBox()
         entries[id] = entry
         emit()
         pump()
@@ -303,6 +315,7 @@ public actor AVIRAMediaJobQueue {
         entry.snapshot.error = nil
         entry.snapshot.errorCode = nil
         entry.snapshot.updatedAt = Date()
+        entry.cleanupBox = CleanupBox()
         entries[id] = entry
         emit()
         pump()
@@ -319,7 +332,7 @@ public actor AVIRAMediaJobQueue {
         let waiters = entry.waiters
         entry.waiters = []
         entry.task?.cancel()
-        for cleanup in entry.cleanupBox.takeAll() {
+        for cleanup in entry.cleanupBox.close(runHandlers: true) {
             Task { await cleanup() }
         }
         entries[id] = entry
@@ -370,8 +383,11 @@ public actor AVIRAMediaJobQueue {
                 },
                 registerCleanup: { handler in
                     // Registered synchronously so a fast job cannot finish
-                    // before its cleanup handler is recorded.
-                    cleanupBox.append(handler)
+                    // before its cleanup handler is recorded. If the job has
+                    // already ended unsuccessfully, the handler runs at once.
+                    if let late = cleanupBox.appendOrTakeIfClosed(handler) {
+                        Task { await late() }
+                    }
                 }
             )
             do {
@@ -400,7 +416,7 @@ public actor AVIRAMediaJobQueue {
 
     private func registerCleanup(_ handler: @escaping @Sendable () async -> Void, for id: String) {
         guard let entry = entries[id] else { return }
-        entry.cleanupBox.append(handler)
+        _ = entry.cleanupBox.appendOrTakeIfClosed(handler)
     }
 
     private func updateProgress(_ progress: Double, for id: String) {
@@ -421,7 +437,7 @@ public actor AVIRAMediaJobQueue {
         entry.task = nil
         if runningJobID == id { runningJobID = nil }
         if entry.snapshot.state == .cancelled {
-            for cleanup in entry.cleanupBox.takeAll() {
+            for cleanup in entry.cleanupBox.close(runHandlers: true) {
                 Task { await cleanup() }
             }
             entries[id] = entry
@@ -434,12 +450,13 @@ public actor AVIRAMediaJobQueue {
             entry.snapshot.progress = 1
             entry.snapshot.error = nil
             entry.snapshot.errorCode = nil
+            _ = entry.cleanupBox.close(runHandlers: false)
         case .failure(let error):
             let normalized = Self.normalize(error)
             entry.snapshot.state = .failed
             entry.snapshot.error = normalized.message
             entry.snapshot.errorCode = normalized.code
-            for cleanup in entry.cleanupBox.takeAll() {
+            for cleanup in entry.cleanupBox.close(runHandlers: true) {
                 Task { await cleanup() }
             }
         }

@@ -293,8 +293,10 @@ final class AVIRATimelineReducerTests: XCTestCase {
         state = AVIRATimelineReducer.reduce(state, .clipTrimmed(clipId: "clip-intro", edge: .end, deltaUs: -1_000_000))
         XCTAssertEqual(state.document.revision, originalRevision + 3)
 
-        // Split clip
-        state = AVIRATimelineReducer.reduce(state, .clipSplit(clipId: "clip-intro", atUs: 2_000_000))
+        // Split clip 2 s after its current start (reorder moved it later on the track)
+        let introStart = state.document.tracks[1].clips.first { $0.id == "clip-intro" }!.startUs
+        state = AVIRATimelineReducer.reduce(state, .clipSplit(clipId: "clip-intro", atUs: introStart + 2_000_000))
+        XCTAssertEqual(state.document.tracks[1].clips.filter { $0.id.hasPrefix("clip-intro") }.count, 2)
         XCTAssertEqual(state.document.revision, originalRevision + 4)
 
         // Delete clip

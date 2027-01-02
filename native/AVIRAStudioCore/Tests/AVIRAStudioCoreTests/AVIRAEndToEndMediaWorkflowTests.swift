@@ -276,7 +276,11 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
 
         let expVRange = try await expVideoTracks[0].load(.timeRange)
         let expARange = try await expAudioTracks[0].load(.timeRange)
-        XCTAssertEqual(expVRange.duration.seconds, 3.0, accuracy: 0.5)
+        // The edits move the first clip to 0.5 s and append a second clip, so the
+        // exported duration must match the edited timeline, not the raw source.
+        let expectedExportSeconds = Double(loadedDoc.durationUs) / 1_000_000.0
+        XCTAssertGreaterThan(expectedExportSeconds, 3.0)
+        XCTAssertEqual(expVRange.duration.seconds, expectedExportSeconds, accuracy: 0.15)
         XCTAssertEqual(expVRange.duration.seconds, expARange.duration.seconds, accuracy: 0.2)
 
         let videoTrackOut = expVideoTracks[0]
@@ -289,7 +293,7 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         let reimportedProbe = try await AVIRAAssetProber.probe(url: reimported.url)
         XCTAssertTrue(reimportedProbe.hasVideo)
         XCTAssertTrue(reimportedProbe.hasAudio)
-        XCTAssertEqual(Double(reimportedProbe.durationUs) / 1_000_000.0, 3.0, accuracy: 0.5)
+        XCTAssertEqual(Double(reimportedProbe.durationUs) / 1_000_000.0, expectedExportSeconds, accuracy: 0.15)
         XCTAssertEqual(reimportedProbe.width, 640)
         XCTAssertEqual(reimportedProbe.height, 480)
     }

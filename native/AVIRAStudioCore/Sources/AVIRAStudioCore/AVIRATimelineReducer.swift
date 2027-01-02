@@ -316,7 +316,6 @@ public enum AVIRATimelineReducer {
             guard let idx = sorted.firstIndex(where: { $0.id == clipId }) else { return state }
             let neighborIdx = direction == .earlier ? idx - 1 : idx + 1
             guard neighborIdx >= 0 && neighborIdx < sorted.count else { return state }
-            let timebase = document.projectTimebase
             let movedClip = sorted[idx]
             let neighborClip = sorted[neighborIdx]
             let leftClip: AVIRATimelineClip
@@ -329,7 +328,10 @@ public enum AVIRATimelineReducer {
                 rightClip = movedClip
             }
             let newLeftStartUs = leftClip.startUs
-            let newRightStartUs = timebase.snapToFrameUs(max(0, newLeftStartUs + rightClip.durationUs))
+            // Preserve any gap (or overlap) between the pair so the pair keeps
+            // its original end and the project duration is unchanged.
+            let gapUs = rightClip.startUs - (leftClip.startUs + leftClip.durationUs)
+            let newRightStartUs = max(0, newLeftStartUs + rightClip.durationUs + gapUs)
             var next = document
             next.tracks = document.tracks.map { candidate in
                 guard candidate.id == track.id else { return candidate }

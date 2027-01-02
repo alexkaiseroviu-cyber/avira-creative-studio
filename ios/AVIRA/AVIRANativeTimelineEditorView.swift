@@ -192,7 +192,8 @@ final class AVIRATimelineEditorModel: ObservableObject {
         let seedPath = args[idx + 1]
         let seedURL = URL(fileURLWithPath: seedPath)
         guard FileManager.default.fileExists(atPath: seedURL.path) else { return }
-        guard var updated = document, let mediaStore, !isReadOnly else { return }
+        guard let mediaStore, !isReadOnly else { return }
+        var updated = document
         do {
             let file = try await mediaStore.importFile(from: seedURL, kind: .video, preferredName: seedURL.lastPathComponent)
             let probe = try await AVIRAAssetProber.probe(url: file.url)
@@ -286,11 +287,15 @@ final class AVIRATimelineEditorModel: ObservableObject {
 
     func toggleSelection(_ clipID: String) {
         selectedClipID = selectedClipID == clipID ? nil : clipID
-        if let clipID {
+        if selectedClipID != nil {
             selectedTrackID = document?.tracks.first(where: { $0.clips.contains { $0.id == clipID } })?.id
         } else {
             selectedTrackID = nil
         }
+    }
+
+    func selectTrack(_ trackID: String) {
+        selectedTrackID = trackID
     }
 
     func deleteSelectedClip() async {
@@ -373,7 +378,8 @@ final class AVIRATimelineEditorModel: ObservableObject {
     }
 
     func importMedia(_ urls: [URL]) async {
-        guard var updated = document, let mediaStore, !isReadOnly else { return }
+        guard let mediaStore, !isReadOnly else { return }
+        var updated = document
         isImporting = true
         var failures: [String] = []
         var photoCount = 0
@@ -1323,7 +1329,7 @@ struct AVIRAEditorTimelineStrip: View {
     }
 
     private func ruler(width: CGFloat, durationUs: Int64) -> some View {
-        let seconds = max(1, durationUs / 1_000_000)
+        let seconds = Int(max(1, durationUs / 1_000_000))
         let tickInterval = max(1, seconds / 10)
         
         return RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -1393,7 +1399,7 @@ struct AVIRAEditorTimelineStrip: View {
         .frame(width: width, height: rowHeight, alignment: .leading)
         .opacity(track.hidden || track.muted ? 0.5 : 1)
         .onTapGesture {
-            model.selectedTrackID = track.id
+            model.selectTrack(track.id)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Track \(track.name), \(track.clips.count) clips")

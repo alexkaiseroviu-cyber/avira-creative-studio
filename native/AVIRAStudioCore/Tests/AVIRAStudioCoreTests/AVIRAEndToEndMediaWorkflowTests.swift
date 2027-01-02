@@ -187,7 +187,7 @@ final class AVIRAEndToEndMediaWorkflowTests: XCTestCase {
         let originalDuration = state.document.durationUs
 
         // Move clip
-        let videoClipId = videoTrack.clips[0].id
+        let videoClipId = document.tracks[videoTrackIndex].clips[0].id
         state = AVIRATimelineReducer.reduce(state, .clipMoved(clipId: videoClipId, deltaUs: 500_000))
         XCTAssertEqual(state.document.tracks.first { $0.kind == .video }!.clips.first { $0.id == videoClipId }!.startUs, 500_000)
 

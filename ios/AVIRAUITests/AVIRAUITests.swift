@@ -337,7 +337,8 @@ final class AVIRAUITests: XCTestCase {
         // 3. Verify timeline editor controls exist
         XCTAssertTrue(app.buttons["timeline-editor-undo"].waitForExistence(timeout: 10), "Timeline editor Undo button not found")
         XCTAssertTrue(app.buttons["timeline-editor-redo"].exists, "Timeline editor Redo button not found")
-        XCTAssertTrue(app.buttons["timeline-editor-snap"].exists, "Timeline editor Snap button not found")
+        // Snap is a Toggle with the button toggle style, which is exposed as a switch, not a button.
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-editor-snap"].exists, "Timeline editor Snap control not found")
         XCTAssertTrue(app.buttons["timeline-editor-import"].exists, "Timeline editor Import button not found")
         XCTAssertTrue(app.buttons["timeline-editor-export"].exists, "Timeline editor Export button not found")
 

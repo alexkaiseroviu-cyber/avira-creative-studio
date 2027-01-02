@@ -158,6 +158,9 @@ public actor AVIRAProxyEngine {
         do {
             try await runSession(session, start: start, onProgress: onProgress)
         } catch {
+            if cancellationRequested {
+                await waitForSessionToFinish(session)
+            }
             await removeTemporaryFile(temporaryURL)
             if cancellationRequested { throw AVIRAProxyError.cancelled }
             throw error
@@ -166,6 +169,7 @@ public actor AVIRAProxyEngine {
         // A cancellation that raced the encoder finishing must still leave no
         // proxy behind.
         if cancellationRequested {
+            await waitForSessionToFinish(session)
             await removeTemporaryFile(temporaryURL)
             throw AVIRAProxyError.cancelled
         }
@@ -372,11 +376,31 @@ public actor AVIRAProxyEngine {
     /// AVAssetExportSession's writer queue finishes closing the file handle
     /// slightly after `exportAsynchronously` invokes its completion handler.
     private func removeTemporaryFile(_ url: URL) async {
-        for _ in 0..<12 {
+        for _ in 0..<60 {
             if !fileManager.fileExists(atPath: url.path) { return }
             try? fileManager.removeItem(at: url)
             if !fileManager.fileExists(atPath: url.path) { return }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// After a cancel timeout resumes the caller before AVFoundation delivers
+    /// its completion handler, give the encoder time to leave its terminal
+    /// state so the temporary file is no longer held open before cleanup.
+    private func waitForSessionToFinish(
+        _ session: AVAssetExportSession,
+        timeoutNanoseconds: UInt64 = 6_000_000_000
+    ) async {
+        let deadline = Date().addingTimeInterval(Double(timeoutNanoseconds) / 1_000_000_000)
+        while Date() < deadline {
+            switch session.status {
+            case .completed, .cancelled, .failed:
+                return
+            case .unknown, .waiting:
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            @unknown default:
+                return
+            }
         }
     }
 

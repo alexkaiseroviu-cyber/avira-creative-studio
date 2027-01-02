@@ -114,7 +114,8 @@ final class AVIRAProxyPipelineTests: XCTestCase {
         }
         // Cancel as soon as generation enters flight instead of sleeping 400ms,
         // which is longer than Apple Silicon's hardware encoder needs for a 4s clip.
-        for _ in 0..<40 {
+        // Allow up to 2s for a loaded simulator runner to schedule the task.
+        for _ in 0..<400 {
             if await engine.isGenerating {
                 await engine.cancelActiveGeneration()
                 break

@@ -546,19 +546,19 @@ struct AVIRAPhotoEditorView: View {
                         Button {
                             model.undo()
                         } label: {
-                            Image(systemName: "arrow.uturn.backward")
+                            Image(systemName: AVIRASymbol.editorUndo.symbolName)
                         }
                         .disabled(!model.canUndo)
-                        .accessibilityLabel("Undo")
+                        .accessibilityLabel(AVIRASymbol.editorUndo.accessibilityLabel ?? "Undo")
                         .accessibilityIdentifier("photo-editor-undo")
 
                         Button {
                             model.redo()
                         } label: {
-                            Image(systemName: "arrow.uturn.forward")
+                            Image(systemName: AVIRASymbol.editorRedo.symbolName)
                         }
                         .disabled(!model.canRedo)
-                        .accessibilityLabel("Redo")
+                        .accessibilityLabel(AVIRASymbol.editorRedo.accessibilityLabel ?? "Redo")
                         .accessibilityIdentifier("photo-editor-redo")
 
                         Button("Reset") {
@@ -735,9 +735,7 @@ struct AVIRAPhotoEditorView: View {
                     model.clearSource()
                     selectedPhotoItem = nil
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(AVIRADesignSystem.secondaryText)
-                        .font(.title3)
+                    AVIRASymbolView(symbol: .editorClearSource, size: 22, weight: .regular, tint: AVIRADesignSystem.secondaryText)
                 }
                 .padding(12)
                 .accessibilityLabel("Clear photo")
@@ -746,7 +744,7 @@ struct AVIRAPhotoEditorView: View {
 
             if let summary = model.outputSummaryLabel {
                 HStack {
-                    Label(summary, systemImage: "aspectratio")
+                    Label(summary, systemImage: AVIRASymbol.editorOutputDimensions.symbolName)
                         .font(AVIRADesignSystem.captionFont)
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                         .monospacedDigit()
@@ -876,12 +874,12 @@ struct AVIRAPhotoEditorView: View {
                 }
             }
             HStack(spacing: 12) {
-                AVIRAGhostButton(title: "Rotate Left") {
+                AVIRAGhostButton(title: "Rotate Left", symbol: .photoRotateLeft) {
                     model.rotate(direction: .counterClockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-left")
 
-                AVIRAGhostButton(title: "Rotate Right") {
+                AVIRAGhostButton(title: "Rotate Right", symbol: .photoRotateRight) {
                     model.rotate(direction: .clockwise)
                 }
                 .accessibilityIdentifier("photo-rotate-right")

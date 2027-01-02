@@ -24,13 +24,13 @@ enum AVIRAShellTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    var symbol: AVIRASymbol {
         switch self {
-        case .home: return "house"
-        case .projects: return "square.stack.3d.up"
-        case .create: return "plus.circle"
-        case .assets: return "photo.on.rectangle"
-        case .profile: return "person.crop.circle"
+        case .home: return .navigationHome
+        case .projects: return .navigationProjects
+        case .create: return .navigationCreate
+        case .assets: return .navigationAssets
+        case .profile: return .navigationProfile
         }
     }
 }
@@ -219,25 +219,35 @@ public struct AVIRAShellView: View {
     public init() {}
 
     public var body: some View {
+        if AVIRASymbolDiagnosticsView.isEnabled {
+            // Development-only iconography audit screen, launched with
+            // -AVIRASymbolDiagnostics; the simulator UI test drives it.
+            AVIRASymbolDiagnosticsView()
+        } else {
+            shellBody
+        }
+    }
+
+    private var shellBody: some View {
         TabView(selection: $shell.selectedTab) {
             AVIRAShellHomeView(shell: shell)
-                .tabItem { Label(AVIRAShellTab.home.title, systemImage: AVIRAShellTab.home.symbol) }
+                .tabItem { Label(AVIRAShellTab.home.title, systemImage: AVIRAShellTab.home.symbol.symbolName) }
                 .tag(AVIRAShellTab.home)
 
             AVIRAShellProjectsView(shell: shell)
-                .tabItem { Label(AVIRAShellTab.projects.title, systemImage: AVIRAShellTab.projects.symbol) }
+                .tabItem { Label(AVIRAShellTab.projects.title, systemImage: AVIRAShellTab.projects.symbol.symbolName) }
                 .tag(AVIRAShellTab.projects)
 
             AVIRAShellCreateView(shell: shell)
-                .tabItem { Label(AVIRAShellTab.create.title, systemImage: AVIRAShellTab.create.symbol) }
+                .tabItem { Label(AVIRAShellTab.create.title, systemImage: AVIRAShellTab.create.symbol.symbolName) }
                 .tag(AVIRAShellTab.create)
 
             AVIRAShellAssetsView()
-                .tabItem { Label(AVIRAShellTab.assets.title, systemImage: AVIRAShellTab.assets.symbol) }
+                .tabItem { Label(AVIRAShellTab.assets.title, systemImage: AVIRAShellTab.assets.symbol.symbolName) }
                 .tag(AVIRAShellTab.assets)
 
             AVIRAShellProfileView(shell: shell)
-                .tabItem { Label(AVIRAShellTab.profile.title, systemImage: AVIRAShellTab.profile.symbol) }
+                .tabItem { Label(AVIRAShellTab.profile.title, systemImage: AVIRAShellTab.profile.symbol.symbolName) }
                 .tag(AVIRAShellTab.profile)
         }
         .tint(AVIRADesignSystem.accent)
@@ -340,7 +350,7 @@ struct AVIRAShellHomeView: View {
                 AVIRAShellToolCard(
                     title: "Video projects",
                     detail: "Native timeline projects stored on this device. Create and open them in the Projects tab.",
-                    symbol: "film",
+                    symbol: .toolVideoProjects,
                     actionTitle: "Open Projects"
                 ) {
                     AVIRADesignSystem.haptic(.medium)
@@ -349,7 +359,7 @@ struct AVIRAShellHomeView: View {
                 AVIRAShellToolCard(
                     title: "Photo editor",
                     detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
-                    symbol: "photo",
+                    symbol: .toolPhotoEditor,
                     actionTitle: "Open Editor"
                 ) {
                     AVIRADesignSystem.haptic(.medium)
@@ -358,7 +368,7 @@ struct AVIRAShellHomeView: View {
                 AVIRAShellToolCard(
                     title: "Wallpaper studio",
                     detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
-                    symbol: "iphone.gen3",
+                    symbol: .toolWallpaperStudio,
                     actionTitle: "Open Studio"
                 ) {
                     AVIRADesignSystem.haptic(.medium)
@@ -447,7 +457,7 @@ struct AVIRAShellHomeView: View {
 struct AVIRAShellToolCard: View {
     let title: String
     let detail: String
-    let symbol: String
+    let symbol: AVIRASymbol
     let actionTitle: String?
     let action: () -> Void
 
@@ -455,9 +465,7 @@ struct AVIRAShellToolCard: View {
         AVIRACard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(AVIRADesignSystem.accent)
+                    AVIRASymbolView(symbol: symbol, size: 20, weight: .medium, tint: AVIRADesignSystem.accent)
                         .frame(width: 42, height: 42)
                         .background(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -630,7 +638,7 @@ struct AVIRAShellCreateView: View {
                             AVIRAShellToolCard(
                                 title: "Video project",
                                 detail: "Create a native timeline project with a canvas preset and frame rate, then edit it in the Projects tab.",
-                                symbol: "film",
+                                symbol: .toolVideoProjects,
                                 actionTitle: "Create in Projects"
                             ) {
                                 AVIRADesignSystem.haptic(.medium)
@@ -639,7 +647,7 @@ struct AVIRAShellCreateView: View {
                             AVIRAShellToolCard(
                                 title: "Photo edit",
                                 detail: "Native SwiftUI editor with Core Image adjustments, presets, crop, and save to Photos.",
-                                symbol: "photo",
+                                symbol: .toolPhotoEditor,
                                 actionTitle: "Open Editor"
                             ) {
                                 AVIRADesignSystem.haptic(.medium)
@@ -648,7 +656,7 @@ struct AVIRAShellCreateView: View {
                             AVIRAShellToolCard(
                                 title: "Wallpaper",
                                 detail: "Native SwiftUI wallpaper renderer with device panel presets, safe zones, and parallax overscan.",
-                                symbol: "iphone.gen3",
+                                symbol: .toolWallpaperStudio,
                                 actionTitle: "Open Studio"
                             ) {
                                 AVIRADesignSystem.haptic(.medium)
@@ -758,13 +766,13 @@ struct AVIRAShellAssetsView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button { showingImporter = true } label: {
-                            Label("Import from Files", systemImage: "folder")
+                            Label("Import from Files", systemImage: AVIRASymbol.actionImportFromFiles.symbolName)
                         }
                         Button { showingPhotoPicker = true } label: {
-                            Label("Import from Photos", systemImage: "photo.on.rectangle")
+                            Label("Import from Photos", systemImage: AVIRASymbol.actionImportFromPhotos.symbolName)
                         }
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: AVIRASymbol.actionCreate.symbolName)
                             .foregroundStyle(AVIRADesignSystem.accent)
                     }
                     .accessibilityLabel("Import media")
@@ -813,9 +821,7 @@ struct AVIRAShellAssetsView: View {
 
             if jobCenter.jobs.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundStyle(AVIRADesignSystem.secondaryText)
+                    AVIRASymbolView(symbol: .jobQueueIdle, size: 32, weight: .light, tint: AVIRADesignSystem.secondaryText)
                     Text("No media jobs")
                         .font(AVIRADesignSystem.bodyFont)
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
@@ -849,9 +855,7 @@ struct AVIRAShellAssetsView: View {
 
     private var emptyAssetsView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 42, weight: .light))
-                .foregroundStyle(AVIRADesignSystem.accent)
+            AVIRASymbolView(symbol: .assetsEmptyHero, size: 42, weight: .light, tint: AVIRADesignSystem.accent)
             Text("Your media, ready to create.")
                 .font(AVIRADesignSystem.sectionFont)
                 .foregroundStyle(AVIRADesignSystem.primaryText)
@@ -874,9 +878,13 @@ struct AVIRAShellAssetsView: View {
             Section {
                 ForEach(model.files, id: \.id) { file in
                     HStack(spacing: 12) {
-                        Image(systemName: Self.icon(for: file.kind))
-                            .foregroundStyle(AVIRADesignSystem.accent)
-                            .frame(width: 36, height: 36)
+                        AVIRASymbolView(
+                            symbol: Self.icon(for: file.kind),
+                            size: 17,
+                            weight: .regular,
+                            tint: AVIRADesignSystem.accent
+                        )
+                        .frame(width: 36, height: 36)
                             .background(AVIRADesignSystem.background, in: RoundedRectangle(cornerRadius: 9))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(file.name)
@@ -911,7 +919,7 @@ struct AVIRAShellAssetsView: View {
                             .accessibilityLabel("Generate proxy for \(file.name)")
                         }
                         Button(role: .destructive) { fileToDelete = file } label: {
-                            Image(systemName: "trash")
+                            Image(systemName: AVIRASymbol.actionDelete.symbolName)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Delete \(file.name)")
@@ -959,12 +967,12 @@ struct AVIRAShellAssetsView: View {
         if !failures.isEmpty { model.errorMessage = failures.joined(separator: "\n") }
     }
 
-    private static func icon(for kind: AVIRAMediaKind) -> String {
+    private static func icon(for kind: AVIRAMediaKind) -> AVIRASymbol {
         switch kind {
-        case .photo: return "photo"
-        case .video: return "video"
-        case .audio: return "waveform"
-        case .other: return "doc"
+        case .photo: return .mediaKindPhoto
+        case .video: return .mediaKindVideo
+        case .audio: return .mediaKindAudio
+        case .other: return .mediaKindDocument
         }
     }
 }
@@ -1069,9 +1077,7 @@ private struct MediaJobRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: kindSymbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(kindColor)
+                AVIRASymbolView(symbol: kindSymbol, size: 16, weight: .medium, tint: kindColor)
                     .frame(width: 28, height: 28)
                     .background(kindColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
                 VStack(alignment: .leading, spacing: 2) {
@@ -1115,8 +1121,7 @@ private struct MediaJobRow: View {
                 }
             } else if let error = job.error {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(AVIRADesignSystem.danger)
+                    AVIRASymbolView(symbol: .jobFailure, size: 14, weight: .regular, tint: AVIRADesignSystem.danger)
                     Text(error)
                         .font(AVIRADesignSystem.captionFont)
                         .foregroundStyle(AVIRADesignSystem.danger)
@@ -1153,11 +1158,11 @@ private struct MediaJobRow: View {
         .accessibilityLabel("\(job.kind.rawValue.capitalized) job, \(job.descriptor.name ?? "unnamed"), \(job.state.rawValue.capitalized)")
     }
 
-    private var kindSymbol: String {
+    private var kindSymbol: AVIRASymbol {
         switch job.kind {
-        case .preview: return "eye"
-        case .export: return "square.and.arrow.up"
-        case .proxy: return "film.stack"
+        case .preview: return .jobKindPreview
+        case .export: return .jobKindExport
+        case .proxy: return .jobKindProxy
         }
     }
 
@@ -1278,7 +1283,7 @@ struct AVIRAShellProfileView: View {
                                                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right")
+                                            Image(systemName: AVIRASymbol.actionRevealDetail.symbolName)
                                                 .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                                         }
@@ -1300,7 +1305,7 @@ struct AVIRAShellProfileView: View {
                                                     .foregroundStyle(AVIRADesignSystem.secondaryText)
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right")
+                                            Image(systemName: AVIRASymbol.actionRevealDetail.symbolName)
                                                 .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(AVIRADesignSystem.secondaryText)
                                         }

@@ -777,9 +777,7 @@ struct AVIRANativeTimelineEditorView: View {
             AVIRADesignSystem.background.ignoresSafeArea()
             if let loadError = model.loadError {
                 VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 34, weight: .light))
-                        .foregroundStyle(AVIRADesignSystem.danger)
+                    AVIRASymbolView(symbol: .statusError, size: 34, weight: .light, tint: AVIRADesignSystem.danger)
                     Text(loadError)
                         .font(AVIRADesignSystem.bodyFont)
                         .foregroundStyle(AVIRADesignSystem.primaryText)
@@ -806,37 +804,37 @@ struct AVIRANativeTimelineEditorView: View {
                 Button {
                     if model.canUndo { Task { await model.undo() } }
                 } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                    Image(systemName: AVIRASymbol.editorUndo.symbolName)
                 }
                 .disabled(!model.canUndo)
-                .accessibilityLabel("Undo")
+                .accessibilityLabel(AVIRASymbol.editorUndo.accessibilityLabel ?? "Undo")
                 .accessibilityIdentifier("timeline-editor-undo")
 
                 Button {
                     if model.canRedo { Task { await model.redo() } }
                 } label: {
-                    Image(systemName: "arrow.uturn.forward")
+                    Image(systemName: AVIRASymbol.editorRedo.symbolName)
                 }
                 .disabled(!model.canRedo)
-                .accessibilityLabel("Redo")
+                .accessibilityLabel(AVIRASymbol.editorRedo.accessibilityLabel ?? "Redo")
                 .accessibilityIdentifier("timeline-editor-redo")
 
                 Menu {
                     Button {
                         showingImporter = true
                     } label: {
-                        Label("Import from Files", systemImage: "folder")
+                        Label("Import from Files", systemImage: AVIRASymbol.actionImportFromFiles.symbolName)
                     }
                     Button {
                         showingPhotoPicker = true
                     } label: {
-                        Label("Import from Photos", systemImage: "photo.on.rectangle")
+                        Label("Import from Photos", systemImage: AVIRASymbol.actionImportFromPhotos.symbolName)
                     }
                 } label: {
                     if model.isImporting {
                         ProgressView().tint(AVIRADesignSystem.accent)
                     } else {
-                        Image(systemName: "plus")
+                        Image(systemName: AVIRASymbol.actionCreate.symbolName)
                     }
                 }
                 .disabled(model.document == nil || model.isReadOnly || model.isImporting)
@@ -846,7 +844,7 @@ struct AVIRANativeTimelineEditorView: View {
                 Button {
                     showingExport = true
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Image(systemName: AVIRASymbol.exportAction.symbolName)
                 }
                 .disabled(model.document == nil)
                 .accessibilityLabel("Export")
@@ -979,7 +977,7 @@ struct AVIRANativeTimelineEditorView: View {
     private func timelineHeaderBar(document: AVIRATimelineDocument) -> some View {
         HStack(spacing: 12) {
             Toggle(isOn: $model.snapEnabled) {
-                Label("Snap", systemImage: "ruler")
+                Label("Snap", systemImage: AVIRASymbol.timelineSnap.symbolName)
                     .font(AVIRADesignSystem.captionFont.weight(.medium))
                     .foregroundStyle(AVIRADesignSystem.primaryText)
             }
@@ -992,7 +990,7 @@ struct AVIRANativeTimelineEditorView: View {
             Button {
                 model.timelineZoom = max(0.5, model.timelineZoom / 1.5)
             } label: {
-                Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                Label("Zoom Out", systemImage: AVIRASymbol.timelineZoomOut.symbolName)
                     .font(AVIRADesignSystem.captionFont.weight(.medium))
             }
             .accessibilityLabel("Zoom out")
@@ -1006,7 +1004,7 @@ struct AVIRANativeTimelineEditorView: View {
             Button {
                 model.timelineZoom = min(3.0, model.timelineZoom * 1.5)
             } label: {
-                Label("Zoom In", systemImage: "plus.magnifyingglass")
+                Label("Zoom In", systemImage: AVIRASymbol.timelineZoomIn.symbolName)
                     .font(AVIRADesignSystem.captionFont.weight(.medium))
             }
             .accessibilityLabel("Zoom in")
@@ -1017,7 +1015,9 @@ struct AVIRANativeTimelineEditorView: View {
             if let trackID = model.selectedTrackID,
                let track = document.tracks.first(where: { $0.id == trackID }) {
                 HStack(spacing: 6) {
-                    Image(systemName: track.kind == .video ? "video.fill" : "waveform")
+                    Image(systemName: (track.kind == .video
+                        ? AVIRASymbol.timelineVideoTrack
+                        : AVIRASymbol.timelineAudioClip).symbolName)
                         .foregroundStyle(track.kind == .video ? AVIRADesignSystem.accent : AVIRADesignSystem.success)
                     Text(track.name)
                         .font(AVIRADesignSystem.captionFont.weight(.medium))
@@ -1058,9 +1058,12 @@ struct AVIRANativeTimelineEditorView: View {
             .overlay {
                 if !model.playback.isPrepared {
                     VStack(spacing: 10) {
-                        Image(systemName: model.hasMediaClips ? "exclamationmark.triangle" : "film.stack")
-                            .font(.system(size: 30, weight: .light))
-                            .foregroundStyle(AVIRADesignSystem.accent)
+                        AVIRASymbolView(
+                            symbol: model.hasMediaClips ? .statusError : .timelineNoClips,
+                            size: 30,
+                            weight: .light,
+                            tint: AVIRADesignSystem.accent
+                        )
                         Text(model.playbackIssue ?? (model.hasMediaClips
                             ? "Preparing playback…"
                             : "Import video or audio to start editing."))
@@ -1082,7 +1085,9 @@ struct AVIRANativeTimelineEditorView: View {
 
     private func selectedClipBar(_ clip: AVIRATimelineClip) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: clip.kind == .audio ? "waveform" : "film")
+            Image(systemName: (clip.kind == .audio
+                ? AVIRASymbol.timelineAudioClip
+                : AVIRASymbol.timelineVideoClip).symbolName)
                 .foregroundStyle(AVIRADesignSystem.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(clip.name)
@@ -1098,34 +1103,34 @@ struct AVIRANativeTimelineEditorView: View {
                 Button {
                     Task { await model.splitSelectedClipAtPlayhead() }
                 } label: {
-                    Image(systemName: "scissors")
+                    Image(systemName: AVIRASymbol.timelineSplit.symbolName)
                 }
                 .disabled(!model.canSplitSelectedClip || model.isReadOnly)
-                .accessibilityLabel("Split at playhead")
+                .accessibilityLabel(AVIRASymbol.timelineSplit.accessibilityLabel ?? "Split at playhead")
                 .accessibilityIdentifier("timeline-editor-split")
 
                 Button {
                     Task { await model.reorderSelectedClip(.earlier) }
                 } label: {
-                    Image(systemName: "arrow.up")
+                    Image(systemName: AVIRASymbol.timelineReorderEarlier.symbolName)
                 }
                 .disabled(model.isReadOnly)
-                .accessibilityLabel("Move earlier")
+                .accessibilityLabel(AVIRASymbol.timelineReorderEarlier.accessibilityLabel ?? "Move earlier")
                 .accessibilityIdentifier("timeline-editor-reorder-earlier")
 
                 Button {
                     Task { await model.reorderSelectedClip(.later) }
                 } label: {
-                    Image(systemName: "arrow.down")
+                    Image(systemName: AVIRASymbol.timelineReorderLater.symbolName)
                 }
                 .disabled(model.isReadOnly)
-                .accessibilityLabel("Move later")
+                .accessibilityLabel(AVIRASymbol.timelineReorderLater.accessibilityLabel ?? "Move later")
                 .accessibilityIdentifier("timeline-editor-reorder-later")
 
                 Button {
                     Task { await model.moveSelectedClip(byDeltaUs: -500_000) }
                 } label: {
-                    Image(systemName: "backward.frame")
+                    Image(systemName: AVIRASymbol.timelineMoveBackward.symbolName)
                 }
                 .disabled(model.isReadOnly)
                 .accessibilityLabel("Move -0.5s")
@@ -1134,7 +1139,7 @@ struct AVIRANativeTimelineEditorView: View {
                 Button {
                     Task { await model.moveSelectedClip(byDeltaUs: 500_000) }
                 } label: {
-                    Image(systemName: "forward.frame")
+                    Image(systemName: AVIRASymbol.timelineMoveForward.symbolName)
                 }
                 .disabled(model.isReadOnly)
                 .accessibilityLabel("Move +0.5s")
@@ -1143,25 +1148,25 @@ struct AVIRANativeTimelineEditorView: View {
                 Button {
                     Task { await model.trimSelectedClip(edge: .start, deltaUs: 166_667) }
                 } label: {
-                    Image(systemName: "trim.start")
+                    Image(systemName: AVIRASymbol.timelineTrimStart.symbolName)
                 }
                 .disabled(model.isReadOnly)
-                .accessibilityLabel("Trim start")
+                .accessibilityLabel(AVIRASymbol.timelineTrimStart.accessibilityLabel ?? "Trim start")
                 .accessibilityIdentifier("timeline-editor-trim-start")
 
                 Button {
                     Task { await model.trimSelectedClip(edge: .end, deltaUs: 166_667) }
                 } label: {
-                    Image(systemName: "trim.end")
+                    Image(systemName: AVIRASymbol.timelineTrimEnd.symbolName)
                 }
                 .disabled(model.isReadOnly)
-                .accessibilityLabel("Trim end")
+                .accessibilityLabel(AVIRASymbol.timelineTrimEnd.accessibilityLabel ?? "Trim end")
                 .accessibilityIdentifier("timeline-editor-trim-end")
 
                 Button(role: .destructive) {
                     Task { await model.deleteSelectedClip() }
                 } label: {
-                    Image(systemName: "trash")
+                    Image(systemName: AVIRASymbol.actionDelete.symbolName)
                 }
                 .disabled(model.isReadOnly)
                 .accessibilityLabel("Delete \(clip.name)")
@@ -1245,24 +1250,28 @@ struct AVIRAEditorTransportBar: View {
                 Button {
                     model.seek(toUs: 0)
                 } label: {
-                    Image(systemName: "backward.end.fill")
+                    Image(systemName: AVIRASymbol.playbackJumpToStart.symbolName)
                 }
-                .accessibilityLabel("Jump to start")
+                .accessibilityLabel(AVIRASymbol.playbackJumpToStart.accessibilityLabel ?? "Jump to start")
 
                 Button {
                     model.togglePlayPause()
                 } label: {
-                    Image(systemName: model.playback.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    Image(systemName: (model.playback.isPlaying
+                        ? AVIRASymbol.playbackPause
+                        : AVIRASymbol.playbackPlay).symbolName)
                         .font(.system(size: 40))
                 }
-                .accessibilityLabel(model.playback.isPlaying ? "Pause" : "Play")
+                .accessibilityLabel(model.playback.isPlaying
+                    ? (AVIRASymbol.playbackPause.accessibilityLabel ?? "Pause")
+                    : (AVIRASymbol.playbackPlay.accessibilityLabel ?? "Play"))
 
                 Button {
                     model.seekToNextEditPoint()
                 } label: {
-                    Image(systemName: "forward.end.fill")
+                    Image(systemName: AVIRASymbol.playbackNextEditPoint.symbolName)
                 }
-                .accessibilityLabel("Next edit point")
+                .accessibilityLabel(AVIRASymbol.playbackNextEditPoint.accessibilityLabel ?? "Next edit point")
                 Spacer()
                 Text(AVIRATimelineMath.timecodeString(microseconds: model.playback.durationUs))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -1561,7 +1570,7 @@ struct AVIRAEditorExportSheet: View {
             Button {
                 model.startExport()
             } label: {
-                Label("Export video", systemImage: "square.and.arrow.up")
+                Label("Export video", systemImage: AVIRASymbol.exportAction.symbolName)
             }
             .disabled(!model.canExport)
             if !model.hasMediaClips {
@@ -1597,7 +1606,7 @@ struct AVIRAEditorExportSheet: View {
             Button("Cancel", role: .destructive) { model.cancelExport() }
         case .finished(let url):
             VStack(alignment: .leading, spacing: 12) {
-                Label(url.lastPathComponent, systemImage: "checkmark.seal.fill")
+                Label(url.lastPathComponent, systemImage: AVIRASymbol.exportVerified.symbolName)
                     .foregroundStyle(AVIRADesignSystem.success)
                 Text("Phase: Completed")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -1605,7 +1614,7 @@ struct AVIRAEditorExportSheet: View {
 
                 HStack(spacing: 12) {
                     ShareLink(item: url) {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                        Label("Share", systemImage: AVIRASymbol.exportShare.symbolName)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(AVIRADesignSystem.accent)
@@ -1613,7 +1622,7 @@ struct AVIRAEditorExportSheet: View {
                     Button {
                         Task { await model.saveExportedVideoToPhotos(url) }
                     } label: {
-                        Label("Save to Photos", systemImage: "photo.badge.plus")
+                        Label("Save to Photos", systemImage: AVIRASymbol.exportSaveToPhotos.symbolName)
                     }
                     .buttonStyle(.bordered)
                     .tint(AVIRADesignSystem.success)
@@ -1625,7 +1634,7 @@ struct AVIRAEditorExportSheet: View {
                             dismiss()
                         }
                     } label: {
-                        Label("Reopen in Timeline", systemImage: "film.badge.plus")
+                        Label("Reopen in Timeline", systemImage: AVIRASymbol.exportReopenTimeline.symbolName)
                     }
                     .buttonStyle(.bordered)
                     .tint(AVIRADesignSystem.accent)

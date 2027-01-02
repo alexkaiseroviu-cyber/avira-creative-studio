@@ -72,10 +72,10 @@ public struct AVIRANativeWorkspaceView: View {
     public var body: some View {
         TabView {
             AVIRANativeProjectsView(onOpenProject: { selectedProjectID = $0 })
-                .tabItem { Label("Projects", systemImage: "square.stack.3d.up") }
+                .tabItem { Label("Projects", systemImage: AVIRASymbol.navigationProjects.symbolName) }
 
             assetsView
-                .tabItem { Label("Assets", systemImage: "photo.on.rectangle") }
+                .tabItem { Label("Assets", systemImage: AVIRASymbol.navigationAssets.symbolName) }
         }
         .tint(AVIRANativeWorkspaceStyle.accent)
         .sheet(item: projectRoute) { route in
@@ -90,9 +90,7 @@ public struct AVIRANativeWorkspaceView: View {
                 AVIRANativeWorkspaceStyle.background.ignoresSafeArea()
                 if assets.files.isEmpty {
                     VStack(spacing: 16) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 42, weight: .light))
-                            .foregroundStyle(AVIRANativeWorkspaceStyle.accent)
+                        AVIRASymbolView(symbol: .assetsEmptyHero, size: 42, weight: .light, tint: AVIRANativeWorkspaceStyle.accent)
                         Text("Your media, ready to create.")
                             .font(.system(size: 22, weight: .semibold, design: .rounded))
                             .foregroundStyle(AVIRANativeWorkspaceStyle.primary)
@@ -102,7 +100,7 @@ public struct AVIRANativeWorkspaceView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 300)
                         Button { showingImporter = true } label: {
-                            Label("Import media", systemImage: "plus")
+                            Label("Import media", systemImage: AVIRASymbol.actionCreate.symbolName)
                                 .font(.system(size: 15, weight: .semibold))
                                 .padding(.horizontal, 22).padding(.vertical, 13)
                                 .background(AVIRANativeWorkspaceStyle.accent, in: Capsule())
@@ -116,9 +114,13 @@ public struct AVIRANativeWorkspaceView: View {
                         Section {
                             ForEach(assets.files, id: \.id) { file in
                                 HStack(spacing: 12) {
-                                    Image(systemName: icon(for: file.kind))
-                                        .foregroundStyle(AVIRANativeWorkspaceStyle.accent)
-                                        .frame(width: 36, height: 36)
+                                    AVIRASymbolView(
+                                        symbol: icon(for: file.kind),
+                                        size: 17,
+                                        weight: .regular,
+                                        tint: AVIRANativeWorkspaceStyle.accent
+                                    )
+                                    .frame(width: 36, height: 36)
                                         .background(AVIRANativeWorkspaceStyle.background, in: RoundedRectangle(cornerRadius: 9))
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(file.name).font(.system(size: 14, weight: .semibold))
@@ -129,7 +131,7 @@ public struct AVIRANativeWorkspaceView: View {
                                     }
                                     Spacer()
                                     Button(role: .destructive) { fileToDelete = file } label: {
-                                        Image(systemName: "trash")
+                                        Image(systemName: AVIRASymbol.actionDelete.symbolName)
                                     }
                                     .buttonStyle(.borderless)
                                     .accessibilityLabel("Delete \(file.name)")
@@ -151,7 +153,7 @@ public struct AVIRANativeWorkspaceView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingImporter = true } label: {
-                        Image(systemName: "plus").foregroundStyle(AVIRANativeWorkspaceStyle.accent)
+                        Image(systemName: AVIRASymbol.actionCreate.symbolName).foregroundStyle(AVIRANativeWorkspaceStyle.accent)
                     }
                     .accessibilityLabel("Import media")
                 }
@@ -188,12 +190,12 @@ public struct AVIRANativeWorkspaceView: View {
         }
     }
 
-    private func icon(for kind: AVIRAMediaKind) -> String {
+    private func icon(for kind: AVIRAMediaKind) -> AVIRASymbol {
         switch kind {
-        case .photo: return "photo"
-        case .video: return "video"
-        case .audio: return "waveform"
-        case .other: return "doc"
+        case .photo: return .mediaKindPhoto
+        case .video: return .mediaKindVideo
+        case .audio: return .mediaKindAudio
+        case .other: return .mediaKindDocument
         }
     }
 
@@ -239,7 +241,7 @@ private struct AVIRANativeProjectOverview: View {
                             Button {
                                 showingEditor = true
                             } label: {
-                                Label("Open in editor", systemImage: "slider.horizontal.3")
+                                Label("Open in editor", systemImage: AVIRASymbol.actionEditControls.symbolName)
                                     .font(.system(size: 15, weight: .semibold))
                                     .padding(.horizontal, 20)
                                     .padding(.vertical, 12)

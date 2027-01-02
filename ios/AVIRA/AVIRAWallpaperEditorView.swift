@@ -363,19 +363,19 @@ struct AVIRAWallpaperEditorView: View {
                         Button {
                             model.undo()
                         } label: {
-                            Image(systemName: "arrow.uturn.backward")
+                            Image(systemName: AVIRASymbol.editorUndo.symbolName)
                         }
                         .disabled(!model.canUndo)
-                        .accessibilityLabel("Undo")
+                        .accessibilityLabel(AVIRASymbol.editorUndo.accessibilityLabel ?? "Undo")
                         .accessibilityIdentifier("wallpaper-editor-undo")
 
                         Button {
                             model.redo()
                         } label: {
-                            Image(systemName: "arrow.uturn.forward")
+                            Image(systemName: AVIRASymbol.editorRedo.symbolName)
                         }
                         .disabled(!model.canRedo)
-                        .accessibilityLabel("Redo")
+                        .accessibilityLabel(AVIRASymbol.editorRedo.accessibilityLabel ?? "Redo")
                         .accessibilityIdentifier("wallpaper-editor-redo")
                     }
                 }
@@ -545,11 +545,10 @@ struct AVIRAWallpaperEditorView: View {
                 model.clearSource()
                 selectedPhotoItem = nil
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(AVIRADesignSystem.secondaryText)
-                    .font(.title3)
+                AVIRASymbolView(symbol: .editorClearSource, size: 22, weight: .regular, tint: AVIRADesignSystem.secondaryText)
             }
             .padding(12)
+            .accessibilityLabel("Clear wallpaper source")
         }
     }
 
@@ -564,7 +563,9 @@ struct AVIRAWallpaperEditorView: View {
                         model.setDevice(device)
                     } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: device == .iphone ? "iphone" : "ipad")
+                            Image(systemName: (device == .iphone
+                                ? AVIRASymbol.wallpaperDeviceIPhone
+                                : AVIRASymbol.wallpaperDeviceIPad).symbolName)
                                 .font(.title2)
                                 .foregroundStyle(
                                     model.document.device == device
@@ -692,7 +693,9 @@ private struct ToggleRow: View {
                         .foregroundStyle(AVIRADesignSystem.secondaryText)
                 }
                 Spacer()
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                Image(systemName: (isOn
+                    ? AVIRASymbol.wallpaperOptionSelected
+                    : AVIRASymbol.wallpaperOptionDeselected).symbolName)
                     .foregroundStyle(isOn ? AVIRADesignSystem.accent : AVIRADesignSystem.border)
                     .font(.title3)
             }

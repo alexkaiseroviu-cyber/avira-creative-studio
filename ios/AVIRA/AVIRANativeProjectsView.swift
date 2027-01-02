@@ -126,7 +126,7 @@ public struct AVIRANativeProjectsView: View {
                     Button {
                         showingCreateProject = true
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: AVIRASymbol.actionCreate.symbolName)
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(AVIRANativePalette.accent)
                     }
@@ -200,7 +200,7 @@ public struct AVIRANativeProjectsView: View {
             Button {
                 showingCreateProject = true
             } label: {
-                Label("Create project", systemImage: "plus")
+                Label("Create project", systemImage: AVIRASymbol.actionCreate.symbolName)
                     .font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 22)
                     .padding(.vertical, 13)
@@ -224,7 +224,7 @@ public struct AVIRANativeProjectsView: View {
                             Button(role: .destructive) {
                                 projectToDelete = project
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                Label("Delete", systemImage: AVIRASymbol.actionDelete.symbolName)
                             }
                             .disabled(project.isReadOnly)
                         }
@@ -264,7 +264,7 @@ public struct AVIRANativeProjectsView: View {
                     .fill(AVIRANativePalette.raised)
                     .frame(width: 52, height: 52)
                     .overlay {
-                        Image(systemName: "square.stack.3d.up")
+                        Image(systemName: AVIRASymbol.navigationProjects.symbolName)
                             .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(AVIRANativePalette.accent)
                     }
@@ -292,7 +292,7 @@ public struct AVIRANativeProjectsView: View {
                         .foregroundStyle(AVIRANativePalette.secondary.opacity(0.8))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: AVIRASymbol.actionRevealDetail.symbolName)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AVIRANativePalette.secondary)
             }
@@ -399,45 +399,10 @@ private struct AVIRANativeCreateProjectSheet: View {
 
 private struct AVIRANativePrismMark: View {
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: width * 0.5, y: height * 0.07))
-                    path.addLine(to: CGPoint(x: width * 0.88, y: height * 0.28))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.addLine(to: CGPoint(x: width * 0.12, y: height * 0.28))
-                    path.closeSubpath()
-                }
-                .fill(LinearGradient(colors: [AVIRANativePalette.primary, AVIRANativePalette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Path { path in
-                    path.move(to: CGPoint(x: width * 0.12, y: height * 0.28))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.93))
-                    path.closeSubpath()
-                }
-                .fill(AVIRANativePalette.raised)
-                Path { path in
-                    path.move(to: CGPoint(x: width * 0.88, y: height * 0.28))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.93))
-                    path.closeSubpath()
-                }
-                .fill(AVIRANativePalette.surface)
-                Path { path in
-                    path.move(to: CGPoint(x: width * 0.5, y: height * 0.07))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.move(to: CGPoint(x: width * 0.12, y: height * 0.28))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.addLine(to: CGPoint(x: width * 0.88, y: height * 0.28))
-                    path.move(to: CGPoint(x: width * 0.5, y: height * 0.5))
-                    path.addLine(to: CGPoint(x: width * 0.5, y: height * 0.93))
-                }
-                .stroke(AVIRANativePalette.primary.opacity(0.8), lineWidth: max(1, width * 0.025))
-            }
-        }
-        .accessibilityLabel("A.V.I.R.A. kinetic prism")
+        // Shares the AVIRA kinetic-prism vector geometry with the shell's
+        // AVIRAPrismMark (Phase 11), using the dark-surface face colors this
+        // surface has always rendered.
+        AVIRAKineticPrismArtwork(style: .onDarkSurface)
     }
 }
 

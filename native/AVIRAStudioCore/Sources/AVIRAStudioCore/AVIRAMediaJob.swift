@@ -291,7 +291,7 @@ public actor AVIRAMediaJobQueue {
             do {
                 try Task.checkCancellation()
                 try await runner(context)
-                await self.finish(nextID, result: .success)
+                await self.finish(nextID, result: .success(()))
             } catch {
                 await self.finish(nextID, result: .failure(error))
             }

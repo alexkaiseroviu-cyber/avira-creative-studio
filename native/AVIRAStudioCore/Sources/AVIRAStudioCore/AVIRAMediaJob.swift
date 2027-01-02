@@ -213,6 +213,7 @@ public actor AVIRAMediaJobQueue {
         var waiters: [CheckedContinuation<Void, Error>] = []
         var isRestored: Bool
         var cleanupBox = CleanupBox()
+        var attempt = 0
     }
 
     private var entries: [String: Entry] = [:]
@@ -363,6 +364,8 @@ public actor AVIRAMediaJobQueue {
         runningJobID = nextID
         let descriptor = entries[nextID]!.snapshot.descriptor
         let cleanupBox = entries[nextID]!.cleanupBox
+        entries[nextID]?.attempt += 1
+        let attempt = entries[nextID]!.attempt
         emit()
 
         var cleanupHandlers: [@Sendable () async -> Void] = []
@@ -393,9 +396,9 @@ public actor AVIRAMediaJobQueue {
             do {
                 try Task.checkCancellation()
                 try await runner(context)
-                await self.finish(nextID, result: .success(()))
+                await self.finish(nextID, attempt: attempt, result: .success(()))
             } catch {
-                await self.finish(nextID, result: .failure(error))
+                await self.finish(nextID, attempt: attempt, result: .failure(error))
             }
         }
         entries[nextID]?.task = task
@@ -432,8 +435,11 @@ public actor AVIRAMediaJobQueue {
         emit()
     }
 
-    private func finish(_ id: String, result: Result<Void, Error>) {
+    private func finish(_ id: String, attempt: Int, result: Result<Void, Error>) {
         guard var entry = entries[id] else { return }
+        // A cancelled attempt can unwind after the job was retried; its late
+        // completion must not overwrite the new attempt's state.
+        guard entry.attempt == attempt else { return }
         entry.task = nil
         if runningJobID == id { runningJobID = nil }
         if entry.snapshot.state == .cancelled {

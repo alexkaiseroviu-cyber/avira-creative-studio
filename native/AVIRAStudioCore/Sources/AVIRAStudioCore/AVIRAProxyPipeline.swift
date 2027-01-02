@@ -372,32 +372,38 @@ public actor AVIRAProxyEngine {
         }
     }
 
-    /// Removes a temporary proxy output file, retrying briefly in case
-    /// AVAssetExportSession's writer queue finishes closing the file handle
-    /// slightly after `exportAsynchronously` invokes its completion handler.
+    /// Removes a temporary proxy output file once the export session has
+    /// settled. The retry window covers AVFoundation closing its writer queue
+    /// slightly after the session reports a terminal state.
     private func removeTemporaryFile(_ url: URL) async {
-        for _ in 0..<60 {
+        for _ in 0..<50 {
             if !fileManager.fileExists(atPath: url.path) { return }
             try? fileManager.removeItem(at: url)
-            if !fileManager.fileExists(atPath: url.path) { return }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 
     /// After a cancel timeout resumes the caller before AVFoundation delivers
-    /// its completion handler, give the encoder time to leave its terminal
-    /// state so the temporary file is no longer held open before cleanup.
+    /// its completion handler, wait for the encoder to reach a terminal state
+    /// before deleting the temporary output. Repeated cancellation requests
+    /// cover simulators where the first cancel is dropped before the writer
+    /// actually begins.
     private func waitForSessionToFinish(
         _ session: AVAssetExportSession,
-        timeoutNanoseconds: UInt64 = 6_000_000_000
+        timeoutNanoseconds: UInt64 = 25_000_000_000
     ) async {
         let deadline = Date().addingTimeInterval(Double(timeoutNanoseconds) / 1_000_000_000)
+        var lastCancel = Date()
         while Date() < deadline {
             switch session.status {
             case .completed, .cancelled, .failed:
                 return
             case .unknown, .waiting, .exporting:
-                try? await Task.sleep(nanoseconds: 50_000_000)
+                if Date().timeIntervalSince(lastCancel) >= 0.5 {
+                    session.cancelExport()
+                    lastCancel = Date()
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
             @unknown default:
                 return
             }

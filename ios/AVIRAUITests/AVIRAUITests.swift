@@ -374,12 +374,20 @@ final class AVIRAUITests: XCTestCase {
         )
         saveScreenshot(named: "08-video-export-sheet", to: exportDir)
 
-        let doneButton = app.buttons["Done"].firstMatch
-        if doneButton.waitForExistence(timeout: 3) {
-            doneButton.tap()
-        }
-
+        let doneButton = app.navigationBars["Export"].buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "Export sheet Done button not found")
+        doneButton.tap()
+        XCTAssertTrue(app.buttons["timeline-editor-close"].waitForExistence(timeout: 5), "Timeline editor Close button not found")
         app.buttons["timeline-editor-close"].tap()
+
+        // Closing the editor returns to the Project Overview sheet, which covers the tab bar.
+        let overview = app.navigationBars["Project Overview"]
+        XCTAssertTrue(overview.waitForExistence(timeout: 8), "Project Overview did not appear after closing the editor")
+        overview.buttons["Done"].tap()
+        let createTab = app.tabBars.buttons["Create"]
+        let hittable = NSPredicate(format: "hittable == true")
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: createTab)], timeout: 8)
+        XCTAssertEqual(result, .completed, "Create tab was not accessible after dismissing Project Overview")
 
         // 7. Navigate to Create tab (or Home), open Wallpaper Studio
         if app.tabBars.buttons["Create"].exists {

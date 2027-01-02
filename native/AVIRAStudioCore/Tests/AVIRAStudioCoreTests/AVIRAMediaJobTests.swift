@@ -150,7 +150,8 @@ final class AVIRAMediaJobTests: XCTestCase {
         XCTAssertTrue(retried)
         try await queue.waitForCompletion(id: "restored-queued")
         XCTAssertTrue(ran.value)
-        XCTAssertEqual(await queue.snapshot(id: "restored-queued")?.state, .completed)
+        let retriedSnapshot = await queue.snapshot(id: "restored-queued")
+        XCTAssertEqual(retriedSnapshot?.state, .completed)
 
         let retryUnknown = await queue.retryRestored(id: "restored-done") { _ in }
         XCTAssertFalse(retryUnknown)

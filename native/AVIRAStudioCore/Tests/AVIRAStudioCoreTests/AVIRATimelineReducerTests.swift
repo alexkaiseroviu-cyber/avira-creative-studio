@@ -56,7 +56,7 @@ final class AVIRATimelineReducerTests: XCTestCase {
     }
 
     func testTrackFlagsAffectPlaybackResolutionAndLockEdits() {
-        var state = AVIRATimelineReducer.reduce(initial, .trackFlagsSet(trackId: "track-audio", flags: AVIRATrackFlags(muted: true)))
+        let state = AVIRATimelineReducer.reduce(initial, .trackFlagsSet(trackId: "track-audio", flags: AVIRATrackFlags(muted: true)))
         let audioTrack = state.document.tracks.first { $0.kind == .audio }
         XCTAssertEqual(audioTrack?.muted, true)
         XCTAssertNotNil(AVIRATimelineMath.activeClip(on: audioTrack, at: 1_000_000))

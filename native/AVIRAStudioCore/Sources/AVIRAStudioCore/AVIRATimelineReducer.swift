@@ -25,6 +25,10 @@ public enum AVIRATimelineAction: Equatable, Sendable {
     case clipTrimmed(clipId: String, edge: Edge, deltaUs: Int64)
     case textUpdated(clipId: String, text: String)
     case keyframeAdded(clipId: String, keyframe: AVIRAKeyframe)
+    case keyframeRemoved(clipId: String, keyframeId: String)
+    case clipEffectUpsert(clipId: String, effect: AVIRAClipEffect)
+    case clipEffectRemoved(clipId: String, effectId: String)
+    case clipEffectMoved(clipId: String, effectId: String, deltaSteps: Int)
     case clipPropertiesSet(clipId: String, scale: Double?, rotation: Double?, volume: Double?)
     case clipGradeSet(clipId: String, grade: AVIRAClipColorGradePatch)
     case clipTransitionSet(clipId: String, edge: TransitionEdge, transition: AVIRAClipTransition?)
@@ -252,6 +256,51 @@ public enum AVIRATimelineReducer {
                     moved.timeUs = min(max(0, timeUs), clip.durationUs)
                     return moved
                 }
+                return updated
+            })
+
+        case .keyframeRemoved(let clipId, let keyframeId):
+            guard let track = findClipTrack(document, clipId: clipId), !track.locked else { return state }
+            return withRevision(state, updateClip(document, clipId: clipId) { clip in
+                var updated = clip
+                updated.keyframes.removeAll { $0.id == keyframeId }
+                return updated
+            })
+
+        case .clipEffectUpsert(let clipId, let effect):
+            guard let track = findClipTrack(document, clipId: clipId), !track.locked else { return state }
+            return withRevision(state, updateClip(document, clipId: clipId) { clip in
+                var updated = clip
+                var stack = clip.effects ?? []
+                if let index = stack.firstIndex(where: { $0.id == effect.id }) {
+                    stack[index] = effect
+                } else {
+                    stack.append(effect)
+                }
+                updated.effects = stack
+                return updated
+            })
+
+        case .clipEffectRemoved(let clipId, let effectId):
+            guard let track = findClipTrack(document, clipId: clipId), !track.locked else { return state }
+            return withRevision(state, updateClip(document, clipId: clipId) { clip in
+                var updated = clip
+                var stack = clip.effects ?? []
+                stack.removeAll { $0.id == effectId }
+                updated.effects = stack.isEmpty ? nil : stack
+                return updated
+            })
+
+        case .clipEffectMoved(let clipId, let effectId, let deltaSteps):
+            guard let track = findClipTrack(document, clipId: clipId), !track.locked, deltaSteps != 0 else { return state }
+            return withRevision(state, updateClip(document, clipId: clipId) { clip in
+                var updated = clip
+                var stack = clip.effects ?? []
+                guard let index = stack.firstIndex(where: { $0.id == effectId }) else { return updated }
+                let target = min(stack.count - 1, max(0, index + deltaSteps))
+                guard target != index else { return updated }
+                stack.swapAt(index, target)
+                updated.effects = stack
                 return updated
             })
 

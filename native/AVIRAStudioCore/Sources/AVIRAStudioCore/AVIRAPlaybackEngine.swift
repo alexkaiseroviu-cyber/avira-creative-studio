@@ -136,6 +136,9 @@ public final class AVIRAPlaybackEngine {
         if let videoComposition = plan.videoComposition {
             newItem.videoComposition = videoComposition
         }
+        if let audioMix = plan.audioMix {
+            newItem.audioMix = audioMix
+        }
         attach(item: newItem, playheadUs: preservePlayheadUs, diagnostics: plan.diagnostics)
         state.isPrepared = true
         publish()

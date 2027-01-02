@@ -190,10 +190,55 @@ public struct AVIRAClipColorGrade: Codable, Equatable, Sendable {
 public struct AVIRAClipTransition: Codable, Equatable, Sendable {
     public var type: String
     public var durationUs: Int64
+    /// Optional easing for the transition progress. nil = linear.
+    public var easing: String?
 
-    public init(type: String = "crossDissolve", durationUs: Int64) {
+    public init(type: String = "crossDissolve", durationUs: Int64, easing: String? = nil) {
         self.type = type
         self.durationUs = durationUs
+        self.easing = easing
+    }
+}
+
+/// Per-clip effect applied by the native compositor while the clip is on
+/// screen. Order in the array is application order. Optional in the schema:
+/// documents written before effects existed decode with `nil` and stay valid.
+public enum AVIRAClipEffectKind: String, Codable, CaseIterable, Sendable {
+    case vignette
+    case filmGrain
+    case gaussianBlur
+    case sharpen
+    case bloom
+
+    /// Human-readable display name used by the editors.
+    public var label: String {
+        switch self {
+        case .vignette: return "Vignette"
+        case .filmGrain: return "Film Grain"
+        case .gaussianBlur: return "Gaussian Blur"
+        case .sharpen: return "Sharpen"
+        case .bloom: return "Bloom"
+        }
+    }
+}
+
+public struct AVIRAClipEffect: Codable, Equatable, Sendable {
+    public var id: String
+    public var kind: AVIRAClipEffectKind
+    /// 0...1. 0 renders the effect at its threshold (no visible change).
+    public var intensity: Double
+    public var isEnabled: Bool
+
+    public init(
+        id: String = "effect-\(UUID().uuidString.lowercased())",
+        kind: AVIRAClipEffectKind,
+        intensity: Double,
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.kind = kind
+        self.intensity = max(0, min(1, intensity))
+        self.isEnabled = isEnabled
     }
 }
 
@@ -219,6 +264,9 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
     public var transitionIn: AVIRAClipTransition?
     public var transitionOut: AVIRAClipTransition?
     public var keyframes: [AVIRAKeyframe]
+    /// Ordered per-clip effect stack rendered by the native compositor.
+    /// nil (absent in the stored document) means the clip predates effects.
+    public var effects: [AVIRAClipEffect]?
 
     public init(
         id: String,
@@ -241,7 +289,8 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
         colorGrade: AVIRAClipColorGrade? = nil,
         transitionIn: AVIRAClipTransition? = nil,
         transitionOut: AVIRAClipTransition? = nil,
-        keyframes: [AVIRAKeyframe] = []
+        keyframes: [AVIRAKeyframe] = [],
+        effects: [AVIRAClipEffect]? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -269,7 +318,7 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, kind, name, assetId, sourceUri, sourceKind, sourceStartUs, startUs, durationUs
         case color, text, positionX, positionY, opacity, scale, rotation, volume, colorGrade
-        case transitionIn, transitionOut, keyframes
+        case transitionIn, transitionOut, keyframes, effects
     }
 
     public init(from decoder: Decoder) throws {
@@ -295,6 +344,7 @@ public struct AVIRATimelineClip: Codable, Equatable, Sendable {
         transitionIn = try c.decodeIfPresent(AVIRAClipTransition.self, forKey: .transitionIn)
         transitionOut = try c.decodeIfPresent(AVIRAClipTransition.self, forKey: .transitionOut)
         keyframes = try c.decodeIfPresent([AVIRAKeyframe].self, forKey: .keyframes) ?? []
+        effects = try c.decodeIfPresent([AVIRAClipEffect].self, forKey: .effects)
     }
 }
 

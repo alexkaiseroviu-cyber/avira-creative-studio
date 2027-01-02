@@ -138,7 +138,13 @@ final class AVIRASymbolCatalogTests: XCTestCase {
         // this macOS check must match exactly this documented allowlist and
         // still fails on any *other* unresolved name — which is how a typo
         // or an invented symbol is caught.
-        let iOSOnlyNames: Set<String> = ["trim.start", "trim.end", "film.badge.plus"]
+        // Every catalog name is cross-platform as of the Phase 11 name
+        // corrections (trim.start / trim.end / film.badge.plus turned out not
+        // to exist anywhere in Apple's catalog and were replaced with
+        // verified 1.0-era symbols). The allowlist mechanism stays so any
+        // future iOS-only symbol is documented here rather than silently
+        // weakening the macOS check.
+        let iOSOnlyNames: Set<String> = []
         var unexpected: [String] = []
         for symbol in AVIRASymbol.allCases {
             let names = [symbol.symbolName, symbol.fallbackSymbolName].compactMap { $0 }

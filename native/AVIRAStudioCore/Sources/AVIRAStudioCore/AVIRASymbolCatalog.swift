@@ -179,8 +179,8 @@ public enum AVIRASymbol: CaseIterable, Sendable, Hashable {
         case .timelineReorderLater: return "arrow.right"
         case .timelineMoveBackward: return "backward.frame"
         case .timelineMoveForward: return "forward.frame"
-        case .timelineTrimStart: return "trim.start"
-        case .timelineTrimEnd: return "trim.end"
+        case .timelineTrimStart: return "arrow.right.to.line"
+        case .timelineTrimEnd: return "arrow.left.to.line"
         case .timelineNoClips: return "film.stack"
 
         case .playbackJumpToStart: return "backward.end.fill"
@@ -197,7 +197,7 @@ public enum AVIRASymbol: CaseIterable, Sendable, Hashable {
         // SF Symbols 5.0 (iOS 17). On iOS 16.4 the catalog falls back to
         // photo.on.rectangle instead of rendering nothing.
         case .exportSaveToPhotos: return "photo.badge.plus"
-        case .exportReopenTimeline: return "film.badge.plus"
+        case .exportReopenTimeline: return "plus.rectangle.on.rectangle"
         }
     }
 

@@ -483,7 +483,7 @@ final class AVIRAMediaJobTests: XCTestCase {
     func testSetOnChangeAfterInit() async throws {
         let queue = AVIRAMediaJobQueue()
         let changes = AtomicFlag()
-        queue.setOnChange { _ in changes.set() }
+        await queue.setOnChange { _ in changes.set() }
         let job = await queue.enqueue(kind: .proxy) { _ in }
         XCTAssertTrue(changes.value, "onChange should fire after setOnChange")
     }

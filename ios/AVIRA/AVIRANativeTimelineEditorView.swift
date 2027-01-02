@@ -862,7 +862,7 @@ struct AVIRANativeTimelineEditorView: View {
             }
         }
         .photosPicker(isPresented: $showingPhotoPicker, selection: $photoPickerItems, matching: .any(of: [.images, .videos, .livePhotos]))
-        .onChange(of: photoPickerItems) { _, newItems in
+        .onChange(of: photoPickerItems) { newItems in
             guard !newItems.isEmpty else { return }
             Task {
                 for item in newItems {

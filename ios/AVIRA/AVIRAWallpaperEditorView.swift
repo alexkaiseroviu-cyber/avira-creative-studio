@@ -316,14 +316,15 @@ final class AVIRAWallpaperEditorModel: ObservableObject {
         let doc = document
         let store = sessionStore
         Task.detached(priority: .utility) {
-            try? store.saveSourceImageData(sourceData)
+            try? store.save(document: doc, sourceData: sourceData)
             try? store.saveDocument(doc)
         }
     }
 
     private func restoreSessionIfAvailable() {
         guard let restored = sessionStore.load(),
-              let full = UIImage(data: restored.sourceData) else {
+              let sourceData = restored.sourceData,
+              let full = UIImage(data: sourceData) else {
             return
         }
         document = restored.document

@@ -114,8 +114,8 @@ final class AVIRAMediaJobCenter: ObservableObject {
         let fileExtension = request.codec == .hevc ? "mov" : "mp4"
         let outputURL = request.destinationDirectory.appendingPathComponent("\(request.fileName).\(fileExtension)")
         let descriptor = AVIRAMediaJobDescriptor(
-            projectID: projectID,
             name: projectTitle,
+            projectID: projectID,
             dedupeKey: dedupeKey,
             outputPath: outputURL.path
         )
@@ -777,84 +777,20 @@ struct AVIRAShellAssetsView: View {
                 }
             }
             .photosPicker(isPresented: $showingPhotoPicker, selection: $photoPickerItems, matching: .any(of: [.images, .videos, .livePhotos]))
-            .onChange(of: photoPickerItems) { _, newItems in
+            .onChange(of: photoPickerItems) { newItems in
                 guard !newItems.isEmpty else { return }
                 Task { await importPhotoPickerItems(newItems) }
                 photoPickerItems = []
             }
-            .confirmationDialog(
-                "Delete this media file?",
-                isPresented: Binding(
-                    get: { fileToDelete != nil },
-                    set: { if !$0 { fileToDelete = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Delete Media", role: .destructive) {
-                    guard let file = fileToDelete else { return }
-                    Task { await model.delete(file) }
-                    fileToDelete = nil
-                }
-                Button("Cancel", role: .cancel) { fileToDelete = nil }
-            } message: {
-                Text("Only AVIRA's app-managed copy is deleted. The original remains unchanged.")
-            }
-            .confirmationDialog(
-                "Cancel this job?",
-                isPresented: Binding(
-                    get: { jobToCancel != nil },
-                    set: { if !$0 { jobToCancel = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Cancel Job", role: .destructive) {
-                    guard let job = jobToCancel else { return }
-                    jobCenter.cancel(jobID: job.id)
-                    jobToCancel = nil
-                }
-                Button("Cancel", role: .cancel) { jobToCancel = nil }
-            } message: {
-                Text("The job will be cancelled and cleaned up.")
-            }
-            .confirmationDialog(
-                "Retry this job?",
-                isPresented: Binding(
-                    get: { jobToRetry != nil },
-                    set: { if !$0 { jobToRetry = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Retry Job") {
-                    guard let job = jobToRetry else { return }
-                    jobCenter.retry(job: job)
-                    jobToRetry = nil
-                }
-                Button("Cancel", role: .cancel) { jobToRetry = nil }
-            } message: {
-                Text("The job will be queued again.")
-            }
-            .confirmationDialog(
-                "Clear all completed jobs?",
-                isPresented: $showingClearCompleted,
-                titleVisibility: .visible
-            ) {
-                Button("Clear Completed", role: .destructive) {
-                    jobCenter.pruneCompleted()
-                }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text("Completed, cancelled, and failed jobs will be removed from the list.")
-            }
-            .alert("Assets", isPresented: Binding(
-                get: { model.errorMessage != nil },
-                set: { if !$0 { model.errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) { model.errorMessage = nil }
-            } message: {
-                Text(model.errorMessage ?? "")
-            }
-            .task { await model.reload() }
             .refreshable { await model.reload() }
+            .modifier(AVIRAAssetsDialogsModifier(
+                model: model,
+                jobCenter: jobCenter,
+                fileToDelete: $fileToDelete,
+                jobToCancel: $jobToCancel,
+                jobToRetry: $jobToRetry,
+                showingClearCompleted: $showingClearCompleted
+            ))
         }
     }
 
@@ -1031,6 +967,92 @@ struct AVIRAShellAssetsView: View {
         }
     }
 }
+
+private struct AVIRAAssetsDialogsModifier: ViewModifier {
+    @ObservedObject var model: AVIRAShellAssetsModel
+    @ObservedObject var jobCenter: AVIRAMediaJobCenter
+    @Binding var fileToDelete: AVIRAMediaFile?
+    @Binding var jobToCancel: AVIRAMediaJobSnapshot?
+    @Binding var jobToRetry: AVIRAMediaJobSnapshot?
+    @Binding var showingClearCompleted: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(
+                "Delete this media file?",
+                isPresented: Binding(
+                    get: { fileToDelete != nil },
+                    set: { if !$0 { fileToDelete = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Delete Media", role: .destructive) {
+                    guard let file = fileToDelete else { return }
+                    Task { await model.delete(file) }
+                    fileToDelete = nil
+                }
+                Button("Cancel", role: .cancel) { fileToDelete = nil }
+            } message: {
+                Text("Only AVIRA's app-managed copy is deleted. The original remains unchanged.")
+            }
+            .confirmationDialog(
+                "Cancel this job?",
+                isPresented: Binding(
+                    get: { jobToCancel != nil },
+                    set: { if !$0 { jobToCancel = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Cancel Job", role: .destructive) {
+                    guard let job = jobToCancel else { return }
+                    jobCenter.cancel(jobID: job.id)
+                    jobToCancel = nil
+                }
+                Button("Cancel", role: .cancel) { jobToCancel = nil }
+            } message: {
+                Text("The job will be cancelled and cleaned up.")
+            }
+            .confirmationDialog(
+                "Retry this job?",
+                isPresented: Binding(
+                    get: { jobToRetry != nil },
+                    set: { if !$0 { jobToRetry = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Retry Job") {
+                    guard let job = jobToRetry else { return }
+                    jobCenter.retry(job: job)
+                    jobToRetry = nil
+                }
+                Button("Cancel", role: .cancel) { jobToRetry = nil }
+            } message: {
+                Text("The job will be queued again.")
+            }
+            .confirmationDialog(
+                "Clear all completed jobs?",
+                isPresented: $showingClearCompleted,
+                titleVisibility: .visible
+            ) {
+                Button("Clear Completed", role: .destructive) {
+                    jobCenter.pruneCompleted()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("Completed, cancelled, and failed jobs will be removed from the list.")
+            }
+            .alert("Assets", isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+            .task { await model.reload() }
+    }
+}
+
 
 private struct MediaJobRow: View {
     let job: AVIRAMediaJobSnapshot
